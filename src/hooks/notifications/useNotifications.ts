@@ -1,26 +1,10 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { hrService } from '../../services/hrService';
-import { supabase } from '../../services/supabase';
 import { AppNotification, UserNotificationPreferences } from '../../types';
 import { DEFAULT_USER_NOTIFICATION_PREFS } from '../../constants';
 
-const mapRealtimeRecord = (r: any): AppNotification => ({
-  id: r.id,
-  userId: r.user_id || '',
-  type: r.type || 'SYSTEM',
-  title: r.title || '',
-  message: r.message || undefined,
-  isRead: !!r.is_read,
-  priority: r.priority || 'NORMAL',
-  referenceId: r.reference_id || undefined,
-  referenceType: r.reference_type || undefined,
-  actionUrl: r.action_url || undefined,
-  metadata: r.metadata || undefined,
-  organizationId: r.organization_id,
-  created: r.created,
-  updated: r.updated,
-});
+const POLL_INTERVAL_MS = 30 * 1000;
 
 export function useNotifications() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -61,61 +45,14 @@ export function useNotifications() {
     return unsub;
   }, [fetchNotifications]);
 
-  // Supabase real-time subscription — picks up server-created notifications
-  // (e.g. from edge functions) without needing a page refresh.
+  // Poll for server-created notifications (approvals, announcements, system
+  // alerts) — replaces the old Supabase realtime channel.
   useEffect(() => {
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    async function setupRealtime() {
-      const { data: { session } } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) return;
-
-      channel = supabase
-        .channel('notifications-realtime')
-        .on(
-          'postgres_changes' as any,
-          {
-            event: 'INSERT',
-            schema: 'public',
-            table: 'notifications',
-            filter: `user_id=eq.${user.id}`,
-          },
-          (payload: any) => {
-            const record = payload.new;
-            setNotifications(prev => {
-              // Avoid duplicates (race with initial fetch)
-              if (prev.some(n => n.id === record.id)) return prev;
-              return [mapRealtimeRecord(record), ...prev];
-            });
-          },
-        )
-        .on(
-          'postgres_changes' as any,
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'notifications',
-            filter: `user_id=eq.${user.id}`,
-          },
-          (payload: any) => {
-            const record = payload.new;
-            setNotifications(prev =>
-              prev.map(n => (n.id === record.id ? mapRealtimeRecord(record) : n)),
-            );
-          },
-        )
-        .subscribe();
-    }
-
-    setupRealtime();
-
-    return () => {
-      if (channel) {
-        supabase.removeChannel(channel as any).catch(() => {});
-      }
-    };
-  }, []);
+    const interval = setInterval(() => {
+      fetchNotifications();
+    }, POLL_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [fetchNotifications]);
 
   // Filter out muted types
   const filteredNotifications = useMemo(

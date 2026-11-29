@@ -4,8 +4,7 @@ import { Globe, Moon, MapPin, Building2, Tag, Sparkles } from 'lucide-react';
 import { AppConfig } from '../../types';
 import { COUNTRIES, getFlagEmoji } from '../../data/countries';
 import { TIMEZONE_OPTIONS } from '../../constants';
-import { apiClient } from '../../services/api.client';
-import { supabase } from '../../services/supabase';
+import { api, uploadFile, getFileUrl } from '../../services/api';
 import { convertFileToWebP } from '../../utils/imageConvert';
 import { useToast } from '../../context/ToastContext';
 import { useAuth } from '../../context/AuthContext';
@@ -28,46 +27,30 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  /** False when the schema predates migration 0024 — hide the control rather than offer a save that fails. */
-  const [consentSupported, setConsentSupported] = useState(true);
+  /**
+   * The plain REST backend's organizations table has no `show_on_landing`
+   * column (the old migration-0024 showcase consent), so the control stays
+   * hidden rather than offering a toggle that cannot persist.
+   */
+  const [consentSupported] = useState(false);
 
   useEffect(() => {
     const loadOrgData = async () => {
-      const orgId = apiClient.getOrganizationId();
-      if (!orgId) return;
-      /**
-       * `show_on_landing` arrives in migration 0024. A deployment that has not run it yet —
-       * a self-hosted install on an older schema, or this branch before `supabase db push` —
-       * would otherwise get a 42703 on the whole select and render an empty form, losing the
-       * name, country, address and logo along with the column it was actually missing. Fall
-       * back to the pre-0024 column list and treat consent as not given.
-       */
-      let { data: org, error } = await supabase
-        .from('organizations')
-        .select('name, country, address, logo, show_on_landing')
-        .eq('id', orgId)
-        .maybeSingle();
-
-      if (error?.code === '42703') {
-        ({ data: org, error } = await supabase
-          .from('organizations')
-          .select('name, country, address, logo')
-          .eq('id', orgId)
-          .maybeSingle());
-        setConsentSupported(false);
-      }
-
-      if (error || !org) return;
-      setOrgData({
-        name: org.name || '',
-        country: org.country || 'BD',
-        address: org.address || '',
-        logo: org.logo || '',
-        showOnLanding: (org as { show_on_landing?: boolean }).show_on_landing === true,
-      });
-      if (org.logo) {
-        const { data } = supabase.storage.from('org-logos').getPublicUrl(org.logo);
-        setLogoPreview(data.publicUrl);
+      try {
+        const { data: org } = await api.get<{ data: any }>('/api/organizations/current');
+        if (!org) return;
+        setOrgData({
+          name: org.name || '',
+          country: org.country || 'BD',
+          address: org.address || '',
+          logo: org.logo || '',
+          showOnLanding: false,
+        });
+        if (org.logo) {
+          setLogoPreview(getFileUrl(org.logo) ?? null);
+        }
+      } catch (e) {
+        console.warn('[OrgSystem] Could not load organization data:', e);
       }
     };
     loadOrgData();
@@ -98,32 +81,22 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   };
 
   const handleOrgDataSave = async () => {
-    const orgId = apiClient.getOrganizationId();
-    if (!orgId) return;
     setIsSaving(true);
     try {
       let logoPath = orgData.logo;
       if (logoFile) {
         const webpLogo = await convertFileToWebP(logoFile);
-        const fileName = `${orgId}/logo.webp`;
-        const { error: uploadError } = await supabase.storage
-          .from('org-logos')
-          .upload(fileName, webpLogo, { upsert: true, contentType: 'image/webp' });
-        if (uploadError) throw uploadError;
-        logoPath = fileName;
+        // The upload endpoint stores the file as logos/org.webp and stamps
+        // organizations.logo with the storage path.
+        const res = await uploadFile<{ path: string }>('/api/uploads/logo', webpLogo, 'org.webp');
+        logoPath = res?.path || logoPath;
       }
-      const { error } = await supabase
-        .from('organizations')
-        .update({
-          name: orgData.name,
-          country: orgData.country,
-          address: orgData.address,
-          logo: logoPath,
-          // Only an ADMIN may send this. HR sees no control, and the trigger rejects it anyway.
-          ...(isOrgAdmin && consentSupported ? { show_on_landing: orgData.showOnLanding } : {}),
-        })
-        .eq('id', orgId);
-      if (error) throw error;
+      await api.patch('/api/organizations/current', {
+        name: orgData.name,
+        country: orgData.country,
+        address: orgData.address,
+        logo: logoPath,
+      });
       showToast('Organization details updated successfully!', 'success');
     } catch (err) {
       console.error('Failed to update organization:', err);

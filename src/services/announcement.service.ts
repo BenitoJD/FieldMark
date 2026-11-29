@@ -1,5 +1,5 @@
 
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api } from './api';
 import { apiClient } from './api.client';
 import { Announcement, AnnouncementPriority, Role } from '../types';
 import { notificationService } from './notification.service';
@@ -8,17 +8,9 @@ import { organizationService } from './organization.service';
 
 export const announcementService = {
   async getAnnouncements(): Promise<Announcement[]> {
-    if (!isSupabaseConfigured()) return [];
     try {
-      const orgId = apiClient.getOrganizationId();
-      let query = supabase
-        .from('announcements')
-        .select('*')
-        .order('created', { ascending: false })
-        .limit(200);
-      if (orgId) query = query.eq('organization_id', orgId);
-      const { data, error } = await query;
-      if (error) throw error;
+      // Server scopes rows to the caller's organization.
+      const { data } = await api.get<{ data: any[] }>('/api/announcements');
       console.log(`[AnnouncementService] Fetched ${data?.length ?? 0} announcements`);
       return (data ?? []).map(r => ({
         id: r.id,
@@ -48,25 +40,15 @@ export const announcementService = {
     targetRoles: Role[];
     expiresAt?: string;
   }): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const orgId = apiClient.getOrganizationId();
-
-    const { data: record, error } = await supabase
-      .from('announcements')
-      .insert({
-        title: data.title,
-        content: data.content,
-        author_id: data.authorId.trim(),
-        author_name: data.authorName,
-        priority: data.priority,
-        target_roles: data.targetRoles,
-        expires_at: data.expiresAt || null,
-        organization_id: orgId,
-      })
-      .select('id')
-      .single();
-
-    if (error) throw new Error('Failed to create announcement');
+    const { data: record } = await api.post<{ data: any }>('/api/announcements', {
+      title: data.title,
+      content: data.content,
+      author_id: data.authorId.trim(),
+      author_name: data.authorName,
+      priority: data.priority,
+      target_roles: data.targetRoles,
+      expires_at: data.expiresAt || null,
+    });
     apiClient.notify();
 
     // Notify target users (fire-and-forget)
@@ -109,22 +91,18 @@ export const announcementService = {
     targetRoles?: Role[];
     expiresAt?: string | null;
   }): Promise<void> {
-    if (!isSupabaseConfigured()) return;
     const update: any = {};
     if (data.title !== undefined)       update.title = data.title;
     if (data.content !== undefined)     update.content = data.content;
     if (data.priority !== undefined)    update.priority = data.priority;
     if (data.targetRoles !== undefined) update.target_roles = data.targetRoles;
     if (data.expiresAt !== undefined)   update.expires_at = data.expiresAt;
-    const { error } = await supabase.from('announcements').update(update).eq('id', id.trim());
-    if (error) throw new Error('Failed to update announcement');
+    await api.patch(`/api/announcements/${id.trim()}`, update);
     apiClient.notify();
   },
 
   async deleteAnnouncement(id: string): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase.from('announcements').delete().eq('id', id.trim());
-    if (error) throw new Error('Failed to delete announcement');
+    await api.del(`/api/announcements/${id.trim()}`);
     apiClient.notify();
   },
 };

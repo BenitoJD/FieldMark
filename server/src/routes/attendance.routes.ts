@@ -1,0 +1,230 @@
+import { Router } from 'express';
+import { query, getOrgId } from '../db';
+import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
+import { asyncHandler, badRequest, notFound } from '../util';
+
+const router = Router();
+router.use(requireAuth);
+
+const READABLE = `id, organization_id, profile_id, employee_id, employee_name, date, check_in,
+                  check_out, status, duty_type, location, latitude, longitude, selfie,
+                  remarks, reconcile, created, updated`;
+
+/**
+ * GET /api/attendance?since=&until=&employeeId=&maxRows=&profileId=
+ * Scope:
+ *  - ADMIN/HR: whole org
+ *  - MANAGER: own team members (team_id or line_manager_id)
+ *  - everyone else: own records
+ */
+router.get('/', asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const orgId = await getOrgId();
+  const params: unknown[] = [orgId];
+  let where = 'a.organization_id = $1';
+
+  if (ADMIN_OR_HR.includes(user.role)) {
+    // whole org
+  } else if (user.role === 'MANAGER') {
+    params.push(user.id);
+    where += ` and (a.profile_id = $${params.length}
+      or a.profile_id in (select id from profiles where (team_id = (select team_id from profiles where id = $${params.length}) or line_manager_id = $${params.length})))`;
+  } else {
+    params.push(user.id);
+    where += ` and a.profile_id = $${params.length}`;
+  }
+
+  if (req.query.employeeId) {
+    params.push(req.query.employeeId);
+    where += ` and a.employee_id = $${params.length}`;
+  }
+  if (req.query.profileId) {
+    params.push(req.query.profileId);
+    where += ` and a.profile_id = $${params.length}`;
+  }
+  if (req.query.since) {
+    params.push(req.query.since);
+    where += ` and a.date >= $${params.length}`;
+  }
+  if (req.query.until) {
+    params.push(req.query.until);
+    where += ` and a.date <= $${params.length}`;
+  }
+  const maxRows = Math.min(parseInt(String(req.query.maxRows ?? '5000'), 10) || 5000, 20000);
+  params.push(maxRows);
+
+  const { rows } = await query(
+    `select ${READABLE} from attendance a where ${where}
+     order by a.date desc, a.created desc limit $${params.length}`,
+    params,
+  );
+
+  // Mint tokenized selfie URLs in one pass (mirrors old signed-URL behavior).
+  if (req.query.selfieUrls === '1') {
+    const origin = `${req.protocol}://${req.get('host')}`;
+    for (const row of rows) {
+      if (row.selfie) {
+        row.selfie_url = `${origin}/api/uploads/selfie/${row.id}?token=${signFileToken(row.id)}`;
+      }
+    }
+  }
+  res.json({ data: rows });
+}));
+
+/**
+ * GET /api/attendance/open?profileId= — open sessions (check_out null).
+ * Employees may only query their own; privileged roles may query anyone's.
+ */
+router.get('/open', asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const orgId = await getOrgId();
+  const targetProfileId = (req.query.profileId as string) || user.id;
+  const isPrivileged = ADMIN_OR_HR.includes(user.role) || user.role === 'MANAGER';
+  if (!isPrivileged && targetProfileId !== user.id) {
+    return res.json({ data: [] });
+  }
+  const { rows } = await query(
+    `select ${READABLE} from attendance a
+     where organization_id = $1 and profile_id = $2 and check_out is null
+     order by check_in desc limit 50`,
+    [orgId, targetProfileId],
+  );
+  res.json({ data: rows });
+}));
+
+/**
+ * GET /api/attendance/active — the caller's open session (check_out null).
+ */
+router.get('/active', asyncHandler(async (req, res) => {
+  const orgId = await getOrgId();
+  const { rows } = await query(
+    `select ${READABLE} from attendance a
+     where organization_id = $1 and profile_id = $2 and check_out is null
+       and reconcile = false
+     order by check_in desc limit 1`,
+    [orgId, req.user!.id],
+  );
+  res.json({ data: rows[0] ?? null });
+}));
+
+/**
+ * POST /api/attendance — create a punch record (check-in).
+ * Server stamps organization_id, profile_id, employee identity.
+ * ADMIN/HR may create records on behalf of an employee (manual absent /
+ * audit corrections) by passing employee_id.
+ * Late check-ins notify the employee's line manager (in-app only, gated on
+ * the org notification config).
+ */
+router.post('/', asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const orgId = await getOrgId();
+  const b = req.body ?? {};
+  if (!b.date) throw badRequest('date is required');
+
+  // Resolve the subject: self by default; ADMIN/HR may act on behalf.
+  let subject = { id: user.id, employeeId: user.employeeId ?? '', name: user.name ?? '', lineManagerId: user.lineManagerId };
+  if (b.employee_id && ADMIN_OR_HR.includes(user.role)) {
+    const { rows: subjectRows } = await query(
+      `select id, employee_id, name, line_manager_id from profiles
+       where organization_id = $1 and employee_id = $2 limit 1`,
+      [orgId, b.employee_id],
+    );
+    if (subjectRows[0]) {
+      subject = { id: subjectRows[0].id, employeeId: subjectRows[0].employee_id ?? '', name: subjectRows[0].name ?? '', lineManagerId: subjectRows[0].line_manager_id };
+    }
+  }
+
+  const status = b.status ?? 'PRESENT';
+  const { rows } = await query(
+    `insert into attendance
+       (organization_id, profile_id, employee_id, employee_name, date, check_in, check_out,
+        status, duty_type, location, latitude, longitude, selfie, remarks, reconcile)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+     returning ${READABLE}`,
+    [
+      orgId, subject.id, subject.employeeId, subject.name,
+      b.date, b.check_in ?? null, b.check_out ?? null,
+      status, b.duty_type ?? null, b.location ?? null,
+      b.latitude ?? null, b.longitude ?? null, b.selfie ?? null,
+      b.remarks ?? null, b.reconcile ?? false,
+    ],
+  );
+  const record = rows[0];
+
+  // Late check-in → notify the line manager (fire-and-forget semantics).
+  if (status === 'LATE' && subject.lineManagerId) {
+    try {
+      const cfg = await query(
+        `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
+        [orgId],
+      );
+      const enabled: string[] = cfg.rows[0]?.value ? (JSON.parse(cfg.rows[0].value).enabledTypes ?? []) : [];
+      if (enabled.length === 0 || enabled.includes('ATTENDANCE')) {
+        await query(
+          `insert into notifications (organization_id, user_id, type, title, message, priority, reference_type, reference_id)
+           values ($1, $2, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5)`,
+          [orgId, subject.lineManagerId,
+           `${subject.name} checked in late`,
+           `Checked in at ${b.check_in ?? '—'} on ${b.date}`,
+           String(record.id)],
+        );
+      }
+    } catch (e) {
+      console.warn('[attendance] late notification failed:', e);
+    }
+  }
+
+  res.status(201).json({ data: record });
+}));
+
+/**
+ * PATCH /api/attendance/:id — corrections.
+ * ADMIN/HR may edit anything; employees may only check themselves out of
+ * their own open session.
+ */
+router.patch('/:id', asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const orgId = await getOrgId();
+  const b = req.body ?? {};
+
+  const writable = ADMIN_OR_HR.includes(user.role)
+    ? ['date', 'check_in', 'check_out', 'status', 'duty_type', 'location', 'latitude',
+       'longitude', 'selfie', 'remarks', 'reconcile', 'employee_id', 'employee_name']
+    : ['check_out', 'status', 'remarks', 'selfie'];
+
+  const values: Record<string, unknown> = {};
+  for (const col of writable) {
+    if (b[col] !== undefined) values[col] = b[col];
+  }
+  const keys = Object.keys(values);
+  if (keys.length === 0) throw badRequest('Empty payload');
+
+  const isPrivileged = ADMIN_OR_HR.includes(user.role);
+  const orgIdx = isPrivileged ? 2 : 3;
+  const valStart = orgIdx + 1;
+  const setSql = keys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
+  const ownClause = isPrivileged ? '' : ' and profile_id = $2';
+  const sql = `update attendance set ${setSql} where id = $1 and organization_id = $${orgIdx}${ownClause} returning ${READABLE}`;
+  const { rows } = await query(sql, [
+    req.params.id, orgId,
+    ...(isPrivileged ? [] : [user.id]),
+    ...keys.map(k => values[k]),
+  ]);
+  if (rows.length === 0) throw notFound('Record not found or not yours');
+  res.json({ data: rows[0] });
+}));
+
+/**
+ * DELETE /api/attendance/:id — ADMIN/HR only.
+ */
+router.delete('/:id', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) => {
+  const orgId = await getOrgId();
+  const { rowCount } = await query(
+    'delete from attendance where id = $1 and organization_id = $2',
+    [req.params.id, orgId],
+  );
+  if (rowCount === 0) throw notFound('Record not found');
+  res.json({ success: true });
+}));
+
+export default router;

@@ -22,66 +22,36 @@ precacheAndRoute(self.__WB_MANIFEST);
 
 // ── Runtime caching ──────────────────────────────────────────────────────────
 
-// The API host: hosted (*.supabase.co) or the self-hosted domain in VITE_SUPABASE_URL.
-const SUPABASE_HOST = (() => {
-  try { return new URL(import.meta.env.VITE_SUPABASE_URL as string).host; } catch { return ''; }
-})();
-const isSupabase = (url: URL) => url.host === SUPABASE_HOST || url.host.endsWith('.supabase.co');
-
-// Supabase Auth — never cache
+// Auth endpoints — never cache (tokens, sessions, password changes).
 registerRoute(
-  ({ url }) => isSupabase(url) && /^\/auth\/v1\//.test(url.pathname),
+  ({ url }) => /^\/api\/auth\//.test(url.pathname),
   new NetworkOnly(),
 );
 
-// Supabase Realtime — never cache
-registerRoute(
-  ({ url }) => isSupabase(url) && /^\/realtime\/v1\//.test(url.pathname),
-  new NetworkOnly(),
-);
-
-// Supabase Edge Functions — never cache
-registerRoute(
-  ({ url }) => isSupabase(url) && /^\/functions\/v1\//.test(url.pathname),
-  new NetworkOnly(),
-);
-
-// Supabase Storage — CacheFirst (avatars, logos, covers)
+// REST API — NetworkFirst with 8s timeout for iOS LTE.
 registerRoute(
   ({ url, request }) =>
     request.method === 'GET' &&
-    isSupabase(url) &&
-    /^\/storage\/v1\/object\/public\//.test(url.pathname),
-  new CacheFirst({
-    cacheName: 'supabase-storage-v1',
+    /^\/api\//.test(url.pathname),
+  new NetworkFirst({
+    cacheName: 'api-rest-v1',
+    networkTimeoutSeconds: 8,
     plugins: [
-      new ExpirationPlugin({ maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 30 }),
+      new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 60 * 5 }),
       new CacheableResponsePlugin({ statuses: [200] }),
     ],
   }),
 );
 
-// Supabase Settings — never cache (theme, configs, workflows must be fresh).
-// Placed BEFORE the general REST route because Workbox uses first-match.
+// Static files (avatars, org logos) — CacheFirst.
 registerRoute(
   ({ url, request }) =>
     request.method === 'GET' &&
-    isSupabase(url) &&
-    /^\/rest\/v1\/settings/.test(url.pathname),
-  new NetworkOnly(),
-);
-
-// Supabase REST — NetworkFirst with 8s timeout for iOS LTE
-registerRoute(
-  ({ url, request }) =>
-    request.method === 'GET' &&
-    isSupabase(url) &&
-    /^\/rest\/v1\//.test(url.pathname),
-  new NetworkFirst({
-    cacheName: 'supabase-rest-v1',
-    networkTimeoutSeconds: 8,
+    /^\/files\//.test(url.pathname),
+  new CacheFirst({
+    cacheName: 'files-v1',
     plugins: [
-      new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 60 * 5 }),
+      new ExpirationPlugin({ maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 30 }),
       new CacheableResponsePlugin({ statuses: [200] }),
     ],
   }),

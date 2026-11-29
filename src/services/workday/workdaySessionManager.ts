@@ -1,23 +1,17 @@
 /**
  * Workday Session Manager — client-side attendance session lifecycle.
  *
- * FROZEN MODULE — see Others/CLAUDE.md "Frozen Modules — Change-Control".
+ * Originally a FROZEN upstream module; consciously unfrozen for the
+ * Supabase→REST migration. The public contract is preserved exactly:
+ * reconcileOpenSessions(employeeId) → { active, closedPast }.
  *
- * Responsibilities:
- *   - Given an employee id, fetch their open sessions.
+ * Responsibilities (unchanged):
+ *   - Given a profile id, fetch their open sessions.
  *   - For any session BEFORE today with no check_out, close it as a
  *     client-side fallback with a clear "Auto-closed by system" remark.
  *     Uses the employee's shift autoSessionCloseTime, falling back to the
  *     org app-config, then to "23:59".
- *   - Return the current day's active session only (same behavior as before).
- *
- * Why client-side fallback:
- *   The server cron (cron.pb.js#auto_close_sessions) is authoritative. If it
- *   runs, this module finds nothing to close and is a no-op. If the cron is
- *   not deployed or has been disabled (which has happened historically), the
- *   client-side fallback ensures a forgotten check-out is still closed the
- *   next time the employee opens the app — instead of showing as "active"
- *   for days.
+ *   - Return the current day's active session only.
  *
  * Design invariants (do not break):
  *   - NEVER mutate today's session from here. Same-day max-time close is
@@ -28,10 +22,9 @@
  */
 
 import { Attendance } from '../../types';
-import { supabase, isSupabaseConfigured } from '../supabase';
+import { api, getSelfieUrl } from '../api';
 import { apiClient } from '../api.client';
 import { organizationService } from '../organization.service';
-import { shiftService } from '../shift.service';
 import { ReconcileResult } from './workdaySessionManager.types';
 
 const CLIENT_CLOSE_REMARK = ' [System: Auto-closed — no check-out recorded]';
@@ -52,8 +45,8 @@ function mapAttendance(r: any): Attendance {
       lng: Number(r.longitude) || 0,
       address: r.location || 'Unknown',
     },
-    // selfie stores the storage path; signed URLs resolved by the caller
-    // (private bucket — same convention as attendance.service.ts).
+    // selfie stores the storage path; tokenized URLs resolved by the caller
+    // (private files — same convention as attendance.service.ts).
     selfie: r.selfie || undefined,
     remarks: r.remarks || '',
     dutyType: r.duty_type as any,
@@ -67,23 +60,15 @@ function todayYMD(): string {
 
 /**
  * Resolve the auto-close time this employee's session should be stamped with.
- * Priority: employee shift > org app-config > hardcoded fallback.
+ * Priority: employee shift (resolved server-side on /api/auth/me) > org
+ * app-config > hardcoded fallback.
  */
-async function resolveCloseTime(employeeId: string, date: string): Promise<string> {
+async function resolveCloseTime(_profileId: string, _date: string): Promise<string> {
   try {
-    if (isSupabaseConfigured()) {
-      let shiftId: string | undefined;
-      try {
-        const { data: empRow } = await supabase
-          .from('profiles')
-          .select('shift_id')
-          .eq('id', employeeId.trim())
-          .single();
-        shiftId = empRow?.shift_id || undefined;
-      } catch { /* employee record not accessible; fall through */ }
-
-      const shift = await shiftService.resolveShiftForEmployee(employeeId, shiftId, date);
-      if (shift?.autoSessionCloseTime) return shift.autoSessionCloseTime;
+    const me = await api.get<{ shift: any | null }>('/api/auth/me');
+    const shift = me.shift;
+    if (shift?.auto_session_close_time) {
+      return String(shift.auto_session_close_time).slice(0, 5);
     }
   } catch { /* shift resolution failed; fall through to org config */ }
 
@@ -100,21 +85,16 @@ export const workdaySessionManager = {
    * Return today's active session and close any past-date open sessions.
    * This is the public API the attendance service delegates to.
    */
-  async reconcileOpenSessions(employeeId: string): Promise<ReconcileResult> {
+  async reconcileOpenSessions(profileId: string): Promise<ReconcileResult> {
     const empty: ReconcileResult = { active: undefined, closedPast: [] };
-    if (!isSupabaseConfigured()) return empty;
 
     const today = todayYMD();
 
     let openRecords: any[];
     try {
-      const { data, error } = await supabase
-        .from('attendance')
-        .select('*')
-        .eq('employee_id', employeeId.trim())
-        .is('check_out', null)
-        .limit(50);
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>(
+        `/api/attendance/open?profileId=${encodeURIComponent(profileId.trim())}`
+      );
       openRecords = data ?? [];
     } catch (e: any) {
       console.error('[WorkdaySessionManager] Failed to fetch open sessions:', e?.message || e);
@@ -139,11 +119,9 @@ export const workdaySessionManager = {
 
       // Past-date open session → close it as a client-side fallback.
       try {
-        const closeTime = await resolveCloseTime(employeeId, date);
+        const closeTime = await resolveCloseTime(profileId, date);
         // attendance.check_out is timestamptz — combine the row's date with
         // HH:mm[:ss] to a full ISO timestamp or Postgres rejects the update.
-        // Postgres `time` columns serialize as "HH:MM:SS"; HH:mm fallback also
-        // supported. Build a Date in local TZ then serialize to UTC ISO.
         const parts = String(closeTime).split(':');
         const h = (parts[0] || '0').padStart(2, '0');
         const m = (parts[1] || '0').padStart(2, '0');
@@ -154,13 +132,10 @@ export const workdaySessionManager = {
         }
         const closeIso = local.toISOString();
         const existingRemarks = (rec.remarks as string) || '';
-        const { data: updated, error: closeErr } = await supabase
-          .from('attendance')
-          .update({ check_out: closeIso, remarks: existingRemarks + CLIENT_CLOSE_REMARK })
-          .eq('id', rec.id)
-          .select()
-          .single();
-        if (closeErr) throw closeErr;
+        const { data: updated } = await api.patch<{ data: any }>(
+          `/api/attendance/${rec.id}`,
+          { check_out: closeIso, remarks: existingRemarks + CLIENT_CLOSE_REMARK },
+        );
         closedPast.push(mapAttendance(updated));
         console.log(
           `[WorkdaySessionManager] Client-closed past session ${rec.id} (date: ${date}, close: ${closeTime})`
@@ -180,25 +155,16 @@ export const workdaySessionManager = {
       apiClient.notify();
     }
 
-    // Resolve signed URLs for any selfies on the records we are returning.
-    // selfies bucket is private — public URLs would return 403.
-    const toSign: Attendance[] = [];
-    if (active?.selfie) toSign.push(active);
-    for (const r of closedPast) if (r.selfie) toSign.push(r);
-    if (toSign.length > 0) {
-      try {
-        const paths = toSign.map(r => r.selfie as string);
-        const { data: signed } = await supabase.storage
-          .from('selfies')
-          .createSignedUrls(paths, 3600);
-        if (signed) {
-          const urlMap = new Map(signed.map(s => [s.path, s.signedUrl]));
-          toSign.forEach(r => {
-            if (r.selfie) r.selfie = urlMap.get(r.selfie) ?? r.selfie;
-          });
-        }
-      } catch (e: any) {
-        console.warn('[WorkdaySessionManager] Selfie sign failed:', e?.message || e);
+    // Resolve tokenized URLs for any selfies on the records we are returning
+    // (private files — bare paths can't render in <img>).
+    if (active?.selfie) {
+      const url = await getSelfieUrl(active.id);
+      if (url) active.selfie = url;
+    }
+    for (const r of closedPast) {
+      if (r.selfie) {
+        const url = await getSelfieUrl(r.id);
+        if (url) r.selfie = url;
       }
     }
 

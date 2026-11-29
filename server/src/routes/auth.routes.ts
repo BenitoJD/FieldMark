@@ -131,7 +131,44 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const org = rows[0].organization_id
     ? (await query('select id, name, address, logo, timezone from organizations where id = $1', [rows[0].organization_id])).rows[0]
     : null;
-  res.json({ user: toClientUser(rows[0]), organization: org });
+  // Resolve the effective shift (assigned or org default) — the client's
+  // workday session manager uses this for auto-close timing.
+  let shift = null;
+  if (rows[0].organization_id) {
+    const shiftRow = rows[0].shift_id
+      ? (await query('select * from shifts where id = $1', [rows[0].shift_id])).rows[0]
+      : (await query('select * from shifts where organization_id = $1 and is_default = true limit 1', [rows[0].organization_id])).rows[0];
+    shift = shiftRow ?? null;
+  }
+  res.json({ user: toClientUser(rows[0]), organization: org, shift });
+}));
+
+/**
+ * POST /api/auth/update-me — self-service profile edits for employees who are
+ * not ADMIN/HR (those go through PATCH /api/employees/:id, which is role-gated).
+ * Only personal contact fields are accepted; anything else in the body is
+ * ignored, so a plain employee cannot escalate role/department/salary changes.
+ */
+router.post('/update-me', requireAuth, asyncHandler(async (req, res) => {
+  const b = req.body ?? {};
+  const fields: Record<string, unknown> = {};
+  for (const col of ['name', 'mobile', 'emergency_contact', 'location', 'avatar'] as const) {
+    if (b[col] !== undefined) fields[col] = b[col];
+  }
+  const keys = Object.keys(fields);
+  if (keys.length === 0) throw badRequest('No updatable fields provided');
+
+  const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
+  await query(`update profiles set ${sets} where id = $1`, [req.user!.id, ...keys.map(k => fields[k])]);
+
+  const { rows } = await query(
+    `select id, email, name, role, status, verified, organization_id, team_id,
+            shift_id, line_manager_id, employee_id, designation, department, avatar,
+            employment_type, work_type, joining_date, mobile, emergency_contact, location
+     from profiles where id = $1 limit 1`,
+    [req.user!.id],
+  );
+  res.json({ user: toClientUser(rows[0]) });
 }));
 
 /**

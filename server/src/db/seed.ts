@@ -82,9 +82,8 @@ async function upsertSetting(orgId: string, key: string, value: unknown): Promis
   );
 }
 
-async function main(): Promise<void> {
-  await initSchema();
-  resetOrgCache();
+/** Seed everything; safe to call repeatedly. Used by CLI and app bootstrap. */
+export async function seedAll(): Promise<void> {
 
   // 1. Organization
   let orgId: string | undefined;
@@ -147,10 +146,18 @@ async function main(): Promise<void> {
   }
 
   console.log('[seed] done.');
-  await pool.end();
 }
 
-main().catch(err => {
-  console.error('[seed] failed:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch(err => {
+    console.error('[seed] failed:', err);
+    process.exit(1);
+  });
+}
+
+async function main(): Promise<void> {
+  await initSchema();
+  resetOrgCache();
+  await seedAll();
+  await pool.end();
+}

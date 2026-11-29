@@ -1,11 +1,11 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api } from './api';
+import { employeeService } from './employee.service';
 
-// Reads the database audit trail written by the fn_audit_row trigger.
+// Reads the database audit trail written by the server on every write.
 //
-// Row-level security decides scope, not this file: SUPER_ADMIN sees every
-// organization, an organization's ADMIN/HR sees only its own. There is no write
-// path here on purpose — audit_logs has no insert, update or delete policy, so
-// history cannot be altered through the API by anyone.
+// The server scopes the log by organization (SUPER_ADMIN aside) and gates it to
+// ADMIN/HR. There is no write path here on purpose — audit history cannot be
+// altered through the API by anyone.
 
 export type AuditAction = 'INSERT' | 'UPDATE' | 'DELETE';
 
@@ -36,7 +36,7 @@ export interface AuditFilters {
   limit?: number;
 }
 
-/** Tables carrying a trigger. Keep in step with migration 0026. */
+/** Tables the server records changes for. */
 export const AUDITED_TABLES = [
   'leaves',
   'attendance',
@@ -45,63 +45,56 @@ export const AUDITED_TABLES = [
   'settings',
 ] as const;
 
+// Actor names resolve against the directory once per page load, not per row.
+let actorNamesPromise: Promise<Map<string, string>> | null = null;
+
+function loadActorNames(): Promise<Map<string, string>> {
+  if (!actorNamesPromise) {
+    actorNamesPromise = employeeService
+      .getEmployees()
+      .then(emps => new Map(emps.map(e => [e.id, e.name])))
+      .catch(() => new Map<string, string>());
+  }
+  return actorNamesPromise;
+}
+
+// The log is scoped to the caller's organization — resolve its display name once.
+async function loadOrgName(): Promise<string> {
+  try {
+    const data = await api.get<{ organization: any }>('/api/auth/me');
+    return data?.organization?.name || 'Unknown';
+  } catch { return 'Unknown'; }
+}
+
 export const auditService = {
   async getAuditLog(filters: AuditFilters = {}): Promise<AuditEntry[]> {
-    if (!isSupabaseConfigured()) return [];
-
     const limit = filters.limit ?? 200;
 
-    let query = supabase
-      .from('audit_logs')
-      .select('*')
-      .order('occurred_at', { ascending: false })
-      .limit(limit);
-
-    if (filters.organizationId) query = query.eq('organization_id', filters.organizationId);
-    if (filters.tableName)      query = query.eq('table_name', filters.tableName);
-    if (filters.action)         query = query.eq('action', filters.action);
-    if (filters.actorId)        query = query.eq('actor_id', filters.actorId);
-    if (filters.since)          query = query.gte('occurred_at', filters.since);
-
-    const { data, error } = await query;
-    if (error) {
-      console.error('[AuditService] Failed to load audit log:', error.message);
+    let rows: any[];
+    try {
+      const { data } = await api.get<{ data: any[] }>(`/api/audit?limit=${limit}`);
+      rows = data ?? [];
+    } catch (e: any) {
+      console.error('[AuditService] Failed to load audit log:', e?.message || e);
       throw new Error('Could not load the audit log.');
     }
 
-    const rows = data ?? [];
     if (rows.length === 0) return [];
 
-    // Resolve actor and organization names in two batched lookups rather than
-    // one join, because RLS on profiles is evaluated per row and a join here
-    // would silently drop entries whose actor the caller cannot read.
-    const actorIds = [...new Set(rows.map(r => r.actor_id).filter(Boolean))] as string[];
-    const orgIds   = [...new Set(rows.map(r => r.organization_id).filter(Boolean))] as string[];
-
-    const [actorRes, orgRes] = await Promise.all([
-      actorIds.length
-        ? supabase.from('profiles').select('id, name, email').in('id', actorIds)
-        : Promise.resolve({ data: [] as any[] }),
-      orgIds.length
-        ? supabase.from('organizations').select('id, name').in('id', orgIds)
-        : Promise.resolve({ data: [] as any[] }),
-    ]);
-
-    const actorMap = new Map((actorRes.data ?? []).map((p: any) => [p.id, p.name || p.email]));
-    const orgMap   = new Map((orgRes.data ?? []).map((o: any) => [o.id, o.name]));
+    const [actorMap, orgName] = await Promise.all([loadActorNames(), loadOrgName()]);
 
     const entries: AuditEntry[] = rows.map((r: any) => ({
       id: r.id,
       occurredAt: r.occurred_at,
       actorId: r.actor_id,
-      // A null actor means the write came from a cron job or an edge function
-      // running with the service role — real, and worth naming plainly.
+      // A null actor means the write came from a server-side automation —
+      // real, and worth naming plainly.
       actorName: r.actor_id
         ? (actorMap.get(r.actor_id) ?? 'Deleted user')
         : 'System / automated job',
       actorRole: r.actor_role || 'UNKNOWN',
       organizationId: r.organization_id,
-      organizationName: r.organization_id ? (orgMap.get(r.organization_id) ?? 'Unknown') : '—',
+      organizationName: r.organization_id ? orgName : '—',
       tableName: r.table_name,
       recordId: r.record_id,
       action: r.action,
@@ -110,11 +103,20 @@ export const auditService = {
       newData: r.new_data,
     }));
 
-    if (!filters.search?.trim()) return entries;
+    // The /api/audit endpoint only takes ?limit — the remaining filters are
+    // applied client-side over the (bounded) page.
+    let filtered = entries;
+    if (filters.organizationId) filtered = filtered.filter(e => e.organizationId === filters.organizationId);
+    if (filters.tableName)      filtered = filtered.filter(e => e.tableName === filters.tableName);
+    if (filters.action)         filtered = filtered.filter(e => e.action === filters.action);
+    if (filters.actorId)        filtered = filtered.filter(e => e.actorId === filters.actorId);
+    if (filters.since)          filtered = filtered.filter(e => e.occurredAt >= filters.since!);
+
+    if (!filters.search?.trim()) return filtered;
 
     // Client-side text match across the fields a person would actually search.
     const needle = filters.search.trim().toLowerCase();
-    return entries.filter(e =>
+    return filtered.filter(e =>
       e.actorName.toLowerCase().includes(needle) ||
       e.organizationName.toLowerCase().includes(needle) ||
       e.tableName.toLowerCase().includes(needle) ||

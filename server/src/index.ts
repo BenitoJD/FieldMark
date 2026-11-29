@@ -3,14 +3,32 @@ import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
 import { env } from './env';
-import { initSchema } from './db';
+import { initSchema, query } from './db';
+import { startCron } from './cron';
 import authRoutes from './routes/auth.routes';
 import employeesRoutes from './routes/employees.routes';
 import uploadsRoutes from './routes/uploads.routes';
+import attendanceRoutes from './routes/attendance.routes';
+import leavesRoutes from './routes/leaves.routes';
+import notificationsRoutes from './routes/notifications.routes';
+import settingsRoutes from './routes/settings.routes';
+import organizationsRoutes from './routes/organizations.routes';
+import { shiftsRouter, teamsRouter, announcementsRouter, reviewCyclesRouter, reviewsRouter, auditRouter } from './routes/resources.routes';
 import { HttpError } from './util';
 
 async function main(): Promise<void> {
   await initSchema();
+
+  // Auto-seed an empty database (org + admin + defaults) so a fresh
+  // `docker compose up` is usable without a manual seed step.
+  const { rows: orgRows } = await query('select count(*)::int as count from organizations');
+  if (orgRows[0].count === 0) {
+    const { seedAll } = await import('./db/seed');
+    await seedAll();
+    console.log('[server] database was empty — seeded automatically');
+  }
+
+  startCron();
 
   const app = express();
   app.disable('x-powered-by');
@@ -23,10 +41,26 @@ async function main(): Promise<void> {
     credentials: false,
   }));
 
-  // Public files (avatars, logos) are auth-gated inside uploads.routes.
+  // Public files (avatars, org logos) — non-sensitive, mirror upstream's
+  // public buckets. Selfies are NOT exposed here (data/selfies is private,
+  // served only via /api/uploads/selfie with auth or a scoped token).
+  app.use('/files/avatars', express.static(path.join(env.dataDir, 'avatars')));
+  app.use('/files/logos', express.static(path.join(env.dataDir, 'logos')));
+
   app.use('/api/auth', authRoutes);
   app.use('/api/employees', employeesRoutes);
   app.use('/api/uploads', uploadsRoutes);
+  app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/leaves', leavesRoutes);
+  app.use('/api/notifications', notificationsRoutes);
+  app.use('/api/settings', settingsRoutes);
+  app.use('/api/organizations', organizationsRoutes);
+  app.use('/api/shifts', shiftsRouter);
+  app.use('/api/teams', teamsRouter);
+  app.use('/api/announcements', announcementsRouter);
+  app.use('/api/review-cycles', reviewCyclesRouter);
+  app.use('/api/reviews', reviewsRouter);
+  app.use('/api/audit', auditRouter);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true, app: 'gracewood-hr' }));
 

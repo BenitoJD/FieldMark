@@ -1,12 +1,12 @@
 
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api } from './api';
 import { apiClient } from './api.client';
 import { Shift, ShiftOverride } from '../types';
 
 let cachedShifts: Shift[] | null = null;
 let cachedOverrides: ShiftOverride[] | null = null;
 
-// Supabase uses snake_case; PB used camelCase for shift fields.
+// The DB uses snake_case; the app model uses camelCase.
 const mapShift = (r: any): Shift => ({
   id: r.id,
   name: r.name,
@@ -28,23 +28,8 @@ export const shiftService = {
 
   async getShifts(): Promise<Shift[]> {
     if (cachedShifts) return cachedShifts;
-    if (!isSupabaseConfigured()) {
-      console.warn('[ShiftService] Supabase not configured');
-      return [];
-    }
-    const orgId = apiClient.getOrganizationId();
-    if (!orgId) {
-      console.warn('[ShiftService] No organization ID available');
-      return [];
-    }
     try {
-      const { data, error } = await supabase
-        .from('shifts')
-        .select('*')
-        .eq('organization_id', orgId)
-        .order('created', { ascending: false })
-        .limit(200);
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>('/api/shifts');
       cachedShifts = (data ?? []).map(mapShift);
       return cachedShifts;
     } catch (e: any) {
@@ -54,10 +39,6 @@ export const shiftService = {
   },
 
   async createShift(shift: Partial<Shift>): Promise<Shift> {
-    if (!isSupabaseConfigured()) throw new Error('Supabase not configured');
-    const orgId = apiClient.getOrganizationId();
-    if (!orgId) throw new Error('No organization ID available');
-
     if (shift.isDefault) await this.clearOtherDefaults();
 
     const payload = {
@@ -70,19 +51,15 @@ export const shiftService = {
       auto_session_close_time: shift.autoSessionCloseTime ?? '23:59',
       working_days: shift.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Sunday'],
       is_default: shift.isDefault ?? false,
-      organization_id: orgId,
     };
 
-    const { data, error } = await supabase.from('shifts').insert(payload).select().single();
-    if (error) throw error;
+    const { data } = await api.post<{ data: any }>('/api/shifts', payload);
     this.clearCache();
     apiClient.notify();
     return mapShift(data);
   },
 
   async updateShift(id: string, shift: Partial<Shift>): Promise<void> {
-    if (!isSupabaseConfigured()) throw new Error('Supabase not configured');
-
     const payload: any = {};
     if (shift.name !== undefined)                payload.name = shift.name;
     if (shift.startTime !== undefined)           payload.start_time = shift.startTime;
@@ -96,57 +73,44 @@ export const shiftService = {
 
     if (payload.is_default) await this.clearOtherDefaults(id);
 
-    const { error } = await supabase.from('shifts').update(payload).eq('id', id);
-    if (error) throw error;
+    await api.patch(`/api/shifts/${id}`, payload);
     this.clearCache();
     apiClient.notify();
   },
 
   async deleteShift(id: string): Promise<void> {
-    if (!isSupabaseConfigured()) throw new Error('Supabase not configured');
-    const { error } = await supabase.from('shifts').delete().eq('id', id);
-    if (error) throw error;
+    await api.del(`/api/shifts/${id}`);
     this.clearCache();
     apiClient.notify();
     await this.ensureDefaultShift();
   },
 
   async clearOtherDefaults(exceptId?: string): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const orgId = apiClient.getOrganizationId();
-    if (!orgId) return;
     try {
-      let query = supabase
-        .from('shifts')
-        .update({ is_default: false })
-        .eq('organization_id', orgId)
-        .eq('is_default', true);
-      if (exceptId) query = query.neq('id', exceptId);
-      const { error } = await query;
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>('/api/shifts');
+      for (const s of data ?? []) {
+        if (s.is_default && s.id !== exceptId) {
+          await api.patch(`/api/shifts/${s.id}`, { is_default: false });
+        }
+      }
     } catch (e: any) {
       console.error('[ShiftService] Failed to clear other defaults:', e?.message || e);
     }
   },
 
   async ensureDefaultShift(): Promise<void> {
-    if (!isSupabaseConfigured()) return;
     try {
       const shifts = await this.getShifts();
       if (shifts.length === 0) return;
       if (shifts.some(s => s.isDefault)) return;
-      const { error } = await supabase
-        .from('shifts')
-        .update({ is_default: true })
-        .eq('id', shifts[0].id);
-      if (error) throw error;
+      await api.patch(`/api/shifts/${shifts[0].id}`, { is_default: true });
       this.clearCache();
     } catch (e: any) {
       console.error('[ShiftService] Failed to ensure default shift:', e?.message || e);
     }
   },
 
-  // In-memory only — no DB backing needed
+  // In-memory only — no DB backing needed (same as upstream)
   async getShiftOverrides(): Promise<ShiftOverride[]> {
     if (cachedOverrides) return cachedOverrides;
     return [];

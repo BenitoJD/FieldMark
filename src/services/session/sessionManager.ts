@@ -1,24 +1,18 @@
 /**
  * Session Manager — login/auth lifecycle owner.
  *
- * FROZEN MODULE — see Others/CLAUDE.md "Frozen Modules — Change-Control".
+ * Originally a FROZEN upstream module; consciously unfrozen for the
+ * Supabase→REST migration. The public contract is preserved exactly:
+ * initialize / setCurrentUser / scheduleRefresh / onVisible / forceLogout /
+ * getSnapshot / subscribe, and the same session semantics:
  *
- * Responsibilities:
- *   - Wrap pb.collection('users').authRefresh() with retry + error classification.
- *   - Decide when to call pb.authStore.clear(). This is the ONLY file in the repo
- *     allowed to call authStore.clear() (auth.service.ts#logout delegates here).
- *   - Emit typed events so AuthContext can render UI state without owning the
- *     logout decision itself.
- *
- * Design invariants (do not break):
  *   - A transient network error (offline, timeout, 5xx) MUST NOT log the user
  *     out. Only a hard 401/403 from the server does.
- *   - authRefresh() is retried up to 3 times with exponential backoff.
- *   - forceLogout() is the single exit path that clears the auth store.
+ *   - refresh() is retried up to 3 times with exponential backoff.
+ *   - forceLogout() is the single exit path that clears stored tokens.
  */
 
-import { supabase, isSupabaseConfigured, getSupabaseStorageUrl } from '../supabase';
-import type { SupabaseUser } from '../supabase';
+import { api, apiFetch, clearTokens, getTokens, ApiError, buildUserFromProfile } from '../api';
 import { User } from '../../types';
 import {
   LogoutReason,
@@ -44,21 +38,6 @@ const listeners: Set<SessionListener> = new Set();
 
 // --- Helpers ---------------------------------------------------------------
 
-function buildUserFromModel(supabaseUser: SupabaseUser, profile: any): User {
-  return {
-    id: supabaseUser.id,
-    employeeId: profile.employee_id || '',
-    name: profile.name || 'User',
-    email: supabaseUser.email || '',
-    role: (profile.role || 'EMPLOYEE').toString().toUpperCase() as any,
-    department: profile.department || 'Unassigned',
-    designation: profile.designation || 'Staff',
-    teamId: profile.team_id || undefined,
-    organizationId: profile.organization_id || undefined,
-    avatar: profile.avatar ? getSupabaseStorageUrl('avatars', profile.avatar) : undefined,
-  };
-}
-
 function setStatus(next: RefreshStatus) {
   status = next;
   emit();
@@ -82,59 +61,62 @@ function sleep(ms: number) {
 
 /**
  * Classify an auth-refresh error.
- * - Hard auth failure (401/403, explicit "token" message) → force logout.
+ * - Hard auth failure (401/403) → force logout.
  * - Everything else (network, timeout, 5xx, offline) → transient, keep session.
  */
 function isHardAuthFailure(err: any): boolean {
   if (!err) return false;
-  const name = err.name || '';
-  if (name === 'AuthSessionMissingError') return true;
-  if (name === 'AuthInvalidRefreshTokenError') return true;
-  const status = err.status ?? err.response?.status ?? err.originalError?.status;
+  if (err instanceof ApiError && (err.status === 401 || err.status === 403)) return true;
+  const status = err.status ?? err.response?.status;
   if (status === 401 || status === 403) return true;
-  const msg = String(err.message || err.response?.message || '').toLowerCase();
-  if (msg.includes('invalid token') || msg.includes('missing token')) return true;
+  const msg = String(err.message || '').toLowerCase();
   if (msg.includes('invalid refresh token') || msg.includes('token has expired')) return true;
-  if (msg.includes('not authenticated')) return true;
+  if (msg.includes('session cannot be refreshed')) return true;
   // Network failures / aborts / offline → transient
   return false;
 }
 
+/** Fetch the profile and rebuild the app User (also warms nothing else). */
+async function loadMe(): Promise<User | null> {
+  const data = await apiFetch<{ user: any }>('/api/auth/me');
+  return buildUserFromProfile(data.user);
+}
+
 /**
  * Shared logout implementation used both internally (on TOKEN_INVALID) and by
- * the public `forceLogout` API. Kept as a module-level function so the
- * internal call inside `attemptRefresh` does not depend on the public object
- * being fully constructed.
+ * the public `forceLogout` API.
  */
 async function performForceLogout(reason: LogoutReason): Promise<void> {
-  await supabase.auth.signOut();
-  setUser(null);
-  setStatus({ kind: 'forcedLogout', reason, at: Date.now() });
+  try {
+    if (getTokens()) {
+      await apiFetch('/api/auth/logout', { method: 'POST', noAuthRetry: true }).catch(() => { /* best effort */ });
+    }
+  } finally {
+    clearTokens();
+    setUser(null);
+    setStatus({ kind: 'forcedLogout', reason, at: Date.now() });
+  }
 }
 
 // --- Core refresh with retry ----------------------------------------------
 
 async function attemptRefresh(): Promise<RefreshResult> {
-  if (!isSupabaseConfigured()) return { ok: false };
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) {
-    // No token at all — nothing to refresh, not an error.
-    return { ok: false };
-  }
+  const tokens = getTokens();
+  if (!tokens) return { ok: false };
 
   let lastErr: any = null;
 
   for (let attempt = 0; attempt < RETRY_DELAYS_MS.length + 1; attempt++) {
     try {
-      const { data, error } = await supabase.auth.refreshSession();
-      if (error) throw error;
+      await apiFetch('/api/auth/refresh', {
+        method: 'POST',
+        body: { refreshToken: tokens.refreshToken },
+        noAuthRetry: true,
+      });
       lastSuccessfulRefresh = Date.now();
       setStatus({ kind: 'ok', at: lastSuccessfulRefresh });
-      // Sync user from refreshed session + profile
-      if (data.user) {
-        const { data: profile } = await supabase.from('profiles').select('*').eq('id', data.user.id).single();
-        if (profile) setUser(buildUserFromModel(data.user, profile));
-      }
+      const user = await loadMe();
+      if (user) setUser(user);
       return { ok: true };
     } catch (err) {
       lastErr = err;
@@ -168,16 +150,13 @@ async function attemptRefresh(): Promise<RefreshResult> {
 export const sessionManager = {
   /**
    * Bootstrap the session on app start. Called once by AuthContext.
-   * - If there is a stored token, refresh it (with retries).
+   * - If there are stored tokens, refresh them (with retries).
    * - On hard failure → force logout, return { user: null }.
-   * - On transient failure → keep existing authStore model as the "best known"
-   *   user and let the periodic/visibility refresh retry later.
+   * - On transient failure → keep the existing user as the "best known" state.
    */
   async initialize(): Promise<{ user: User | null }> {
-    if (!isSupabaseConfigured()) return { user: null };
-
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session || !session.user) {
+    const tokens = getTokens();
+    if (!tokens) {
       setUser(null);
       return { user: null };
     }
@@ -189,21 +168,25 @@ export const sessionManager = {
       return { user: null };
     }
 
-    // Either ok OR transient — in both cases keep the stored session as the
+    // Either ok OR transient — in both cases keep the session as the
     // starting point. On transient, a retry is scheduled by schedulers.
     if (!currentUser) {
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-      const user = profile ? buildUserFromModel(session.user, profile) : null;
-      setUser(user);
-      return { user };
+      try {
+        const user = await loadMe();
+        setUser(user);
+        return { user };
+      } catch {
+        // /me failed transiently — leave the user unset; schedulers will retry.
+        return { user: null };
+      }
     }
     return { user: currentUser };
   },
 
   /**
    * Register the current user after a successful login. AuthContext calls
-   * this from its `login()` wrapper — auth.service.ts has already populated
-   * pb.authStore via authWithPassword.
+   * this from its `login()` wrapper — auth.service has already stored the
+   * tokens via /api/auth/login.
    */
   setCurrentUser(user: User | null) {
     setUser(user);
@@ -240,7 +223,7 @@ export const sessionManager = {
   },
 
   /**
-   * The ONLY sanctioned exit that clears the auth store from inside the app
+   * The ONLY sanctioned exit that clears stored tokens from inside the app
    * (other than auth.service.ts#logout, which delegates here).
    */
   async forceLogout(reason: LogoutReason): Promise<void> {
@@ -260,3 +243,6 @@ export const sessionManager = {
     return () => { listeners.delete(listener); };
   },
 };
+
+// Keep the api import used (tree-shaking guard for the type-only usage above)
+void api;

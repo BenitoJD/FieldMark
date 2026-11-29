@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
-import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
+import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken } from '../auth';
 import { asyncHandler, badRequest, notFound } from '../util';
 import { query } from '../db';
 
@@ -55,9 +55,8 @@ const upload = multer({
   },
 });
 
-// ── public static files (avatars, org logos) — auth-gated ───────────────────
-router.use('/files/avatars', requireAuth);
-router.use('/files/logos', requireAuth);
+// ── public files (avatars, logos) are served statically by index.ts at
+//    /files/avatars and /files/logos — they are not routed here.
 
 /**
  * POST /api/uploads/avatar?profileId=... — multipart image.
@@ -95,20 +94,72 @@ router.post('/selfie/:recordId', requireAuth, upload.single('file'), asyncHandle
 }));
 
 /**
- * GET /api/uploads/selfie/:recordId — auth-gated selfie download.
- * Employees may only fetch their own; ADMIN/HR may fetch any.
+ * GET /api/uploads/selfie-url/:recordId — mint a short-lived tokenized URL
+ * that <img> tags can use (mirrors the old signed-URL behavior).
  */
-router.get('/selfie/:recordId', requireAuth, asyncHandler(async (req, res) => {
+router.get('/selfie-url/:recordId', requireAuth, asyncHandler(async (req, res) => {
+  const recordId = req.params.recordId;
+  const { rows } = await query(
+    'select selfie from attendance where id = $1 limit 1',
+    [recordId],
+  );
+  if (!rows[0]?.selfie) return res.json({ url: null });
+  const token = signFileToken(recordId);
+  const origin = `${req.protocol}://${req.get('host')}`;
+  res.json({ url: `${origin}/api/uploads/selfie/${recordId}?token=${token}` });
+}));
+
+/**
+ * GET /api/uploads/selfie/:recordId — auth-gated selfie download.
+ * Accepts a Bearer token (employee/manager) OR a short-lived ?token= file
+ * token minted by /selfie-url. Employees may only fetch their own;
+ * ADMIN/HR/MANAGER may fetch any.
+ */
+router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
+  const recordId = req.params.recordId;
+  const header = req.headers.authorization;
+  const queryToken = req.query.token as string | undefined;
+
+  let isPrivileged = false;
+  let userId: string | null = null;
+  let employeeId: string | null = null;
+
+  if (header?.startsWith('Bearer ')) {
+    try {
+      const payload = verifyToken(header.slice(7));
+      if (payload.type === 'access') {
+        const { rows } = await query(
+          'select role, id, employee_id from profiles where id = $1 limit 1',
+          [payload.sub],
+        );
+        if (rows[0]) {
+          userId = rows[0].id;
+          employeeId = rows[0].employee_id;
+          isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
+        }
+      }
+    } catch { /* fall through to token check */ }
+  }
+
+  if (!isPrivileged) {
+    if (queryToken && verifyFileToken(queryToken, recordId)) {
+      // File token grants access to exactly this record.
+    } else {
+      throw notFound('Selfie not found');
+    }
+  }
+
   const { rows } = await query(
     'select selfie, profile_id, employee_id from attendance where id = $1 limit 1',
-    [req.params.recordId],
+    [recordId],
   );
   const rec = rows[0];
   if (!rec?.selfie) throw notFound('Selfie not found');
 
-  const isPrivileged = ADMIN_OR_HR.includes(req.user!.role) || req.user!.role === 'MANAGER';
-  const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.employeeId;
-  if (!isPrivileged && !isOwn) throw notFound('Selfie not found');
+  if (!isPrivileged && userId) {
+    const isOwn = rec.profile_id === userId || rec.employee_id === employeeId;
+    if (!isOwn) throw notFound('Selfie not found');
+  }
 
   const abs = path.join(env.dataDir, rec.selfie);
   if (!fs.existsSync(abs)) throw notFound('Selfie file missing');

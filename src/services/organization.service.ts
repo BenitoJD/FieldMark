@@ -1,6 +1,6 @@
-import { supabase, isSupabaseConfigured } from './supabase';
-import { apiClient, dedupe, resolveOrgId } from './api.client';
-import { AppConfig, Holiday, Team, LeavePolicy, LeaveWorkflow, OrgReviewConfig, CustomLeaveType, OrgNotificationConfig, SubscriptionInfo, SubscriptionStatus, User } from '../types';
+import { api, getFileUrl } from './api';
+import { apiClient, dedupe } from './api.client';
+import { AppConfig, Holiday, Team, LeavePolicy, LeaveWorkflow, OrgReviewConfig, CustomLeaveType, OrgNotificationConfig, SubscriptionInfo, User } from '../types';
 import { DEFAULT_CONFIG, DEFAULT_REVIEW_CONFIG, DEFAULT_LEAVE_TYPES, DEFAULT_NOTIFICATION_CONFIG } from '../constants';
 import { shiftService } from './shift.service';
 
@@ -22,242 +22,36 @@ function isCacheValid() {
 }
 function touchCache() { orgCacheTimestamp = Date.now(); }
 
-
-// localStorage key prefix for platform-level settings when the DB
-// migration (nullable org_id) hasn't been applied yet.
-const PLATFORM_PREFIX = 'openhr-platform:';
-
 // Parallel readers of one key (prefetch + the page itself) share a single request.
 function getSetting(key: string, defaultValue: any) {
   return dedupe(`setting:${key}`, () => fetchSetting(key, defaultValue));
 }
 
 async function fetchSetting(key: string, defaultValue: any) {
-  if (!isSupabaseConfigured()) {
-    console.warn(`[OrgService] Supabase not configured, returning default for: ${key}`);
-    return defaultValue;
-  }
-  const orgId = await resolveOrgId();
   try {
-    let query = supabase
-      .from('settings')
-      .select('value')
-      .eq('key', key);
-    if (orgId) {
-      query = query.eq('organization_id', orgId);
-    } else {
-      query = query.is('organization_id', null);
-    }
-    const { data, error } = await query.maybeSingle();
-    if (error) throw error;
-    if (data?.value != null) {
+    // GET /api/settings/:key → { key, value, updated } where value is a JSON
+    // string (or null when the key has never been set).
+    const res = await api.get<{ key: string; value: string | null; updated: string | null }>(
+      `/api/settings/${encodeURIComponent(key)}`,
+    );
+    if (res?.value != null) {
       try {
-        return typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
+        return typeof res.value === 'string' ? JSON.parse(res.value) : res.value;
       } catch {
         return defaultValue;
       }
-    }
-    // No org-specific row found — cascade to platform-level setting before
-    // falling back to the hardcoded defaultValue.
-    if (orgId) {
-      const platformDefault = await getPlatformSetting(key, undefined);
-      if (platformDefault !== undefined) return platformDefault;
-    } else {
-      // No org context — try localStorage fallback for platform-level reads.
-      const stored = readPlatformStored(key);
-      if (stored !== undefined) return stored;
     }
     return defaultValue;
   } catch (e: any) {
     console.warn(`[OrgService] Failed to fetch setting '${key}':`, e?.message || e);
-    // Cascade to platform-level setting before giving up.
-    if (orgId) {
-      try {
-        const platformDefault = await getPlatformSetting(key, undefined);
-        if (platformDefault !== undefined) return platformDefault;
-      } catch { /* fall through */ }
-    } else {
-      // Last resort: localStorage for platform-level reads.
-      const stored = readPlatformStored(key);
-      if (stored !== undefined) return stored;
-    }
     return defaultValue;
   }
-}
-
-function readPlatformStored(key: string): any | undefined {
-  try {
-    const raw = localStorage.getItem(PLATFORM_PREFIX + key);
-    if (raw !== null) return JSON.parse(raw);
-  } catch { /* corrupt or unavailable */ }
-  return undefined;
-}
-
-function writePlatformStored(key: string, value: any): void {
-  try { localStorage.setItem(PLATFORM_PREFIX + key, JSON.stringify(value)); } catch { /* quota or unavailable */ }
 }
 
 async function setSetting(key: string, value: any) {
-  if (!isSupabaseConfigured()) return;
-  const orgId = await resolveOrgId();
-
-  if (orgId) {
-    // Org-scoped setting — upsert with composite unique constraint.
-    const { error } = await supabase
-      .from('settings')
-      .upsert({ key, value, organization_id: orgId }, { onConflict: 'organization_id,key' });
-    if (error) throw error;
-  } else {
-    // Platform-level setting (super admin, no org context).
-    // Try the DB path first (requires migration 0019: nullable org_id).
-    // If the column is still NOT NULL, fall back to localStorage so the
-    // feature works immediately without a DB migration.
-    try {
-      const { data: existing } = await supabase
-        .from('settings')
-        .select('id')
-        .eq('key', key)
-        .is('organization_id', null)
-        .maybeSingle();
-      if (existing) {
-        const { error } = await supabase
-          .from('settings')
-          .update({ value })
-          .eq('id', existing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('settings')
-          .insert({ key, value, organization_id: null });
-        if (error) throw error;
-      }
-      // DB write succeeded — clear any stale localStorage copy.
-      try { localStorage.removeItem(PLATFORM_PREFIX + key); } catch {}
-    } catch (e: any) {
-      if (e?.message?.includes('not-null constraint') || e?.code === '23502') {
-        // Migration 0019 hasn't been applied yet. Persist to localStorage
-        // so the super admin can still use the feature immediately.
-        console.warn(`[OrgService] Platform DB not ready, using localStorage for: ${key}`);
-        writePlatformStored(key, value);
-        return;
-      }
-      throw e;
-    }
-  }
-}
-
-/**
- * Write a platform-level setting (organization_id = null).
- * Always writes without org context — safe for SUPER_ADMIN accounts.
- */
-async function setPlatformSetting(key: string, value: any) {
-  if (!isSupabaseConfigured()) return;
-  try {
-    const { data: existing } = await supabase
-      .from('settings')
-      .select('id')
-      .eq('key', key)
-      .is('organization_id', null)
-      .maybeSingle();
-    if (existing) {
-      const { error } = await supabase
-        .from('settings')
-        .update({ value })
-        .eq('id', existing.id);
-      if (error) throw error;
-    } else {
-      const { error } = await supabase
-        .from('settings')
-        .insert({ key, value, organization_id: null });
-      if (error) throw error;
-    }
-    // DB write succeeded — clear any stale localStorage copy.
-    try { localStorage.removeItem(PLATFORM_PREFIX + key); } catch {}
-  } catch (e: any) {
-    if (e?.message?.includes('not-null constraint') || e?.code === '23502') {
-      console.warn(`[OrgService] Platform DB not ready, using localStorage for: ${key}`);
-      writePlatformStored(key, value);
-      return;
-    }
-    throw e;
-  }
-}
-
-/**
- * Read a platform-level setting (organization_id = null).
- * Falls back to localStorage if the DB read fails.
- */
-async function getPlatformSetting(key: string, defaultValue: any) {
-  if (!isSupabaseConfigured()) {
-    const stored = readPlatformStored(key);
-    return stored !== undefined ? stored : defaultValue;
-  }
-  try {
-    const { data, error } = await supabase
-      .from('settings')
-      .select('value')
-      .eq('key', key)
-      .is('organization_id', null)
-      .maybeSingle();
-    if (error) throw error;
-    if (data?.value != null) {
-      try {
-        return typeof data.value === 'string' ? JSON.parse(data.value) : data.value;
-      } catch {
-        return defaultValue;
-      }
-    }
-    // No DB row — try localStorage fallback.
-    const stored = readPlatformStored(key);
-    if (stored !== undefined) return stored;
-    return defaultValue;
-  } catch (e: any) {
-    console.warn(`[OrgService] Failed to fetch platform setting '${key}':`, e?.message || e);
-    const stored = readPlatformStored(key);
-    if (stored !== undefined) return stored;
-    return defaultValue;
-  }
-}
-
-/**
- * Push a setting to all existing organizations. Used by super admins to
- * propagate a platform default to every org immediately.
- * Batches upserts 10 at a time to avoid overwhelming the DB.
- */
-async function setSettingForAllOrganizations(key: string, value: any) {
-  if (!isSupabaseConfigured()) return;
-  const { data: orgs, error } = await supabase
-    .from('organizations')
-    .select('id');
-  if (error) throw error;
-  if (!orgs || orgs.length === 0) return;
-
-  const orgIds = orgs.map((o: any) => o.id);
-  const BATCH_SIZE = 10;
-  let succeeded = 0;
-  let failed = 0;
-
-  for (let i = 0; i < orgIds.length; i += BATCH_SIZE) {
-    const batch = orgIds.slice(i, i + BATCH_SIZE);
-    const results = await Promise.allSettled(
-      batch.map((orgId: string) =>
-        supabase
-          .from('settings')
-          .upsert(
-            { key, value, organization_id: orgId },
-            { onConflict: 'organization_id,key' }
-          )
-      )
-    );
-    succeeded += results.filter(r => r.status === 'fulfilled').length;
-    failed += results.filter(r => r.status === 'rejected').length;
-  }
-
-  if (failed > 0) {
-    console.warn(
-      `[OrgService] setSettingForAllOrganizations("${key}"): ${succeeded} succeeded, ${failed} failed out of ${orgIds.length} orgs`
-    );
-  }
+  // PUT /api/settings/:key upserts. The server stores the value as a JSON
+  // string, mirroring what the old PostgREST upserts persisted.
+  await api.put(`/api/settings/${encodeURIComponent(key)}`, { value });
 }
 
 export const organizationService = {
@@ -276,7 +70,6 @@ export const organizationService = {
   },
 
   async prefetchMetadata() {
-    if (!isSupabaseConfigured()) return;
     // Two tiers to keep iOS LTE login responsive. Tier 1 is what the dashboard
     // shell needs to render correctly (company name + role lists). Tier 2 is
     // module-specific (Leave, Attendance, Team Directory) and is fired in the
@@ -304,9 +97,22 @@ export const organizationService = {
 
   getSetting,
   setSetting,
-  setPlatformSetting,
-  getPlatformSetting,
-  setSettingForAllOrganizations,
+
+  // Platform-level settings collapse into the org-scoped store on the plain
+  // REST backend (it resolves the caller's organization itself).
+
+  async setPlatformSetting(key: string, value: any) {
+    await setSetting(key, value);
+  },
+
+  async getPlatformSetting(key: string, defaultValue: any) {
+    return fetchSetting(key, defaultValue);
+  },
+
+  /** Single-org backend — propagating to "all organizations" is one write. */
+  async setSettingForAllOrganizations(key: string, value: any) {
+    await setSetting(key, value);
+  },
 
   async getConfig(): Promise<AppConfig> {
     if (cachedConfig && isCacheValid()) return cachedConfig;
@@ -369,13 +175,8 @@ export const organizationService = {
 
   async getTeams(): Promise<Team[]> {
     if (cachedTeams && isCacheValid()) return cachedTeams;
-    if (!isSupabaseConfigured()) return [];
     try {
-      const orgId = apiClient.getOrganizationId();
-      let query = supabase.from('teams').select('*').order('name');
-      if (orgId) query = query.eq('organization_id', orgId);
-      const { data, error } = await query;
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>('/api/teams');
       console.log(`[OrgService] Fetched ${data?.length ?? 0} teams`);
       cachedTeams = (data ?? []).map(r => ({
         id: r.id,
@@ -392,34 +193,28 @@ export const organizationService = {
   },
 
   async createTeam(data: Partial<Team>) {
-    if (!isSupabaseConfigured()) return null;
-    const orgId = apiClient.getOrganizationId();
-    const { data: record, error } = await supabase
-      .from('teams')
-      .insert({ name: data.name, leader_id: data.leaderId, department: data.department, organization_id: orgId })
-      .select()
-      .single();
-    if (error) throw error;
+    const { data: record } = await api.post<{ data: any }>('/api/teams', {
+      name: data.name,
+      leader_id: data.leaderId,
+      department: data.department,
+    });
     cachedTeams = null;
     apiClient.notify();
     return record;
   },
 
   async updateTeam(id: string, data: Partial<Team>) {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase
-      .from('teams')
-      .update({ name: data.name, leader_id: data.leaderId, department: data.department })
-      .eq('id', id);
-    if (error) throw error;
+    await api.patch(`/api/teams/${id}`, {
+      name: data.name,
+      leader_id: data.leaderId,
+      department: data.department,
+    });
     cachedTeams = null;
     apiClient.notify();
   },
 
   async deleteTeam(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase.from('teams').delete().eq('id', id);
-    if (error) throw error;
+    await api.del(`/api/teams/${id}`);
     cachedTeams = null;
     apiClient.notify();
   },
@@ -492,61 +287,29 @@ export const organizationService = {
     apiClient.notify();
   },
 
-  async sendCustomEmail(data: { recipientEmail: string; subject: string; html: string; type?: string }) {
-    if (!isSupabaseConfigured()) return;
-    const orgId = apiClient.getOrganizationId();
-    const payload = {
-      recipient_email: data.recipientEmail.trim(),
-      subject: data.subject.trim(),
-      html_content: data.html,
-      type: data.type || 'SYSTEM_REPORT',
-      status: 'PENDING',
-      organization_id: orgId,
-    };
-    const { data: result, error } = await supabase.from('reports_queue').insert(payload).select().single();
-    if (error) throw new Error(error.message);
-    return result;
-  },
-
-  async getReportQueueLog(): Promise<any[]> {
-    if (!isSupabaseConfigured()) return [];
-    try {
-      const { data, error } = await supabase
-        .from('reports_queue')
-        .select('*')
-        .order('created', { ascending: false })
-        .limit(10);
-      if (error) throw error;
-      return data ?? [];
-    } catch { return []; }
-  },
-
   async getAdminUnverifiedUsers() {
-    if (!isSupabaseConfigured()) return [];
     try {
-      const orgId = apiClient.getOrganizationId();
-      let query = supabase
-        .from('profiles')
-        .select('id, name, email:id, employee_id, department, designation, created')
-        .eq('verified', false);
-      if (orgId) query = query.eq('organization_id', orgId);
-      const { data, error } = await query;
-      if (error) throw error;
-      return data ?? [];
+      const { employees } = await api.get<{ employees: any[] }>('/api/employees?includeInactive=1');
+      return (employees ?? [])
+        .filter(e => !e.verified)
+        .map(e => ({
+          id: e.id,
+          name: e.name,
+          email: e.email,
+          employee_id: e.employeeId,
+          department: e.department,
+          designation: e.designation,
+          created: e.created,
+        }));
     } catch { return []; }
   },
 
   async adminVerifyUser(userId: string) {
-    if (!isSupabaseConfigured()) return { success: false };
     try {
-      const { error } = await supabase
-        .from('profiles')
-        .update({ verified: true })
-        .eq('id', userId);
-      if (error) throw error;
+      await api.post(`/api/employees/${userId}/verify`);
       return { success: true };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Verification failed' };
+      return { success: false, message: err?.message || 'Verification failed' };
     }
   },
 
@@ -558,130 +321,56 @@ export const organizationService = {
     await setSetting('onboarding_status', status);
   },
 
-  // Platform-level setting — no org_id filter.
-  // Falls back to localStorage if the DB migration (nullable org_id) hasn't
-  // been applied yet.
   // Every HelpButton on a page calls this on mount, so they share one request.
+  // A missing key (404 / null value) simply means no custom links yet.
   getGuideHelpLinks(): Promise<Record<string, string>> {
     return dedupe('guide_help_links', async () => {
-      if (!isSupabaseConfigured()) return {};
       try {
-        const { data, error } = await supabase
-          .from('settings')
-          .select('value')
-          .eq('key', 'guide_help_links')
-          .is('organization_id', null)
-          .maybeSingle();
-        if (error) throw error;
-        if (data?.value) return data.value;
-      } catch { /* DB unavailable — try localStorage below */ }
-      try {
-        const stored = localStorage.getItem('openhr-platform:guide_help_links');
-        if (stored) return JSON.parse(stored);
-      } catch {}
+        const res = await api.get<{ value: string | null }>(`/api/settings/guide_help_links`);
+        if (res?.value) {
+          try {
+            return typeof res.value === 'string' ? JSON.parse(res.value) : res.value;
+          } catch { /* malformed value — fall through */ }
+        }
+      } catch { /* endpoint unavailable — no custom links */ }
       return {};
     });
   },
 
   /**
-   * Fetch subscription status directly from Supabase. Replaces the dead
-   * PocketBase `/api/openhr/subscription-status` endpoint.
-   * Super Admins (no org) get a synthetic ACTIVE response.
+   * Subscriptions are not part of the plain REST backend; every organization is
+   * treated as active and unblocked. Super Admins (no org) get the same.
    */
   async getSubscriptionStatus(user: User | null): Promise<SubscriptionInfo | null> {
     if (!user) return null;
-
-    // SUPER_ADMIN has no org context — always active, not blocked.
-
-    if (!isSupabaseConfigured()) {
-      // Safe default: don't block users when backend is unreachable.
-      return {
-        status: 'ACTIVE',
-        isSuperAdmin: false,
-        isReadOnly: false,
-        isBlocked: false,
-        showAds: false,
-        isDemo: false,
-      };
-    }
-
-    const { data, error } = await supabase
-      .from('organizations')
-      .select('subscription_status, trial_end_date, is_demo')
-      .eq('id', user.organizationId)
-      .maybeSingle();
-
-    if (error) {
-      console.error('[OrgService] getSubscriptionStatus failed:', error.message);
-      throw error;
-    }
-
-    const status = (data?.subscription_status as SubscriptionStatus) || 'TRIAL';
-    const trialEndDate = data?.trial_end_date as string | undefined;
-
-    let daysRemaining: number | undefined;
-    if (status === 'TRIAL' && trialEndDate) {
-      const endDate = new Date(trialEndDate);
-      const now = new Date();
-      // Calendar-date math (ignore wall-clock time) to match the legacy PB endpoint.
-      const endDay = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
-      const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
-      daysRemaining = Math.max(0, Math.round((endDay - today) / (1000 * 60 * 60 * 24)));
-    }
-
     return {
-      status,
-      trialEndDate,
-      daysRemaining,
+      status: 'ACTIVE',
       isSuperAdmin: false,
-      isReadOnly: status === 'EXPIRED',
-      isBlocked: status === 'SUSPENDED',
-      // Ads for every organization except those on the paid ad-free plan (ACTIVE) and the demo.
-      showAds: status !== 'ACTIVE' && !data?.is_demo,
-      isDemo: data?.is_demo || false,
+      isReadOnly: false,
+      isBlocked: false,
+      showAds: false,
+      isDemo: false,
     };
   },
 
   async getOrgBranding(): Promise<{ name: string; address: string; logoDataUrl: string | null }> {
-    const orgId = await resolveOrgId();
-    if (!orgId) return { name: '', address: '', logoDataUrl: null };
     try {
-      const { data, error } = await supabase
-        .from('organizations')
-        .select('name, address, logo')
-        .eq('id', orgId)
-        .maybeSingle();
-      if (error) throw error;
-      let logoDataUrl: string | null = null;
-      if (data?.logo) {
-        const url = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/org-logos/${data.logo}`;
-        try {
-          const resp = await fetch(url);
-          const blob = await resp.blob();
-          logoDataUrl = await new Promise<string>((res, rej) => {
-            const reader = new FileReader();
-            reader.onload = () => res(reader.result as string);
-            reader.onerror = rej;
-            reader.readAsDataURL(blob);
-          });
-        } catch { /* logo unavailable */ }
-      }
-      return { name: data?.name || '', address: data?.address || '', logoDataUrl };
+      const data = await api.get<{ organization: any }>('/api/auth/me');
+      const org = data?.organization;
+      return {
+        name: org?.name || '',
+        address: org?.address || '',
+        logoDataUrl: getFileUrl(org?.logo) ?? null,
+      };
     } catch { return { name: '', address: '', logoDataUrl: null }; }
   },
 
   async testSupabaseConnection(): Promise<{ success: boolean; message: string }> {
     try {
-      const { error } = await supabase.from('organizations').select('id').limit(1);
-      if (error) return { success: false, message: error.message };
+      await api.get('/api/health');
       return { success: true, message: 'Connection successful!' };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Connection failed' };
+      return { success: false, message: err?.message || 'Connection failed' };
     }
-  },
-
-  // Legacy alias kept so existing callers don't break during migration
-  testPocketBaseConnection: async (_url: string): Promise<{ success: boolean; message: string }> => {
-    return organizationService.testSupabaseConnection();
   },
 };

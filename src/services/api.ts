@@ -1,0 +1,214 @@
+/**
+ * API client — the single HTTP surface to the Grace Wood Industry backend.
+ *
+ * Replaces the former Supabase client. Owns:
+ *   - JWT token storage (access + refresh) in localStorage
+ *   - Automatic refresh-once-and-retry on 401
+ *   - Typed helpers used by every domain service
+ *   - File URL builders (public files, tokenized selfie downloads)
+ */
+
+const API_URL: string =
+  (import.meta.env.VITE_API_URL as string | undefined) ?? window.location.origin;
+
+const TOKEN_KEY = 'gw-auth-tokens';
+
+export interface AuthTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+
+// --- token storage -----------------------------------------------------------
+
+export function getTokens(): AuthTokens | null {
+  try {
+    const raw = localStorage.getItem(TOKEN_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed?.accessToken && parsed?.refreshToken) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function setTokens(tokens: AuthTokens): void {
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+}
+
+export function clearTokens(): void {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+export function isApiConfigured(): boolean {
+  // The backend URL always resolves (same-origin fallback), so the app is
+  // effectively always "configured" — a bad URL surfaces as request errors.
+  return Boolean(API_URL);
+}
+
+// --- errors ------------------------------------------------------------------
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
+
+// --- core fetch --------------------------------------------------------------
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+/** Exchange the refresh token for a fresh pair. Returns success. */
+async function refreshTokens(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const tokens = getTokens();
+        if (!tokens) return false;
+        const res = await fetch(`${API_URL}/api/auth/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: tokens.refreshToken }),
+        });
+        if (!res.ok) {
+          clearTokens();
+          return false;
+        }
+        const data = await res.json();
+        setTokens({ accessToken: data.accessToken, refreshToken: data.refreshToken });
+        return true;
+      } catch {
+        // Network error — transient; keep the stored refresh token for a retry.
+        return false;
+      } finally {
+        // Release the single-flight slot on the next microtask so concurrent
+        // 401 handlers all await the same attempt.
+        setTimeout(() => { refreshInFlight = null; }, 0);
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  body?: unknown;
+  /** Skip the automatic refresh-and-retry (used by the auth endpoints themselves). */
+  noAuthRetry?: boolean;
+  /** Raw body instead of JSON (FormData / Blob / string). */
+  rawBody?: BodyInit;
+  headers?: Record<string, string>;
+}
+
+export async function apiFetch<T = any>(path: string, options: RequestOptions = {}): Promise<T> {
+  const {
+    method = 'GET',
+    body,
+    noAuthRetry,
+    rawBody,
+    headers = {},
+  } = options;
+
+  const doFetch = async (): Promise<Response> => {
+    const tokens = getTokens();
+    const init: RequestInit = {
+      method,
+      headers: {
+        ...(rawBody ? {} : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(tokens ? { Authorization: `Bearer ${tokens.accessToken}` } : {}),
+        ...headers,
+      },
+      body: rawBody ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    };
+    return fetch(`${API_URL}${path}`, init);
+  };
+
+  let res = await doFetch();
+
+  // 401 → try one refresh + retry (unless this call opted out).
+  if (res.status === 401 && !noAuthRetry) {
+    const refreshed = await refreshTokens();
+    if (refreshed) {
+      res = await doFetch();
+    }
+  }
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data?.error) message = data.error;
+    } catch { /* non-JSON error body */ }
+    throw new ApiError(res.status, message);
+  }
+
+  if (res.status === 204) return undefined as T;
+  const contentType = res.headers.get('content-type') ?? '';
+  if (contentType.includes('application/json')) return res.json();
+  return res.text() as unknown as T;
+}
+
+export const api = {
+  get: <T = any>(path: string) => apiFetch<T>(path),
+  post: <T = any>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'POST', body }),
+  patch: <T = any>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'PATCH', body }),
+  put: <T = any>(path: string, body?: unknown) => apiFetch<T>(path, { method: 'PUT', body }),
+  del: <T = any>(path: string) => apiFetch<T>(path, { method: 'DELETE' }),
+};
+
+// --- multipart upload ----------------------------------------------------------
+
+export async function uploadFile<T = any>(
+  path: string,
+  file: Blob | File,
+  filename = 'upload.webp',
+  fields: Record<string, string> = {},
+): Promise<T> {
+  const form = new FormData();
+  form.append('file', file, filename);
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  return apiFetch<T>(path, { method: 'POST', rawBody: form });
+}
+
+// --- file URLs ------------------------------------------------------------------
+
+/** Public files (avatars, org logos) are served at /files/<path>. */
+export function getFileUrl(relPath: string | null | undefined): string | undefined {
+  if (!relPath) return undefined;
+  if (/^https?:\/\//.test(relPath)) return relPath; // already absolute (legacy data)
+  return `${API_URL}/files/${relPath.replace(/^\/+/, '')}`;
+}
+
+/**
+ * Selfies are private. Ask the backend for a short-lived tokenized URL that
+ * <img> tags can use directly, mirroring the old signed-URL behavior.
+ */
+export async function getSelfieUrl(recordId: string, _expiresIn = 3600): Promise<string | null> {
+  try {
+    const data = await apiFetch<{ url: string | null }>(`/api/uploads/selfie-url/${recordId}`);
+    return data?.url ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// --- shared user mapping ---------------------------------------------------------
+
+/** Map a profiles row (snake_case) to the frontend `User` model. */
+export function buildUserFromProfile(profile: any): import('../types').User {
+  return {
+    id: profile.id,
+    employeeId: profile.employee_id || '',
+    name: profile.name || 'User',
+    email: profile.email || '',
+    role: (profile.role || 'EMPLOYEE').toString().toUpperCase() as any,
+    department: profile.department || 'Unassigned',
+    designation: profile.designation || 'Staff',
+    teamId: profile.team_id || undefined,
+    organizationId: profile.organization_id || undefined,
+    avatar: getFileUrl(profile.avatar),
+  };
+}

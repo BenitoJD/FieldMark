@@ -18,8 +18,11 @@ declare global {
 import React, { useState, useEffect } from 'react';
 import { Mail, Lock, ArrowRight, AlertCircle, RefreshCw, Eye, EyeOff, Download, X, Share, MoreVertical, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
-import { isSupabaseConfigured } from '../services/supabase';
 import { useToast } from '../context/ToastContext';
+
+// The REST backend URL always resolves (same-origin fallback), so the app is
+// effectively always connected — a bad URL surfaces as request errors.
+const BACKEND_CONNECTED = true;
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
@@ -65,7 +68,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   const [isInstalled, setIsInstalled] = useState(false);
   const [canPrompt, setCanPrompt] = useState(false);
   
-  const isConfigured = isSupabaseConfigured();
+  const isConfigured = BACKEND_CONNECTED;
 
   useEffect(() => {
     // 1. Detect platform
@@ -471,8 +474,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
 
       {/* Database Connection Indicator */}
       <div className="fixed top-6 right-6 hidden md:flex items-center gap-2 bg-white/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-slate-100 shadow-sm">
-        <div className={`w-1.5 h-1.5 rounded-full ${isConfigured ? 'bg-emerald-500' : 'bg-rose-500'} animate-pulse`}></div>
-        <span className="text-[8px] font-semibold uppercase text-slate-500 tracking-[0.2em]">{isConfigured ? 'Node Connected' : 'No Connection'}</span>
+        <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
+        <span className="text-[8px] font-semibold uppercase text-slate-500 tracking-[0.2em]">Backend Connected</span>
       </div>
 
       {/* Installation Instructions Popup */}

@@ -20,7 +20,6 @@
     "migrate:incremental": "node scripts/migrate-from-pb/05-incremental-attendance.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.105.4",
     "@types/dompurify": "^3.0.5",
     "@vercel/analytics": "^1.6.1",
     "better-sqlite3": "^12.10.0",

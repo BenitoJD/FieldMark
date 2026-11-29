@@ -1,9 +1,9 @@
 
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api } from './api';
 import { apiClient, dedupe } from './api.client';
 import { LeaveRequest, LeaveBalance } from '../types';
 import { organizationService } from './organization.service';
-import { reportingManagerId } from '../utils/reportingLine';
+import { employeeService } from './employee.service';
 
 let cachedLeaves: LeaveRequest[] | null = null;
 let leaveCacheTimestamp = 0;
@@ -39,28 +39,10 @@ export const leaveService = {
     if (cachedLeaves && Date.now() - leaveCacheTimestamp < LEAVE_CACHE_TTL) return cachedLeaves;
     const orgId = apiClient.getOrganizationId();
     return dedupe(`leaves:${orgId ?? 'none'}`, async () => {
-      if (!isSupabaseConfigured()) {
-        console.warn('[LeaveService] Supabase not configured');
-        return [];
-      }
       try {
-        const halfYearAgo = new Date();
-        halfYearAgo.setDate(halfYearAgo.getDate() - 180);
-        const since = halfYearAgo.toISOString().split('T')[0];
-
-        let query = supabase
-          .from('leaves')
-          .select('*')
-          .gte('applied_date', since)
-          .order('applied_date', { ascending: false });
-
-        // Always scope to the caller's organization. RLS enforces this too, but
-        // the filter must not depend on role: ADMIN/HR are org-bound like everyone
-        // else. Only SUPER_ADMIN (who has no organization_id) sees across orgs.
-        if (orgId) query = query.eq('organization_id', orgId);
-
-        const { data, error } = await query;
-        if (error) throw error;
+        // The server scopes rows by role (ADMIN/HR org-wide, managers to their
+        // directs, employees to their own), so no client-side org filter.
+        const { data } = await api.get<{ data: any[] }>('/api/leaves');
 
         console.log(`[LeaveService] Fetched ${data?.length ?? 0} leave records`);
         const result = (data ?? []).map(mapLeave);
@@ -75,104 +57,47 @@ export const leaveService = {
   },
 
   async saveLeaveRequest(data: Partial<LeaveRequest>) {
-    if (!isSupabaseConfigured()) return;
-
-    // Fetch employee's department + line_manager_id for workflow routing
-    let department = 'Unassigned';
-    let lineManagerId: string | null = null;
-    try {
-      if (data.employeeId) {
-        const { data: emp } = await supabase
-          .from('profiles')
-          .select('department, line_manager_id')
-          .eq('id', data.employeeId)
-          .single();
-        department = emp?.department || 'Unassigned';
-        lineManagerId = reportingManagerId(data.employeeId, emp?.line_manager_id);
-      }
-    } catch (e) { console.error('Could not fetch employee details for workflow'); }
-
-    // Determine initial status from workflow config
-    let initialStatus = 'PENDING_MANAGER';
-    try {
-      const workflows = await organizationService.getWorkflows();
-      const deptWorkflow = workflows.find(w => w.department === department);
-      if (deptWorkflow && (deptWorkflow.approverRole === 'HR' || deptWorkflow.approverRole === 'ADMIN')) {
-        initialStatus = 'PENDING_HR';
-      }
-      if (!lineManagerId && initialStatus === 'PENDING_MANAGER') {
-        initialStatus = 'PENDING_HR';
-      }
-    } catch (e) { console.warn('Workflow check failed, defaulting to Manager'); }
-
-    const orgId = apiClient.getOrganizationId();
+    // The initial status (PENDING_MANAGER vs PENDING_HR) is derived server-side
+    // from the department workflow and the employee's line manager, so the
+    // client only supplies the leave fields.
     const payload: any = {
       employee_id: data.employeeId?.trim(),
       employee_name: data.employeeName,
-      line_manager_id: lineManagerId,
+      line_manager_id: data.lineManagerId ?? null,
       type: data.type,
       start_date: data.startDate || null,
       end_date: data.endDate || null,
       total_days: Number(data.totalDays) || 0,
       reason: data.reason || '',
-      status: initialStatus,
       applied_date: new Date().toISOString(),
-      organization_id: orgId,
     };
 
-    const { data: inserted, error } = await supabase.from('leaves').insert(payload).select('id').single();
-    if (error) throw new Error(`Failed to create record: ${error.message}`);
+    await api.post('/api/leaves', payload);
     leaveService.clearCache();
     apiClient.notify();
-
-    // Fire-and-forget email notification — don't block the UI on email delivery
-    if (inserted?.id) {
-      supabase.functions.invoke('notify-leave-email', {
-        body: { leaveId: inserted.id, orgId, action: 'SUBMITTED' },
-      }).catch(e => console.warn('[LeaveService] Email notification failed (non-fatal):', e?.message || e));
-    }
   },
 
   async updateLeaveStatus(id: string, status: string, remarks: string, role: string) {
-    if (!isSupabaseConfigured()) return;
     const update: any = { status };
     if (role === 'MANAGER') {
       update.manager_remarks = remarks;
       if (status === 'APPROVED') update.status = 'PENDING_HR';
     } else if (role === 'ADMIN' || role === 'HR') {
       update.approver_remarks = remarks;
+      // The server records the rejection text in manager_remarks; keep both so
+      // either view shows what the approver wrote.
+      if (status === 'REJECTED') update.manager_remarks = remarks;
     } else {
       update.approver_remarks = remarks;
     }
-    // .select() matters here. A write refused by a row-level policy is not an
-    // error — PostgREST reports success having changed zero rows. Without
-    // asking for the affected rows back, a reviewer acting on a record they
-    // cannot touch sees a success toast and no change, which is precisely what
-    // made the August 2026 rejections so hard to reason about.
-    const { data: updated, error } = await supabase
-      .from('leaves').update(update).eq('id', id.trim()).select('id');
-    if (error) throw new Error('Access Denied');
-    if (!updated || updated.length === 0) {
-      throw new Error('This request could not be updated. It may belong to another organization, or it may have already been actioned.');
+    try {
+      await api.patch(`/api/leaves/${id.trim()}`, update);
+    } catch (e: any) {
+      if (e?.status === 403) throw new Error('Access Denied');
+      throw e;
     }
     leaveService.clearCache();
     apiClient.notify();
-
-    // Determine email notification action
-    let emailAction: string | null = null;
-    if (role === 'MANAGER') {
-      emailAction = status === 'APPROVED' ? 'MANAGER_APPROVED' : 'MANAGER_REJECTED';
-    } else if (role === 'ADMIN' || role === 'HR') {
-      emailAction = status === 'APPROVED' ? 'HR_APPROVED' : 'HR_REJECTED';
-    }
-
-    // Fire-and-forget email notification
-    if (emailAction) {
-      const orgId = apiClient.getOrganizationId();
-      supabase.functions.invoke('notify-leave-email', {
-        body: { leaveId: id.trim(), orgId, action: emailAction },
-      }).catch(e => console.warn('[LeaveService] Email notification failed (non-fatal):', e?.message || e));
-    }
   },
 
   async adminCreateLeave(data: {
@@ -186,19 +111,13 @@ export const leaveService = {
     status: string;
     remarks: string;
   }) {
-    if (!isSupabaseConfigured()) return;
-
+    // Resolve the employee's line manager for workflow routing (non-fatal).
     let lineManagerId: string | null = null;
     try {
-      const { data: emp } = await supabase
-        .from('profiles')
-        .select('line_manager_id')
-        .eq('id', data.employeeId.trim())
-        .single();
-      lineManagerId = reportingManagerId(data.employeeId.trim(), emp?.line_manager_id);
+      const employees = await employeeService.getEmployees();
+      lineManagerId = employees.find(e => e.id === data.employeeId.trim())?.lineManagerId ?? null;
     } catch (e) { /* non-fatal */ }
 
-    const orgId = apiClient.getOrganizationId();
     const payload: any = {
       employee_id: data.employeeId.trim(),
       employee_name: data.employeeName,
@@ -211,11 +130,9 @@ export const leaveService = {
       status: data.status || 'APPROVED',
       approver_remarks: data.remarks || '',
       applied_date: new Date().toISOString(),
-      organization_id: orgId,
     };
 
-    const { error } = await supabase.from('leaves').insert(payload);
-    if (error) throw new Error('Failed to create leave record');
+    await api.post('/api/leaves', payload);
     leaveService.clearCache();
     apiClient.notify();
   },
@@ -230,7 +147,6 @@ export const leaveService = {
     managerRemarks?: string;
     approverRemarks?: string;
   }) {
-    if (!isSupabaseConfigured()) return;
     const update: any = {};
     if (data.type !== undefined)           update.type = data.type;
     if (data.startDate !== undefined)      update.start_date = data.startDate || null;
@@ -241,23 +157,19 @@ export const leaveService = {
     if (data.managerRemarks !== undefined) update.manager_remarks = data.managerRemarks;
     if (data.approverRemarks !== undefined) update.approver_remarks = data.approverRemarks;
 
-    const { data: updated, error } = await supabase
-      .from('leaves').update(update).eq('id', id.trim()).select('id');
-    if (error) throw new Error('Failed to update leave record');
-    if (!updated || updated.length === 0) {
-      throw new Error('This record could not be updated. It may belong to another organization.');
-    }
+    await api.patch(`/api/leaves/${id.trim()}`, update);
     leaveService.clearCache();
     apiClient.notify();
   },
 
   async adminDeleteLeave(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const { data: deleted, error } = await supabase
-      .from('leaves').delete().eq('id', id.trim()).select('id');
-    if (error) throw new Error('Failed to delete leave record');
-    if (!deleted || deleted.length === 0) {
-      throw new Error('This record could not be deleted. It may belong to another organization.');
+    try {
+      await api.del(`/api/leaves/${id.trim()}`);
+    } catch (e: any) {
+      if (e?.status === 404) {
+        throw new Error('This record could not be deleted. It may belong to another organization.');
+      }
+      throw new Error('Failed to delete leave record');
     }
     leaveService.clearCache();
     apiClient.notify();
@@ -272,16 +184,13 @@ export const leaveService = {
     for (const [type, amount] of Object.entries(quota)) {
       balance[type] = amount as number;
     }
-    if (!isSupabaseConfigured()) return balance;
     try {
-      const { data, error } = await supabase
-        .from('leaves')
-        .select('type, total_days')
-        .eq('employee_id', employeeId.trim())
-        .eq('status', 'APPROVED');
-      if (error) throw error;
+      // Approved leaves for this employee (server scopes org + role).
+      const { data } = await api.get<{ data: any[] }>(
+        `/api/leaves?employeeId=${encodeURIComponent(employeeId.trim())}&status=APPROVED`,
+      );
       (data ?? []).forEach(r => {
-        const type = r.type as string;
+        const type = (r.type || '') as string;
         if (type in balance && typeof balance[type] === 'number') {
           (balance as any)[type] = (balance[type] as number) - (r.total_days || 0);
         }

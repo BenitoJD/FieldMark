@@ -48,6 +48,20 @@ export function verifyToken(token: string): JwtPayload {
   return jwt.verify(token, env.jwtSecret) as JwtPayload;
 }
 
+/** Short-lived token scoped to one private file (selfie downloads). */
+export function signFileToken(recordId: string, ttl: string = '1h'): string {
+  return jwt.sign({ rec: recordId, type: 'file' }, env.jwtSecret, { expiresIn: ttl } as jwt.SignOptions);
+}
+
+export function verifyFileToken(token: string, recordId: string): boolean {
+  try {
+    const payload = jwt.verify(token, env.jwtSecret) as any;
+    return payload?.type === 'file' && payload?.rec === recordId;
+  } catch {
+    return false;
+  }
+}
+
 /** Load the profile row fresh on every request so role/offboard changes apply immediately. */
 async function loadUser(profileId: string): Promise<AuthUser | null> {
   const { rows } = await query(

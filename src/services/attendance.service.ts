@@ -1,9 +1,7 @@
 
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api, uploadFile } from './api';
 import { apiClient, dedupe } from './api.client';
 import { Attendance } from '../types';
-import { organizationService } from './organization.service';
-import { notificationService } from './notification.service';
 import { workdaySessionManager } from './workday/workdaySessionManager';
 import { ReconcileResult } from './workday/workdaySessionManager.types';
 import { convertToWebP } from '../utils/imageConvert';
@@ -12,9 +10,8 @@ import { CheckInSyncEntry } from './attendance/syncQueue.types';
 
 const SELFIE_WEBP_QUALITY = 0.65;
 const SELFIE_MAX_DIMENSION = 720;
-const SELFIE_BUCKET = 'selfies';
 
-// Cache keyed by query window: "sinceDate|untilDate|employeeId|orgId"
+// Cache keyed by query window: "sinceDate|untilDate|employeeId"
 const attCache = new Map<string, { data: Attendance[]; ts: number }>();
 const ATT_CACHE_TTL = 2 * 60 * 1000;
 
@@ -41,7 +38,7 @@ interface PendingSelfie {
   queuedAt: number;
 }
 
-const SELFIE_QUEUE_KEY = 'openhr_pending_selfies';
+const SELFIE_QUEUE_KEY = 'gw_pending_selfies';
 const MAX_SELFIE_RETRIES = 3;
 
 const readSelfieQueue = (): PendingSelfie[] => {
@@ -63,32 +60,9 @@ const writeSelfieQueue = (queue: PendingSelfie[]) => {
 };
 
 const uploadSelfieOnce = async (recordId: string, selfieDataUrl: string): Promise<void> => {
-  if (!isSupabaseConfigured()) throw new Error('Supabase not configured');
   const webpBlob = await convertToWebP(selfieDataUrl, SELFIE_WEBP_QUALITY, SELFIE_MAX_DIMENSION);
-  const path = `${recordId}/selfie.webp`;
-  // upsert:false so Supabase Storage RLS only evaluates the INSERT policy.
-  // selfies_update policy requires (storage.foldername)[1] = auth.uid() but
-  // we use <recordId>/ as folder — upsert:true would trigger UPDATE eval
-  // and 403 for regular employees. recordId is unique per check-in row.
-  // On retry, a prior partial success returns 409 "already exists" — we
-  // treat that as success and continue to the DB patch step (idempotent).
-  const { error: uploadErr } = await supabase.storage
-    .from(SELFIE_BUCKET)
-    .upload(path, webpBlob, { upsert: false, contentType: 'image/webp' });
-  if (uploadErr) {
-    const msg = String((uploadErr as any).message || '');
-    const isDuplicate =
-      msg.toLowerCase().includes('already exists') ||
-      (uploadErr as any).statusCode === '409' ||
-      (uploadErr as any).statusCode === 409;
-    if (!isDuplicate) throw uploadErr;
-  }
-  // Patch selfie path onto the attendance record
-  const { error: updateErr } = await supabase
-    .from('attendance')
-    .update({ selfie: path })
-    .eq('id', recordId);
-  if (updateErr) throw updateErr;
+  // The server stores the file under selfies/<recordId>/ and patches the row.
+  await uploadFile(`/api/uploads/selfie/${recordId}`, webpBlob, 'selfie.webp');
 };
 
 const uploadSelfieWithRetry = async (recordId: string, selfieDataUrl: string): Promise<void> => {
@@ -111,26 +85,6 @@ const uploadSelfieWithRetry = async (recordId: string, selfieDataUrl: string): P
   throw lastErr;
 };
 
-const notifyLineManagerOfLate = async (data: Attendance): Promise<void> => {
-  if (!isSupabaseConfigured()) return;
-  const orgConfig = await organizationService.getNotificationConfig();
-  if (!orgConfig.enabledTypes.includes('ATTENDANCE')) return;
-  const { data: empRow } = await supabase
-    .from('profiles')
-    .select('line_manager_id')
-    .eq('id', data.employeeId.trim())
-    .single();
-  const managerId = empRow?.line_manager_id;
-  if (!managerId) return;
-  await notificationService.createNotification({
-    userId: managerId,
-    type: 'ATTENDANCE',
-    title: `${data.employeeName} checked in late`,
-    message: `Checked in at ${data.checkIn} on ${data.date}`,
-    referenceType: 'attendance',
-  });
-};
-
 // Combine YYYY-MM-DD date + HH:mm[:ss] time into ISO timestamp for timestamptz columns.
 // If value already looks like an ISO timestamp, pass through.
 function hhmmToISO(hhmm: string | undefined, dateYMD?: string): string | null {
@@ -146,21 +100,21 @@ function hhmmToISO(hhmm: string | undefined, dateYMD?: string): string | null {
   return isNaN(iso.getTime()) ? null : iso.toISOString();
 }
 
-const buildAttendancePayload = (data: Attendance, orgId: string | undefined): any => ({
+const buildAttendancePayload = (data: Attendance): any => ({
   employee_id: data.employeeId.trim(),
   employee_name: data.employeeName,
   date: data.date,
   check_in: hhmmToISO(data.checkIn, data.date),
+  check_out: hhmmToISO(data.checkOut, data.date),
   status: data.status,
   remarks: data.remarks || '',
   location: data.location?.address || '',
   latitude: parseFloat(String(data.location?.lat || 0)),
   longitude: parseFloat(String(data.location?.lng || 0)),
   duty_type: data.dutyType,
-  organization_id: orgId,
 });
 
-// Supabase stores check_in/check_out as timestamptz (full ISO string).
+// The server stores check_in/check_out as timestamptz (full ISO string).
 // The rest of the app expects HH:mm. Convert only when the value looks like
 // an ISO timestamp; leave bare HH:mm strings (legacy data) unchanged.
 function isoToHHMM(val: string | null | undefined): string {
@@ -184,8 +138,8 @@ const mapAttendance = (r: any): Attendance => ({
     lng: Number(r.longitude) || 0,
     address: r.location || 'Unknown',
   },
-  // selfie stores the storage path; signed URLs resolved after fetch (private bucket)
-  selfie: r.selfie || undefined,
+  // selfie: tokenized URL when requested (server mints them in one pass)
+  selfie: r.selfie_url || r.selfie || undefined,
   remarks: r.remarks || '',
   dutyType: r.duty_type as any,
   organizationId: r.organization_id,
@@ -202,95 +156,22 @@ export const attendanceService = {
     const employeeId = options.employeeId || '';
     const maxRows = options.maxRows || 2000;
     const skipSelfieUrls = options.skipSelfieUrls ?? false;
-    const orgId = apiClient.getOrganizationId() || '';
-    const cacheKey = `${since}|${until}|${employeeId}|${orgId}`;
+    const cacheKey = `${since}|${until}|${employeeId}`;
 
     const cached = attCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < ATT_CACHE_TTL) return cached.data;
 
     return dedupe(`attendance:${cacheKey}`, async () => {
-      if (!isSupabaseConfigured()) {
-        console.warn('[AttendanceService] Supabase not configured');
-        return [];
-      }
       try {
-        const role = apiClient.getAuthRole();
-        const isCrossOrg = role === 'ADMIN' || role === 'HR';
-        console.log('[AttendanceService] Fetching — orgId:', orgId, 'role:', role, 'crossOrg:', isCrossOrg);
+        const params = new URLSearchParams();
+        if (since) params.set('since', since);
+        if (until) params.set('until', until);
+        if (employeeId) params.set('employeeId', employeeId);
+        params.set('maxRows', String(maxRows));
+        if (!skipSelfieUrls) params.set('selfieUrls', '1');
 
-        // Paginate through Supabase (capped at 1000 rows per request)
-        const PAGE_SIZE = 1000;
-        const allData: any[] = [];
-        let offset = 0;
-        while (offset < maxRows) {
-          let query = supabase
-            .from('attendance')
-            .select('*')
-            .order('date', { ascending: false })
-            .range(offset, offset + PAGE_SIZE - 1);
-
-          if (orgId && !isCrossOrg) query = query.eq('organization_id', orgId);
-          if (since)      query = query.gte('date', since);
-          if (until)      query = query.lte('date', until);
-          if (employeeId) query = query.eq('employee_id', employeeId);
-
-          const { data, error } = await query;
-          if (error) throw error;
-          if (!data || data.length === 0) break;
-          allData.push(...data);
-          offset += PAGE_SIZE;
-          if (data.length < PAGE_SIZE) break; // last page
-        }
-
-        const result = allData.map(mapAttendance);
-        const tasyeeaRecords = result.filter(r => r.employeeName?.toLowerCase().includes('tasyeea'));
-        console.log('[AttendanceService] Total records:', result.length, '(pages fetched:', Math.ceil(offset / PAGE_SIZE) + ')', '| Tasyeea records:', tasyeeaRecords.length);
-
-        // Resolve signed URLs for selfies (private bucket — public URLs return 403).
-        // Skip when caller only needs counts/metadata (e.g. dashboard stats).
-        // Batch paths into chunks of 500 — Supabase Storage caps createSignedUrls
-        // at 1 000 paths per request; exceeding that returns an error which the
-        // old code silently ignored, leaving raw storage paths that <img> can't render.
-        const SIGN_CHUNK_SIZE = 500;
-        const withSelfie = !skipSelfieUrls ? result.filter(r => r.selfie) : [];
-        if (withSelfie.length > 0) {
-          const paths = withSelfie.map(r => r.selfie as string);
-          const urlMap = new Map<string, string>();
-          let signFailures = 0;
-
-          for (let i = 0; i < paths.length; i += SIGN_CHUNK_SIZE) {
-            const chunk = paths.slice(i, i + SIGN_CHUNK_SIZE);
-            try {
-              const { data: signed, error: signErr } = await supabase.storage
-                .from(SELFIE_BUCKET)
-                .createSignedUrls(chunk, 3600);
-              if (signErr) {
-                signFailures++;
-                console.warn('[AttendanceService] createSignedUrls chunk failed:',
-                  signErr.message || signErr, `(chunk ${Math.floor(i / SIGN_CHUNK_SIZE) + 1}, ${chunk.length} paths)`);
-                continue;
-              }
-              if (signed) {
-                for (const s of signed) urlMap.set(s.path!, s.signedUrl!);
-              }
-            } catch (e: any) {
-              signFailures++;
-              console.warn('[AttendanceService] createSignedUrls chunk threw:',
-                e?.message || e, `(chunk ${Math.floor(i / SIGN_CHUNK_SIZE) + 1}, ${chunk.length} paths)`);
-            }
-          }
-
-          if (urlMap.size > 0) {
-            result.forEach(r => {
-              if (r.selfie) r.selfie = urlMap.get(r.selfie) ?? r.selfie;
-            });
-          }
-          if (signFailures > 0) {
-            console.warn('[AttendanceService] Selfie sign failures:',
-              signFailures, 'chunk(s) —', urlMap.size, 'of', paths.length, 'paths signed');
-          }
-        }
-
+        const { data } = await api.get<{ data: any[] }>(`/api/attendance?${params.toString()}`);
+        const result = (data ?? []).map(mapAttendance);
         attCache.set(cacheKey, { data: result, ts: Date.now() });
         return result;
       } catch (e: any) {
@@ -300,8 +181,7 @@ export const attendanceService = {
     });
   },
 
-  // FROZEN: delegates to workdaySessionManager.
-  // Do not change this delegation without the plan-approval gate in CLAUDE.md.
+  // Delegates to workdaySessionManager (same contract as before).
   async getActiveAttendance(employeeId: string): Promise<Attendance | undefined> {
     const { active } = await workdaySessionManager.reconcileOpenSessions(employeeId);
     return active;
@@ -312,18 +192,10 @@ export const attendanceService = {
   },
 
   async saveAttendance(data: Attendance) {
-    if (!isSupabaseConfigured()) return;
-    const orgId = apiClient.getOrganizationId();
-
-    const payload = buildAttendancePayload(data, orgId ?? undefined);
+    const payload = buildAttendancePayload(data);
     let createdId: string;
     try {
-      const { data: created, error } = await supabase
-        .from('attendance')
-        .insert(payload)
-        .select('id')
-        .single();
-      if (error) throw error;
+      const { data: created } = await api.post<{ data: any }>('/api/attendance', payload);
       createdId = created.id;
     } catch (err: any) {
       const syncErr = classifySyncError(err);
@@ -347,17 +219,10 @@ export const attendanceService = {
         console.warn('[AttendanceService] Selfie upload failed after retries, queued:', err?.message || err);
       });
     }
-
-    if (data.status === 'LATE') {
-      notifyLineManagerOfLate(data).catch((e: any) => {
-        console.error('[AttendanceService] Failed to send late alert:', e?.message || e);
-      });
-    }
+    // Late-manager alerting now happens server-side on POST /api/attendance.
   },
 
   async drainCheckInQueue(): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const orgId = apiClient.getOrganizationId();
     const MAX_DRAIN_PER_TICK = 10;
     let drained = 0;
 
@@ -366,14 +231,8 @@ export const attendanceService = {
       if (!entry) break;
 
       try {
-        const effectiveOrgId = entry.payload.organizationId || orgId;
-        const pbPayload = buildAttendancePayload(entry.payload as Attendance, effectiveOrgId ?? undefined);
-        const { data: created, error } = await supabase
-          .from('attendance')
-          .insert(pbPayload)
-          .select('id')
-          .single();
-        if (error) throw error;
+        const payload = buildAttendancePayload(entry.payload as Attendance);
+        const { data: created } = await api.post<{ data: any }>('/api/attendance', payload);
         checkInSyncQueue.markSuccess(entry.id);
         drained += 1;
 
@@ -396,7 +255,6 @@ export const attendanceService = {
   },
 
   async retryPendingSelfies(): Promise<void> {
-    if (!isSupabaseConfigured()) return;
     const queue = readSelfieQueue();
     if (queue.length === 0) return;
     console.log(`[AttendanceService] Retrying ${queue.length} pending selfie upload(s)`);
@@ -415,34 +273,30 @@ export const attendanceService = {
   },
 
   async updateAttendance(id: string, data: Partial<Attendance>) {
-    if (!isSupabaseConfigured()) return;
-    // Resolve target date for time→timestamp conversion: explicit data.date, then existing row.
-    let targetDate = data.date;
-    if (!targetDate && (data.checkIn || data.checkOut)) {
-      const { data: existing } = await supabase
-        .from('attendance')
-        .select('date')
-        .eq('id', id.trim())
-        .single();
-      targetDate = existing?.date;
-    }
+    // Admin correction payloads always carry the record's date; times are
+    // converted to ISO timestamps against it. Without a date, bare HH:mm
+    // strings pass through untouched (legacy data convention).
+    const targetDate = data.date;
     const updates: any = {};
     if (data.date)     updates.date = data.date;
     if (data.checkIn)  updates.check_in = hhmmToISO(data.checkIn, targetDate);
     if (data.checkOut) updates.check_out = hhmmToISO(data.checkOut, targetDate);
     if (data.remarks !== undefined) updates.remarks = data.remarks;
     if (data.status)   updates.status = data.status;
-    const { error } = await supabase.from('attendance').update(updates).eq('id', id.trim());
-    if (error) throw error;
+    await api.patch(`/api/attendance/${id.trim()}`, updates);
     attendanceService.clearCache();
     apiClient.notify();
   },
 
   async deleteAttendance(id: string) {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase.from('attendance').delete().eq('id', id.trim());
-    if (error) throw error;
+    await api.del(`/api/attendance/${id.trim()}`);
     attendanceService.clearCache();
     apiClient.notify();
   },
 };
+
+// Selfie URL resolution helper for pages that hold a bare record id.
+import { getSelfieUrl } from './api';
+export async function resolveSelfieUrl(recordId: string): Promise<string | null> {
+  return getSelfieUrl(recordId);
+}

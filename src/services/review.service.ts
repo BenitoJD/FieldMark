@@ -1,5 +1,5 @@
 
-import { supabase, isSupabaseConfigured } from './supabase';
+import { api } from './api';
 import { apiClient } from './api.client';
 import {
   ReviewCycle,
@@ -9,6 +9,7 @@ import {
   LeaveSummary,
 } from '../types';
 import { consolidateAttendance } from '../utils/attendanceUtils';
+import { attendanceService } from './attendance.service';
 
 const LEGACY_COMPETENCY_KEYS = [
   'AGILITY', 'COLLABORATION', 'CUSTOMER_FOCUS',
@@ -111,13 +112,8 @@ export const reviewService = {
   // ─── Review Cycles ────────────────────────────────────────────
 
   async getReviewCycles(): Promise<ReviewCycle[]> {
-    if (!isSupabaseConfigured()) return [];
     try {
-      const orgId = apiClient.getOrganizationId();
-      let query = supabase.from('review_cycles').select('*').order('created', { ascending: false }).limit(50);
-      if (orgId) query = query.eq('organization_id', orgId);
-      const { data, error } = await query;
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>('/api/review-cycles');
       return (data ?? []).map(mapCycleRecord);
     } catch (e: any) {
       console.error('[ReviewService] Failed to fetch cycles:', e?.message || e);
@@ -126,31 +122,21 @@ export const reviewService = {
   },
 
   async createReviewCycle(data: Omit<ReviewCycle, 'id'>): Promise<ReviewCycle | null> {
-    if (!isSupabaseConfigured()) return null;
-    const orgId = apiClient.getOrganizationId();
-    const { data: record, error } = await supabase
-      .from('review_cycles')
-      .insert({
-        name: data.name,
-        cycle_type: data.cycleType,
-        start_date: data.startDate,
-        end_date: data.endDate,
-        review_start_date: data.reviewStartDate,
-        review_end_date: data.reviewEndDate,
-        active_competencies: data.activeCompetencies || [],
-        is_active: data.isActive || false,
-        status: data.status || 'UPCOMING',
-        organization_id: orgId,
-      })
-      .select()
-      .single();
-    if (error) throw new Error('Failed to create review cycle');
+    const { data: record } = await api.post<{ data: any }>('/api/review-cycles', {
+      name: data.name,
+      cycle_type: data.cycleType,
+      start_date: data.startDate,
+      end_date: data.endDate,
+      review_start_date: data.reviewStartDate,
+      review_end_date: data.reviewEndDate,
+      active_competencies: data.activeCompetencies || [],
+      is_active: data.isActive || false,
+    });
     apiClient.notify();
     return mapCycleRecord(record);
   },
 
   async updateReviewCycle(id: string, data: Partial<ReviewCycle>): Promise<ReviewCycle | null> {
-    if (!isSupabaseConfigured()) return null;
     const payload: any = {};
     if (data.name !== undefined)               payload.name = data.name;
     if (data.cycleType !== undefined)          payload.cycle_type = data.cycleType;
@@ -160,31 +146,21 @@ export const reviewService = {
     if (data.reviewEndDate !== undefined)      payload.review_end_date = data.reviewEndDate;
     if (data.activeCompetencies !== undefined) payload.active_competencies = data.activeCompetencies;
     if (data.isActive !== undefined)           payload.is_active = data.isActive;
-    if (data.status !== undefined)             payload.status = data.status;
-    const { data: record, error } = await supabase
-      .from('review_cycles').update(payload).eq('id', id).select().single();
-    if (error) throw new Error('Failed to update review cycle');
+    const { data: record } = await api.patch<{ data: any }>(`/api/review-cycles/${id}`, payload);
     apiClient.notify();
     return mapCycleRecord(record);
   },
 
   async deleteReviewCycle(id: string): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase.from('review_cycles').delete().eq('id', id);
-    if (error) throw new Error('Failed to delete review cycle');
+    await api.del(`/api/review-cycles/${id}`);
     apiClient.notify();
   },
 
   // ─── Performance Reviews ──────────────────────────────────────
 
   async getReviews(): Promise<PerformanceReview[]> {
-    if (!isSupabaseConfigured()) return [];
     try {
-      const orgId = apiClient.getOrganizationId();
-      let query = supabase.from('performance_reviews').select('*').order('created', { ascending: false }).limit(200);
-      if (orgId) query = query.eq('organization_id', orgId);
-      const { data, error } = await query;
-      if (error) throw error;
+      const { data } = await api.get<{ data: any[] }>('/api/reviews');
       const reviews: PerformanceReview[] = [];
       for (const r of data ?? []) {
         try { reviews.push(mapReviewRecord(r)); }
@@ -198,11 +174,11 @@ export const reviewService = {
   },
 
   async getReviewById(id: string): Promise<PerformanceReview | null> {
-    if (!isSupabaseConfigured()) return null;
     try {
-      const { data, error } = await supabase.from('performance_reviews').select('*').eq('id', id).single();
-      if (error) throw error;
-      return mapReviewRecord(data);
+      const { data } = await api.get<{ data: any[] }>(`/api/reviews?id=${encodeURIComponent(id)}`);
+      const row = (data ?? [])[0];
+      if (!row) return null;
+      return mapReviewRecord(row);
     } catch (e: any) {
       console.error('[ReviewService] Failed to fetch review:', e?.message || e);
       return null;
@@ -216,14 +192,12 @@ export const reviewService = {
     lineManagerId?: string,
     managerName?: string,
   ): Promise<PerformanceReview | null> {
-    if (!isSupabaseConfigured()) return null;
-    const orgId = apiClient.getOrganizationId();
-
     let attendanceSummary: AttendanceSummary = { totalWorkingDays: 0, presentDays: 0, lateDays: 0, absentDays: 0, earlyOutDays: 0, attendancePercentage: 0 };
     let leaveSummary: LeaveSummary = { typeBreakdown: {}, totalLeaveDays: 0 };
 
     try {
-      const { data: cycle } = await supabase.from('review_cycles').select('start_date, end_date').eq('id', cycleId).single();
+      const { data: cycleRows } = await api.get<{ data: any[] }>(`/api/review-cycles?id=${encodeURIComponent(cycleId)}`);
+      const cycle = (cycleRows ?? [])[0];
       if (cycle) {
         attendanceSummary = await reviewService.calculateAttendanceSummary(employeeId, cycle.start_date, cycle.end_date);
         leaveSummary = await reviewService.calculateLeaveSummary(employeeId, cycle.start_date, cycle.end_date);
@@ -232,94 +206,68 @@ export const reviewService = {
       console.warn('[ReviewService] Could not calculate summaries:', e);
     }
 
-    const { data: record, error } = await supabase
-      .from('performance_reviews')
-      .insert({
-        employee_id: employeeId.trim(),
-        employee_name: employeeName,
-        cycle_id: cycleId,
-        line_manager_id: lineManagerId || '',
-        manager_name: managerName || '',
-        status: 'DRAFT',
-        organization_id: orgId,
-        present_days: attendanceSummary.presentDays,
-        late_days: attendanceSummary.lateDays,
-        absent_days: attendanceSummary.absentDays,
-        early_out_days: attendanceSummary.earlyOutDays,
-        attendance_percentage: attendanceSummary.attendancePercentage,
-        annual_leave_taken: leaveSummary.typeBreakdown['ANNUAL'] || 0,
-        casual_leave_taken: leaveSummary.typeBreakdown['CASUAL'] || 0,
-        sick_leave_taken: leaveSummary.typeBreakdown['SICK'] || 0,
-        leave_summary_json: leaveSummary,
-      })
-      .select()
-      .single();
+    const { data: record } = await api.post<{ data: any }>('/api/reviews', {
+      employee_id: employeeId.trim(),
+      employee_name: employeeName,
+      cycle_id: cycleId,
+      line_manager_id: lineManagerId || '',
+      manager_name: managerName || '',
+      status: 'DRAFT',
+      present_days: attendanceSummary.presentDays,
+      late_days: attendanceSummary.lateDays,
+      absent_days: attendanceSummary.absentDays,
+      early_out_days: attendanceSummary.earlyOutDays,
+      attendance_percentage: attendanceSummary.attendancePercentage,
+      annual_leave_taken: leaveSummary.typeBreakdown['ANNUAL'] || 0,
+      casual_leave_taken: leaveSummary.typeBreakdown['CASUAL'] || 0,
+      sick_leave_taken: leaveSummary.typeBreakdown['SICK'] || 0,
+      leave_summary_json: leaveSummary,
+    });
 
-    if (error) throw new Error('Failed to create performance review');
     apiClient.notify();
     return mapReviewRecord(record);
   },
 
   async submitSelfAssessment(reviewId: string, selfRatings: CompetencyRating[]): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    // Supabase uses jsonb — store as object, not stringified
-    const { error } = await supabase
-      .from('performance_reviews')
-      .update({
-        status: 'SELF_REVIEW_SUBMITTED',
-        submitted_at: new Date().toISOString(),
-        self_ratings: selfRatings,
-      })
-      .eq('id', reviewId);
-    if (error) throw new Error('Failed to submit self-assessment');
+    await api.patch(`/api/reviews/${reviewId}`, {
+      status: 'SELF_REVIEW_SUBMITTED',
+      submitted_at: new Date().toISOString(),
+      self_ratings: selfRatings,
+    });
     apiClient.notify();
   },
 
   async submitManagerReview(reviewId: string, managerRatings: CompetencyRating[]): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase
-      .from('performance_reviews')
-      .update({
-        status: 'MANAGER_REVIEWED',
-        manager_reviewed_at: new Date().toISOString(),
-        manager_ratings: managerRatings,
-      })
-      .eq('id', reviewId);
-    if (error) throw new Error('Failed to submit manager review');
+    await api.patch(`/api/reviews/${reviewId}`, {
+      status: 'MANAGER_REVIEWED',
+      manager_reviewed_at: new Date().toISOString(),
+      manager_ratings: managerRatings,
+    });
     apiClient.notify();
   },
 
   async finalizeReview(reviewId: string, hrRemarks: string, overallRating: string, finalizedBy: string): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase
-      .from('performance_reviews')
-      .update({
-        status: 'COMPLETED',
-        completed_at: new Date().toISOString(),
-        hr_final_remarks: hrRemarks,
-        hr_overall_rating: overallRating,
-        finalized_by: finalizedBy,
-      })
-      .eq('id', reviewId);
-    if (error) throw new Error('Failed to finalize review');
+    await api.patch(`/api/reviews/${reviewId}`, {
+      status: 'COMPLETED',
+      completed_at: new Date().toISOString(),
+      hr_final_remarks: hrRemarks,
+      hr_overall_rating: overallRating,
+      finalized_by: finalizedBy,
+    });
     apiClient.notify();
   },
 
   async deleteReview(id: string): Promise<void> {
-    if (!isSupabaseConfigured()) return;
-    const { error } = await supabase.from('performance_reviews').delete().eq('id', id);
-    if (error) throw new Error('Failed to delete performance review');
+    await api.del(`/api/reviews/${id}`);
     apiClient.notify();
   },
 
   async adminUpdateReview(id: string, data: { lineManagerId?: string; managerName?: string; status?: string }): Promise<void> {
-    if (!isSupabaseConfigured()) return;
     const payload: any = {};
     if (data.lineManagerId !== undefined) payload.line_manager_id = data.lineManagerId;
     if (data.managerName !== undefined)   payload.manager_name = data.managerName;
     if (data.status !== undefined)        payload.status = data.status;
-    const { error } = await supabase.from('performance_reviews').update(payload).eq('id', id);
-    if (error) throw new Error('Failed to update performance review');
+    await api.patch(`/api/reviews/${id}`, payload);
     apiClient.notify();
   },
 
@@ -327,27 +275,15 @@ export const reviewService = {
 
   async calculateAttendanceSummary(employeeId: string, startDate: string, endDate: string): Promise<AttendanceSummary> {
     const summary: AttendanceSummary = { totalWorkingDays: 0, presentDays: 0, lateDays: 0, absentDays: 0, earlyOutDays: 0, attendancePercentage: 0 };
-    if (!isSupabaseConfigured()) return summary;
     try {
-      const { data, error } = await supabase
-        .from('attendance')
-        .select('id, employee_id, employee_name, date, check_in, check_out, status, remarks')
-        .eq('employee_id', employeeId.trim())
-        .gte('date', startDate)
-        .lte('date', endDate)
-        .order('date');
-      if (error) throw error;
-
-      const logs = (data ?? []).map(r => ({
-        id: r.id,
-        employeeId: r.employee_id || '',
-        employeeName: r.employee_name || '',
-        date: r.date,
-        checkIn: r.check_in || undefined,
-        checkOut: r.check_out || undefined,
-        status: (r.status || 'PRESENT') as any,
-        remarks: r.remarks || '',
-      }));
+      // getAttendance maps the raw rows (ISO timestamps → HH:mm) and caches by
+      // window, so this stays in step with the rest of the app.
+      const logs = await attendanceService.getAttendance({
+        employeeId: employeeId.trim(),
+        since: startDate,
+        until: endDate,
+        skipSelfieUrls: true,
+      });
 
       const consolidated = consolidateAttendance(logs);
       summary.totalWorkingDays = consolidated.length;
@@ -370,16 +306,12 @@ export const reviewService = {
   async calculateLeaveSummary(employeeId: string, startDate: string, endDate: string): Promise<LeaveSummary> {
     const typeBreakdown: Record<string, number> = {};
     let totalLeaveDays = 0;
-    if (!isSupabaseConfigured()) return { typeBreakdown, totalLeaveDays };
     try {
-      const { data, error } = await supabase
-        .from('leaves')
-        .select('type, total_days')
-        .eq('employee_id', employeeId.trim())
-        .eq('status', 'APPROVED')
-        .gte('start_date', startDate)
-        .lte('end_date', endDate);
-      if (error) throw error;
+      // ?since/?until mirror the old start_date/end_date window filters.
+      const { data } = await api.get<{ data: any[] }>(
+        `/api/leaves?employeeId=${encodeURIComponent(employeeId.trim())}&status=APPROVED` +
+        `&since=${encodeURIComponent(startDate)}&until=${encodeURIComponent(endDate)}`,
+      );
       (data ?? []).forEach(r => {
         const days = r.total_days || 0;
         const type = (r.type || '').toUpperCase();
