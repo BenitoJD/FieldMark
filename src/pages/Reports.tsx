@@ -154,7 +154,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     // 1. Filter Records
     const filteredAttendance = attendance.filter(item => {
       if (item.date < startDate || item.date > endDate) return false;
-      const emp = employees.find(e => e.id === item.employeeId);
+      const emp = employees.find(e => e.id === item.profileId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
       if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
@@ -163,7 +163,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
     const filteredLeaves = leaves.filter(item => {
       if (item.startDate < startDate || item.startDate > endDate) return false;
-      const emp = employees.find(e => e.id === item.employeeId);
+      const emp = employees.find(e => e.id === item.profileId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
       if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
@@ -276,7 +276,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     // Consolidate filtered attendance (same logic as reportData for consistency)
     const filteredAttendance = attendance.filter(item => {
       if (item.date < startDate || item.date > endDate) return false;
-      const emp = employees.find(e => e.id === item.employeeId);
+      const emp = employees.find(e => e.id === item.profileId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
       if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
@@ -308,7 +308,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
   const getCleanReportData = () => {
     return reportData.map((row: any) => {
-      const emp = employees.find(e => e.id === row.employeeId);
+      const emp = employees.find(e => e.id === row.profileId);
       const fullRow: any = {
         Employee_ID: emp?.employeeId || '',
         Name: row.employeeName || row.name || 'N/A',
