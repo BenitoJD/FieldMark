@@ -105,7 +105,7 @@ const Upgrade: React.FC<UpgradeProps> = ({ onBack }) => {
         </button>
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Upgrade Your Plan</h1>
-          <p className="text-slate-500">Choose how you'd like to continue using OpenHRApp</p>
+          <p className="text-slate-500">Choose how you'd like to continue using Grace Wood Industry</p>
         </div>
       </div>
 
@@ -144,8 +144,8 @@ const Upgrade: React.FC<UpgradeProps> = ({ onBack }) => {
           <h2 className="text-xl font-bold">Every feature, free</h2>
         </div>
         <p className="text-white/90">
-          OpenHRApp is free and open source. During the trial and on the free plan, the employee dashboard shows one small ad
-          banner. The optional ad-free plan removes it and helps pay for the servers that keep OpenHRApp running.
+          Grace Wood Industry is free and open source. During the trial and on the free plan, the employee dashboard shows one small ad
+          banner. The optional ad-free plan removes it and helps pay for the servers that keep Grace Wood Industry running.
         </p>
       </div>
 

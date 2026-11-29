@@ -3,11 +3,11 @@ export const faqs = [
     category: 'General',
     items: [
       {
-        q: 'What is OpenHRApp?',
-        a: 'OpenHRApp is a modern, open-source HR management platform that helps organizations manage attendance, leave, and employee records in one place. It works as a Progressive Web App (PWA) on any device.',
+        q: 'What is Grace Wood Industry?',
+        a: 'Grace Wood Industry is a modern, open-source HR management platform that helps organizations manage attendance, leave, and employee records in one place. It works as a Progressive Web App (PWA) on any device.',
       },
       {
-        q: 'Is OpenHRApp really free?',
+        q: 'Is Grace Wood Industry really free?',
         a: 'Yes. Every feature is free for every organization, with no user limits and no credit card required. The free plan shows ads. If you prefer no ads, the optional ad-free plan is $3 a month or $24 a year per organization, which mainly covers server costs.',
       },
     ],
@@ -34,7 +34,7 @@ export const faqs = [
       },
       {
         q: 'What attendance modes are available?',
-        a: 'OpenHRApp supports Office mode (standard check-in/out) and Factory mode (shift-based tracking). Admins can configure which modes are available for their organization.',
+        a: 'Grace Wood Industry supports Office mode (standard check-in/out) and Factory mode (shift-based tracking). Admins can configure which modes are available for their organization.',
       },
     ],
   },
@@ -69,7 +69,7 @@ export const faqs = [
     items: [
       {
         q: 'Do I need to download the app from an app store?',
-        a: 'No! OpenHRApp is a Progressive Web App (PWA). Just visit the URL in your browser and install it to your home screen — no app store needed.',
+        a: 'No! Grace Wood Industry is a Progressive Web App (PWA). Just visit the URL in your browser and install it to your home screen — no app store needed.',
       },
       {
         q: 'Does it work offline?',
@@ -82,7 +82,7 @@ export const faqs = [
     items: [
       {
         q: 'Is there a free trial or time limit?',
-        a: 'There is no trial period because OpenHRApp is permanently free. There are no time limits, no feature gates, and no employee caps. You can use it for as long as you want without paying anything.',
+        a: 'There is no trial period because Grace Wood Industry is permanently free. There are no time limits, no feature gates, and no employee caps. You can use it for as long as you want without paying anything.',
       },
       {
         q: 'How does the ad-free plan work?',
@@ -90,11 +90,11 @@ export const faqs = [
       },
       {
         q: 'What features should I look for in HR management software?',
-        a: 'A good HRMS should include attendance tracking, leave management, an employee directory, and reporting tools. OpenHRApp provides all of these plus performance reviews and GPS geofencing — all for free in one open-source platform.',
+        a: 'A good HRMS should include attendance tracking, leave management, an employee directory, and reporting tools. Grace Wood Industry provides all of these plus performance reviews and GPS geofencing — all for free in one open-source platform.',
       },
       {
-        q: 'Can small businesses use OpenHRApp for free?',
-        a: 'Absolutely. OpenHRApp has no user limits, no employee caps, and no feature restrictions — small businesses and large enterprises get the same full-featured, free experience. It is ideal for organizations of any size looking for a no-cost HR solution.',
+        q: 'Can small businesses use Grace Wood Industry for free?',
+        a: 'Absolutely. Grace Wood Industry has no user limits, no employee caps, and no feature restrictions — small businesses and large enterprises get the same full-featured, free experience. It is ideal for organizations of any size looking for a no-cost HR solution.',
       },
     ],
   },
@@ -102,12 +102,12 @@ export const faqs = [
     category: 'Comparisons',
     items: [
       {
-        q: 'How is OpenHRApp different from other HR platforms?',
-        a: 'Unlike proprietary HR software, OpenHRApp is completely open-source — you can inspect the code, self-host it, or customize it. It also works as a PWA, so employees can check in from any device without downloading an app. Plus, the free tier includes features that competitors charge for, like selfie-based attendance and GPS tracking.',
+        q: 'How is Grace Wood Industry different from other HR platforms?',
+        a: 'Unlike proprietary HR software, Grace Wood Industry is completely open-source — you can inspect the code, self-host it, or customize it. It also works as a PWA, so employees can check in from any device without downloading an app. Plus, the free tier includes features that competitors charge for, like selfie-based attendance and GPS tracking.',
       },
       {
-        q: 'Does OpenHRApp support multi-location attendance tracking?',
-        a: 'Yes. OpenHRApp supports GPS geofencing, allowing you to define office locations and verify that employees are checking in from authorized sites. Organizations with multiple branches can set up and manage location-specific attendance rules.',
+        q: 'Does Grace Wood Industry support multi-location attendance tracking?',
+        a: 'Yes. Grace Wood Industry supports GPS geofencing, allowing you to define office locations and verify that employees are checking in from authorized sites. Organizations with multiple branches can set up and manage location-specific attendance rules.',
       },
     ],
   },

@@ -13,7 +13,7 @@ import {
 } from '../utils/outreach';
 
 const cfg = {
-  resendApiKey: 're_test', fromEmail: 'Monir at OpenHRApp <monir@openhrapp.com>',
+  resendApiKey: 're_test', fromEmail: 'Monir at Grace Wood Industry <monir@openhrapp.com>',
   postalAddress: '1 Test Street, Dhaka', unsubscribeSecret: 'secret',
 };
 const row = (o: Partial<OutreachProspectRow> = {}): OutreachProspectRow => ({
@@ -65,7 +65,7 @@ describe('outreach-send authorization', () => {
     expect(configProblem({ ...cfg, resendApiKey: '' })).toMatch(/resendApiKey/);
     expect(configProblem({ ...cfg, postalAddress: '' })).toMatch(/postalAddress/);
     expect(configProblem({ ...cfg, fromEmail: 'me@gmail.com' })).toMatch(/verified/);
-    expect(configProblem({ ...cfg, fromEmail: 'OpenHRApp <noreply@openhrapp.com>' })).toMatch(/no-reply/);
+    expect(configProblem({ ...cfg, fromEmail: 'Grace Wood Industry <noreply@openhrapp.com>' })).toMatch(/no-reply/);
     expect(configProblem(cfg)).toBeNull();
     const d = deps({ config: { ...cfg, fromEmail: '' } });
     expect((await handleOutreachSend(req(), d)).status).toBe(503);

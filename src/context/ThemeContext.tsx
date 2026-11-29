@@ -6,7 +6,7 @@ import React, { createContext, useContext, useState, useEffect, useLayoutEffect 
  * This used to also carry a selectable accent theme: fourteen palettes, a
  * super-admin picker, and a `default_theme` row read from Supabase on an idle
  * callback, again every 60 seconds, and again on every visibilitychange. That
- * is gone — OpenHRApp has one brand colour, defined once in src/index.css.
+ * is gone — Grace Wood Industry has one brand colour, defined once in src/index.css.
  *
  * Removing it also removed three defects:
  *

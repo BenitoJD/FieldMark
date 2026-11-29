@@ -9,19 +9,19 @@ interface RefundPolicyPageProps {
   onBack: () => void;
 }
 
-const DESCRIPTION = `OpenHRApp refund policy: a full refund on request within ${PRICING.refundDays} days of any payment for the ad-free plan. Cancel anytime.`;
+const DESCRIPTION = `Grace Wood Industry refund policy: a full refund on request within ${PRICING.refundDays} days of any payment for the ad-free plan. Cancel anytime.`;
 
 const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({ onBack }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
-    updatePageMeta('Refund Policy — OpenHRApp', DESCRIPTION, 'https://openhrapp.com/refund');
+    updatePageMeta('Refund Policy — Grace Wood Industry', DESCRIPTION, 'https://openhrapp.com/refund');
     setJsonLd({
       '@context': 'https://schema.org',
       '@type': 'WebPage',
-      name: 'Refund Policy — OpenHRApp',
+      name: 'Refund Policy — Grace Wood Industry',
       description: DESCRIPTION,
       url: 'https://openhrapp.com/refund',
-      isPartOf: { '@type': 'WebSite', name: 'OpenHRApp', url: 'https://openhrapp.com' },
+      isPartOf: { '@type': 'WebSite', name: 'Grace Wood Industry', url: 'https://openhrapp.com' },
     });
     return () => { setJsonLd(null); };
   }, []);
@@ -54,7 +54,7 @@ const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({ onBack }) => {
             <section>
               <h2 className={h2}>1. {PRICING.refundDays}-day refund</h2>
               <p className={p}>
-                If you are not happy with the OpenHRApp ad-free plan, you can ask for a full refund within {PRICING.refundDays} days
+                If you are not happy with the Grace Wood Industry ad-free plan, you can ask for a full refund within {PRICING.refundDays} days
                 of the payment. This applies to your first payment and to every renewal, monthly or yearly. You do not need to give
                 a reason.
               </p>
@@ -98,7 +98,7 @@ const RefundPolicyPage: React.FC<RefundPolicyPageProps> = ({ onBack }) => {
             <section>
               <h2 className={h2}>6. Contact</h2>
               <div className="mt-3 p-4 bg-dl-ground rounded-dl-md text-dl-muted">
-                <p><strong>OpenHRApp</strong>, operated by Monirul Islam</p>
+                <p><strong>Grace Wood Industry</strong>, operated by Monirul Islam</p>
                 <p>Email: support@openhrapp.com</p>
                 <p>House-38, Road-05, Sector-03, Uttara, Dhaka-1230, Bangladesh</p>
               </div>

@@ -53,7 +53,7 @@ export interface Prospect {
   pilot_started_at: string | null;
   paid_at: string | null;
   confirmed_mrr: number | null;
-  /** Set when this record is the outreach link for an existing OpenHRApp organization. */
+  /** Set when this record is the outreach link for an existing Grace Wood Industry organization. */
   organization_id?: string | null;
 }
 
@@ -419,7 +419,7 @@ export function orgProspectInput(o: OrgInsight): ProspectInput | null {
     employee_count: o.employee_count,
     // The admin opened the account themselves: a documented existing relationship.
     outreach_basis: 'EXISTING_RELATIONSHIP',
-    contact_source: 'OpenHRApp registration (organization admin)',
+    contact_source: 'Grace Wood Industry registration (organization admin)',
     status: 'NEW',
   };
 }

@@ -33,7 +33,7 @@ const FeatureDetailPage: React.FC<FeatureDetailPageProps> = ({ slug, onBack, onR
         '@graph': [
           {
             '@type': 'SoftwareApplication',
-            name: `OpenHRApp — ${feature.title}`,
+            name: `Grace Wood Industry — ${feature.title}`,
             applicationCategory: 'BusinessApplication',
             operatingSystem: 'Web, Android, iOS',
             description: feature.metaDescription,
@@ -47,7 +47,7 @@ const FeatureDetailPage: React.FC<FeatureDetailPageProps> = ({ slug, onBack, onR
             featureList: feature.sections.flatMap(s => s.bullets).join(', '),
             isPartOf: {
               '@type': 'SoftwareApplication',
-              name: 'OpenHRApp',
+              name: 'Grace Wood Industry',
               url: 'https://openhrapp.com',
             },
           },

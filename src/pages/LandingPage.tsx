@@ -31,8 +31,8 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onRegisterClick
     document.documentElement.style.scrollBehavior = 'smooth';
 
     updatePageMeta(
-      'OpenHRApp — Free Open-Source HR Management Software',
-      'OpenHRApp is a free, open-source HR platform with attendance tracking, leave management, and employee directory. Get started today — no credit card required, completely free forever.',
+      'Grace Wood Industry — Free Open-Source HR Management Software',
+      'Grace Wood Industry is a free, open-source HR platform with attendance tracking, leave management, and employee directory. Get started today — no credit card required, completely free forever.',
       'https://openhrapp.com/',
       'https://openhrapp.com/img/screenshot-wide.png'
     );
@@ -42,7 +42,7 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onRegisterClick
       '@graph': [
         {
           '@type': 'SoftwareApplication',
-          name: 'OpenHRApp',
+          name: 'Grace Wood Industry',
           applicationCategory: 'BusinessApplication',
           operatingSystem: 'Web, Android, iOS',
           offers: {
@@ -59,15 +59,15 @@ const LandingPage: React.FC<LandingPageProps> = ({ onLoginClick, onRegisterClick
           mainEntity: [
             {
               '@type': 'Question',
-              name: 'What is OpenHRApp?',
+              name: 'What is Grace Wood Industry?',
               acceptedAnswer: {
                 '@type': 'Answer',
-                text: 'OpenHRApp is a modern, open-source HR management platform that helps organizations manage attendance, leave, and employee records in one place. It works as a Progressive Web App (PWA) on any device.',
+                text: 'Grace Wood Industry is a modern, open-source HR management platform that helps organizations manage attendance, leave, and employee records in one place. It works as a Progressive Web App (PWA) on any device.',
               },
             },
             {
               '@type': 'Question',
-              name: 'Is OpenHRApp really free?',
+              name: 'Is Grace Wood Industry really free?',
               acceptedAnswer: {
                 '@type': 'Answer',
                 text: 'Yes. Every feature is free for every organization, with no user limits and no credit card required. The free plan shows ads. If you prefer no ads, the optional ad-free plan is $3 a month or $24 a year per organization, which mainly covers server costs.',

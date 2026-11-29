@@ -42,8 +42,8 @@ const TutorialPage: React.FC<TutorialPageProps> = ({ slug, onBack }) => {
       setTutorial(tutorialData);
       setAllTutorials(allData.tutorials);
       updatePageMeta(
-        `${tutorialData.title} | OpenHRApp Guides`,
-        tutorialData.excerpt || `Learn how to ${tutorialData.title.toLowerCase()} with OpenHRApp.`,
+        `${tutorialData.title} | Grace Wood Industry Guides`,
+        tutorialData.excerpt || `Learn how to ${tutorialData.title.toLowerCase()} with Grace Wood Industry.`,
         `https://openhrapp.com/how-to-use/${slug}`,
         tutorialData.coverImage || undefined
       );
@@ -74,11 +74,11 @@ const TutorialPage: React.FC<TutorialPageProps> = ({ slug, onBack }) => {
           dateModified: tutorialData.updated || tutorialData.created,
           author: {
             '@type': 'Person',
-            name: tutorialData.authorName || 'OpenHRApp Team',
+            name: tutorialData.authorName || 'Grace Wood Industry Team',
           },
           publisher: {
             '@type': 'Organization',
-            name: 'OpenHRApp',
+            name: 'Grace Wood Industry',
             logo: { '@type': 'ImageObject', url: 'https://openhrapp.com/img/logo.webp' },
           },
           mainEntityOfPage: {

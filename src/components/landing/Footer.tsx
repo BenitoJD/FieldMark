@@ -75,7 +75,7 @@ const Footer: React.FC = () => {
           <div className={dlFooter.brandCol}>
             <div className="flex items-center gap-2 mb-4">
               <div className={dlBrand.frameSmall}>
-                <img src="/img/logo.webp" className="w-full h-full object-contain" alt="OpenHRApp" width="44" height="44" />
+                <img src="/img/logo.webp" className="w-full h-full object-contain" alt="Grace Wood Industry" width="44" height="44" />
               </div>
               <span className={dlBrand.word}>
                 <span className={dlBrand.wordOnSlab}>Open</span>
@@ -112,7 +112,7 @@ const Footer: React.FC = () => {
         {/* Bottom Bar */}
         <div className={dlFooter.bottomBar}>
           <p className={dlFooter.fine}>
-            &copy; {new Date().getFullYear()} OpenHRApp. All rights reserved.
+            &copy; {new Date().getFullYear()} Grace Wood Industry. All rights reserved.
           </p>
 
           {/* Social Links */}

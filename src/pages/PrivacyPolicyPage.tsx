@@ -13,8 +13,8 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
     updatePageMeta(
-      'Privacy Policy — OpenHRApp',
-      'Learn how OpenHRApp collects, uses, and protects your personal data. Read our full privacy policy covering cookies, data retention, and your rights.',
+      'Privacy Policy — Grace Wood Industry',
+      'Learn how Grace Wood Industry collects, uses, and protects your personal data. Read our full privacy policy covering cookies, data retention, and your rights.',
       'https://openhrapp.com/privacy'
     );
     setJsonLd({
@@ -22,13 +22,13 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
       '@graph': [
         {
           '@type': 'WebPage',
-          name: 'Privacy Policy — OpenHRApp',
-          description: 'Learn how OpenHRApp collects, uses, and protects your personal data. Read our full privacy policy covering cookies, data retention, and your rights.',
+          name: 'Privacy Policy — Grace Wood Industry',
+          description: 'Learn how Grace Wood Industry collects, uses, and protects your personal data. Read our full privacy policy covering cookies, data retention, and your rights.',
           url: 'https://openhrapp.com/privacy',
           lastReviewed: '2026-04-21',
           isPartOf: {
             '@type': 'WebSite',
-            name: 'OpenHRApp',
+            name: 'Grace Wood Industry',
             url: 'https://openhrapp.com',
           },
         },
@@ -72,7 +72,7 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
             <section>
               <h2 className="text-xl font-bold text-dl-ink mb-3">1. Introduction</h2>
               <p className="text-dl-muted leading-relaxed">
-                Welcome to OpenHRApp ("we", "our", "us"). We are committed to protecting your personal information and your right to privacy.
+                Welcome to Grace Wood Industry ("we", "our", "us"). We are committed to protecting your personal information and your right to privacy.
                 This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our HR management platform
                 at <strong>openhrapp.com</strong> (the "Service").
               </p>
@@ -157,7 +157,7 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
                   policy identifies the operating entities as Propeller Ads Limited (Cyprus),
                   Propeller Ads s.r.o. (Czech Republic), and Propeller Ads Limited (Isle of
                   Man). What we send and what we cannot control are different things, so this
-                  says which is which. OpenHRApp does not deliberately include employee
+                  says which is which. Grace Wood Industry does not deliberately include employee
                   records, account names, or email addresses in the Monetag integration: the
                   code that loads the ad tag passes only the advertising zone identifier and
                   the provider's script address, and no Monetag advertising is requested at
@@ -181,7 +181,7 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
                   including your IP address and device and browser characteristics, and their handling of it is governed by
                   their own privacy policies. If you click an ad or an affiliate banner, it opens the advertiser's site in a
                   new tab, and that site's own privacy policy applies from then on. Affiliate partners such as Zoho may record
-                  that the visit came from OpenHRApp so that we can be paid a referral fee.
+                  that the visit came from Grace Wood Industry so that we can be paid a referral fee.
                 </li>
                 <li><strong>Legal Requirements:</strong> When required by law, regulation, or legal process.</li>
               </ul>
@@ -234,7 +234,7 @@ const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({ onBack }) => {
                 If you have any questions about this Privacy Policy or our data practices, please contact us at:
               </p>
               <div className="mt-3 p-4 bg-dl-ground rounded-dl-md text-dl-muted">
-                <p><strong>OpenHRApp</strong>, operated by Monirul Islam</p>
+                <p><strong>Grace Wood Industry</strong>, operated by Monirul Islam</p>
                 <p>Email: support@openhrapp.com</p>
                 <p>Website: <a href="https://openhrapp.com" className="text-dl-teal hover:underline">openhrapp.com</a></p>
               </div>

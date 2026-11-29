@@ -1,8 +1,8 @@
 
 {
-  "id": "openhrapp",
-  "name": "OpenHRApp",
-  "short_name": "OpenHRApp",
+  "id": "gracewood-industry",
+  "name": "Grace Wood Industry",
+  "short_name": "GraceWood",
   "description": "Smart Open-Source HR Management System",
   "start_url": "/",
   "scope": "/",

@@ -10,7 +10,7 @@ interface PricingPageProps {
   onRegisterClick: () => void;
 }
 
-const DESCRIPTION = `OpenHRApp pricing: every feature free with ads, or an ad-free plan for $${PRICING.monthly}/month or $${PRICING.yearly}/year per organization. No per-employee fees.`;
+const DESCRIPTION = `Grace Wood Industry pricing: every feature free with ads, or an ad-free plan for $${PRICING.monthly}/month or $${PRICING.yearly}/year per organization. No per-employee fees.`;
 
 const INCLUDED = [
   'Selfie and GPS attendance, office and factory modes',
@@ -24,11 +24,11 @@ const INCLUDED = [
 const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegisterClick }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
-    updatePageMeta('Pricing — OpenHRApp', DESCRIPTION, 'https://openhrapp.com/pricing');
+    updatePageMeta('Pricing — Grace Wood Industry', DESCRIPTION, 'https://openhrapp.com/pricing');
     setJsonLd({
       '@context': 'https://schema.org',
       '@type': 'Product',
-      name: 'OpenHRApp Ad-free plan',
+      name: 'Grace Wood Industry Ad-free plan',
       description: DESCRIPTION,
       url: 'https://openhrapp.com/pricing',
       offers: [
@@ -85,7 +85,7 @@ const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegisterClick }) =>
               <p className="text-dl-muted text-sm mt-1">
                 That is {yearlyPerMonth()} a month, or ${PRICING.monthly} billed monthly. Per organization, not per employee.
               </p>
-              <p className="text-dl-muted text-sm mt-2">All features, no ads, and you help keep OpenHRApp running.</p>
+              <p className="text-dl-muted text-sm mt-2">All features, no ads, and you help keep Grace Wood Industry running.</p>
               <button onClick={onRegisterClick}
                 className="mt-6 px-5 py-3 rounded-dl-md bg-dl-teal text-dl-surface font-bold text-sm hover:opacity-90 transition-opacity">
                 Start free, upgrade anytime
@@ -105,7 +105,7 @@ const PricingPage: React.FC<PricingPageProps> = ({ onBack, onRegisterClick }) =>
           <div className={`${card} space-y-4 text-sm text-dl-muted leading-relaxed`}>
             <h2 className="text-lg font-bold text-dl-ink">Billing questions</h2>
             <p><strong className="text-dl-ink">How do I upgrade?</strong> An organization admin can upgrade from inside the app under Upgrade. Prices are in US dollars; sales tax or VAT is added where required.</p>
-            <p><strong className="text-dl-ink">Who processes payments?</strong> Our order process is conducted by our online reseller {PRICING.merchantOfRecord}, which is the Merchant of Record for all orders and handles billing, invoices and tax. OpenHRApp is operated by Monirul Islam.</p>
+            <p><strong className="text-dl-ink">Who processes payments?</strong> Our order process is conducted by our online reseller {PRICING.merchantOfRecord}, which is the Merchant of Record for all orders and handles billing, invoices and tax. Grace Wood Industry is operated by Monirul Islam.</p>
             <p><strong className="text-dl-ink">Can I cancel?</strong> Yes, at any time. Your plan stays ad-free until the end of the period you paid for, then returns to the free plan. Your data is never deleted because you cancel.</p>
             <p><strong className="text-dl-ink">Refunds?</strong> Full refund within {PRICING.refundDays} days of a payment. See our <a href="/refund" className={link} onClick={(e) => { e.preventDefault(); navigateTo('/refund'); }}>Refund Policy</a> and <a href="/terms" className={link} onClick={(e) => { e.preventDefault(); navigateTo('/terms'); }}>Terms of Service</a>.</p>
           </div>

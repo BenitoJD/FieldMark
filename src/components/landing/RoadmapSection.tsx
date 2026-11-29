@@ -5,7 +5,7 @@ const roadmapItems = [
   {
     icon: Banknote,
     title: 'Payroll Engine',
-    description: 'Basic salary calculation with export to common payroll formats. Streamline your payroll processing directly within OpenHRApp.',
+    description: 'Basic salary calculation with export to common payroll formats. Streamline your payroll processing directly within Grace Wood Industry.',
   },
   {
     icon: TrendingUp,
@@ -35,7 +35,7 @@ const RoadmapSection: React.FC = () => {
             Coming Soon
           </h2>
           <p className="text-dl-muted text-lg">
-            We're always working on new features to make OpenHRApp even better. Here's what's on the horizon — vote for the ones you care about most.
+            We're always working on new features to make Grace Wood Industry even better. Here's what's on the horizon — vote for the ones you care about most.
           </p>
         </div>
 

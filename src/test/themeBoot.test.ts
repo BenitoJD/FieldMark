@@ -5,7 +5,7 @@ import path from 'path';
 /**
  * Theme boot behaviour.
  *
- * OpenHRApp has one brand colour, defined once in src/index.css. The selectable
+ * Grace Wood Industry has one brand colour, defined once in src/index.css. The selectable
  * accent theme it used to carry — fourteen palettes, a super-admin picker, and a
  * `default_theme` row fetched from Supabase — has been removed, along with the
  * three defects that came with it: a bulk "apply to all organizations" write

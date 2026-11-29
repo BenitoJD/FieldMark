@@ -52,8 +52,8 @@ const ContactPage: React.FC<ContactPageProps> = ({ onBack, onRegisterClick }) =>
   useEffect(() => {
     window.scrollTo(0, 0);
     updatePageMeta(
-      'Contact OpenHRApp — Support, Questions, and Feedback',
-      'Get in touch with the OpenHRApp team. Email support, report a bug on GitHub, or send a message directly — we read everything.',
+      'Contact Grace Wood Industry — Support, Questions, and Feedback',
+      'Get in touch with the Grace Wood Industry team. Email support, report a bug on GitHub, or send a message directly — we read everything.',
       'https://openhrapp.com/contact',
     );
     setJsonLd({
@@ -61,18 +61,18 @@ const ContactPage: React.FC<ContactPageProps> = ({ onBack, onRegisterClick }) =>
       '@graph': [
         {
           '@type': 'ContactPage',
-          name: 'Contact OpenHRApp',
-          description: 'Get in touch with the OpenHRApp team for support, questions, or feedback.',
+          name: 'Contact Grace Wood Industry',
+          description: 'Get in touch with the Grace Wood Industry team for support, questions, or feedback.',
           url: 'https://openhrapp.com/contact',
           isPartOf: {
             '@type': 'WebSite',
-            name: 'OpenHRApp',
+            name: 'Grace Wood Industry',
             url: 'https://openhrapp.com',
           },
         },
         {
           '@type': 'Organization',
-          name: 'OpenHRApp',
+          name: 'Grace Wood Industry',
           url: 'https://openhrapp.com',
           contactPoint: [
             {
@@ -121,7 +121,7 @@ const ContactPage: React.FC<ContactPageProps> = ({ onBack, onRegisterClick }) =>
             Get in touch
           </h1>
           <p className="text-lg text-dl-muted leading-relaxed">
-            Questions about setting OpenHRApp up, something behaving oddly, or an idea for what it
+            Questions about setting Grace Wood Industry up, something behaving oddly, or an idea for what it
             should do next — all of it is welcome. Messages go to a real inbox and we read every one.
           </p>
         </header>

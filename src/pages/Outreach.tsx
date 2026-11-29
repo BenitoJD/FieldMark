@@ -700,7 +700,7 @@ const EmailCenter: React.FC<{
 
       <div className={`${card} p-4 space-y-3`}>
         <h3 className="font-bold">Sender signature</h3>
-        <textarea className={inputCls} rows={3} value={signature} placeholder={'Monir\nFounder, OpenHRApp\nhttps://openhrapp.com'}
+        <textarea className={inputCls} rows={3} value={signature} placeholder={'Monir\nFounder, Grace Wood Industry\nhttps://openhrapp.com'}
           onChange={(e) => { setSignature(e.target.value); try { localStorage.setItem(SIGNATURE_KEY, e.target.value); } catch { /* convenience only */ } }} />
         <h3 className="font-bold pt-2">Templates</h3>
         <p className="text-xs text-slate-500">Variables: {'{{first_name}} {{contact_name}} {{company_name}} {{industry}} {{city}} {{primary_problem}} {{current_hr_method}} {{sender_signature}}'}</p>

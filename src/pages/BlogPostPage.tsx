@@ -65,8 +65,8 @@ const BlogPostPage: React.FC<BlogPostPageProps> = ({ slug, onBack }) => {
     if (data) {
       setPost(data);
       updatePageMeta(
-        `${data.title} | OpenHRApp Blog`,
-        data.excerpt || `Read ${data.title} on the OpenHRApp Blog.`,
+        `${data.title} | Grace Wood Industry Blog`,
+        data.excerpt || `Read ${data.title} on the Grace Wood Industry Blog.`,
         `https://openhrapp.com/blog/${slug}`,
         data.coverImage || undefined
       );
@@ -82,11 +82,11 @@ const BlogPostPage: React.FC<BlogPostPageProps> = ({ slug, onBack }) => {
             dateModified: data.updated || data.publishedAt || data.created,
             author: {
               '@type': 'Person',
-              name: data.authorName || 'OpenHRApp Team',
+              name: data.authorName || 'Grace Wood Industry Team',
             },
             publisher: {
               '@type': 'Organization',
-              name: 'OpenHRApp',
+              name: 'Grace Wood Industry',
               logo: {
                 '@type': 'ImageObject',
                 url: 'https://openhrapp.com/img/logo.webp',

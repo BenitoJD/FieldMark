@@ -174,7 +174,7 @@ const RegisterOrganization: React.FC<Props> = ({ onBack, onSuccess }) => {
                 stays ad-free by donating (ACTIVE). "Start your 14-day free
                 trial" implied the product started costing money on day 15 and
                 contradicted the site's own FAQ, which states there is no trial
-                period because OpenHRApp is permanently free. */}
+                period because Grace Wood Industry is permanently free. */}
             <p className="text-slate-400 font-medium mt-1">{step === 'email' ? 'Free forever — your first 14 days are ad-free' : info.subtitle}</p>
             <div className="flex gap-1.5 mt-5" aria-label={`Step ${info.index} of 3`}>
               {[1, 2, 3].map(i => (

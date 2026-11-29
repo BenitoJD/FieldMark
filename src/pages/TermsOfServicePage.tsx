@@ -13,8 +13,8 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
   useEffect(() => {
     window.scrollTo(0, 0);
     updatePageMeta(
-      'Terms of Service — OpenHRApp',
-      'Read the Terms of Service for OpenHRApp. Understand your rights, responsibilities, and the rules governing use of our open-source HR management platform.',
+      'Terms of Service — Grace Wood Industry',
+      'Read the Terms of Service for Grace Wood Industry. Understand your rights, responsibilities, and the rules governing use of our open-source HR management platform.',
       'https://openhrapp.com/terms'
     );
     setJsonLd({
@@ -22,13 +22,13 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
       '@graph': [
         {
           '@type': 'WebPage',
-          name: 'Terms of Service — OpenHRApp',
-          description: 'Read the Terms of Service for OpenHRApp. Understand your rights, responsibilities, and the rules governing use of our open-source HR management platform.',
+          name: 'Terms of Service — Grace Wood Industry',
+          description: 'Read the Terms of Service for Grace Wood Industry. Understand your rights, responsibilities, and the rules governing use of our open-source HR management platform.',
           url: 'https://openhrapp.com/terms',
           lastReviewed: '2026-04-21',
           isPartOf: {
             '@type': 'WebSite',
-            name: 'OpenHRApp',
+            name: 'Grace Wood Industry',
             url: 'https://openhrapp.com',
           },
         },
@@ -72,7 +72,7 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
             <section>
               <h2 className="text-xl font-bold text-dl-ink mb-3">1. Acceptance of Terms</h2>
               <p className="text-dl-muted leading-relaxed">
-                By accessing or using OpenHRApp ("the Service") at <strong>openhrapp.com</strong>, you agree to be bound by these
+                By accessing or using Grace Wood Industry ("the Service") at <strong>openhrapp.com</strong>, you agree to be bound by these
                 Terms of Service ("Terms"). If you do not agree to these Terms, you may not access or use the Service.
                 These Terms apply to all visitors, users, and others who access or use the Service. The Service is owned and
                 operated by Monirul Islam, an individual based in Dhaka, Bangladesh ("we", "us", "our").
@@ -82,7 +82,7 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
             <section>
               <h2 className="text-xl font-bold text-dl-ink mb-3">2. Description of Service</h2>
               <p className="text-dl-muted leading-relaxed">
-                OpenHRApp is an open-source HR management platform that provides tools for attendance tracking, leave management,
+                Grace Wood Industry is an open-source HR management platform that provides tools for attendance tracking, leave management,
                 employee directory management, reporting, and other human resource functions. The Service is provided "as is" and
                 "as available" for organizations and their authorized users.
               </p>
@@ -139,7 +139,7 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
             <section>
               <h2 className="text-xl font-bold text-dl-ink mb-3">7. Open Source License</h2>
               <p className="text-dl-muted leading-relaxed">
-                OpenHRApp is an open-source project. The source code is available under its respective open-source license on GitHub.
+                Grace Wood Industry is an open-source project. The source code is available under its respective open-source license on GitHub.
                 These Terms of Service govern your use of the hosted Service at openhrapp.com. If you choose to self-host the application,
                 the open-source license terms apply to the software, while these Terms do not apply to self-hosted instances.
               </p>
@@ -157,7 +157,7 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
             <section>
               <h2 className="text-xl font-bold text-dl-ink mb-3">9. Limitation of Liability</h2>
               <p className="text-dl-muted leading-relaxed">
-                To the maximum extent permitted by applicable law, OpenHRApp and its contributors shall not be liable for any indirect, incidental,
+                To the maximum extent permitted by applicable law, Grace Wood Industry and its contributors shall not be liable for any indirect, incidental,
                 special, consequential, or punitive damages, including but not limited to loss of profits, data, use, or goodwill, arising out of
                 or in connection with your use of the Service. Our total liability for any claims arising under these Terms shall not exceed the
                 amount you have paid us in the twelve (12) months preceding the claim.
@@ -207,7 +207,7 @@ const TermsOfServicePage: React.FC<TermsOfServicePageProps> = ({ onBack }) => {
                 If you have any questions about these Terms of Service, please contact us at:
               </p>
               <div className="mt-3 p-4 bg-dl-ground rounded-dl-md text-dl-muted">
-                <p><strong>OpenHRApp</strong>, operated by Monirul Islam</p>
+                <p><strong>Grace Wood Industry</strong>, operated by Monirul Islam</p>
                 <p>Email: support@openhrapp.com</p>
                 <p>Website: <a href="https://openhrapp.com" className="text-dl-teal hover:underline">openhrapp.com</a></p>
               </div>

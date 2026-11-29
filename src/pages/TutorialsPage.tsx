@@ -34,8 +34,8 @@ const TutorialsPage: React.FC<TutorialsPageProps> = ({ onBack, onRegisterClick }
 
   useEffect(() => {
     updatePageMeta(
-      'Guides | OpenHRApp',
-      'Step-by-step guides to help you get the most out of OpenHRApp. Learn attendance tracking, leave management, employee directory, and more.',
+      'Guides | Grace Wood Industry',
+      'Step-by-step guides to help you get the most out of Grace Wood Industry. Learn attendance tracking, leave management, employee directory, and more.',
       'https://openhrapp.com/how-to-use'
     );
     setJsonLd({
@@ -43,12 +43,12 @@ const TutorialsPage: React.FC<TutorialsPageProps> = ({ onBack, onRegisterClick }
       '@graph': [
         {
           '@type': 'CollectionPage',
-          name: 'OpenHRApp Guides',
-          description: 'Step-by-step guides to help you get the most out of OpenHRApp. Learn attendance tracking, leave management, employee directory, and more.',
+          name: 'Grace Wood Industry Guides',
+          description: 'Step-by-step guides to help you get the most out of Grace Wood Industry. Learn attendance tracking, leave management, employee directory, and more.',
           url: 'https://openhrapp.com/how-to-use',
           isPartOf: {
             '@type': 'WebSite',
-            name: 'OpenHRApp',
+            name: 'Grace Wood Industry',
             url: 'https://openhrapp.com',
           },
         },
@@ -113,7 +113,7 @@ const TutorialsPage: React.FC<TutorialsPageProps> = ({ onBack, onRegisterClick }
       <div className="bg-dl-surface border-b border-dl-hair-soft">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center">
           <h1 className="text-4xl font-semibold text-dl-ink tracking-tight">Guides</h1>
-          <p className="text-dl-muted mt-3 text-lg">Step-by-step guides to help you get the most out of OpenHRApp</p>
+          <p className="text-dl-muted mt-3 text-lg">Step-by-step guides to help you get the most out of Grace Wood Industry</p>
         </div>
       </div>
 
