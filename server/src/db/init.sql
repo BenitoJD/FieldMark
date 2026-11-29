@@ -338,3 +338,21 @@ create table if not exists audit_logs (
 create index if not exists audit_logs_org_time_idx on audit_logs (organization_id, occurred_at desc);
 create index if not exists audit_logs_record_idx on audit_logs (table_name, record_id, occurred_at desc);
 create index if not exists audit_logs_actor_idx on audit_logs (actor_id, occurred_at desc);
+
+-- ============================================================
+-- LOCATION PINGS (duty-period trail, 15-minute cadence)
+-- ============================================================
+create table if not exists location_pings (
+  id              uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references organizations(id) on delete cascade,
+  profile_id      uuid references profiles(id) on delete cascade,
+  employee_id     text not null,
+  attendance_id   uuid references attendance(id) on delete cascade,
+  latitude        double precision not null,
+  longitude       double precision not null,
+  accuracy        double precision,
+  captured_at     timestamptz not null default now(),
+  created         timestamptz not null default now()
+);
+create index if not exists idx_pings_org_emp_time on location_pings(organization_id, employee_id, captured_at desc);
+create index if not exists idx_pings_attendance on location_pings(attendance_id);

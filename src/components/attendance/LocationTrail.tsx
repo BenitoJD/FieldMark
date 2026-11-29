@@ -1,0 +1,130 @@
+
+import React, { useState, useEffect } from 'react';
+import { MapPin, Navigation, Route, Loader2, Clock } from 'lucide-react';
+import { api } from '../../services/api';
+
+interface Ping {
+  id: string;
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  captured_at: string;
+}
+
+interface LocationTrailProps {
+  employeeId: string;
+  date: string;
+  /** Optional label shown in the header (defaults to "Duty location trail"). */
+  title?: string;
+}
+
+const fmtTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Duty location trail — chronological 15-minute pings for one employee-day.
+ * Rendered as a vertical timeline so admins can follow the day at a glance.
+ */
+export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: dateProp, title }) => {
+  // Consolidated audit rows can carry a full ISO timestamp as 'date'
+  // (DATE columns serialize shifted by timezone). Normalize to the LOCAL
+  // calendar day so the API day-filter matches what the user sees.
+  const date = dateProp ? new Date(dateProp).toLocaleDateString('en-CA') : '';
+  const [pings, setPings] = useState<Ping[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    setPings(null);
+    setError(null);
+    api
+      .get<{ data: Ping[] }>(
+        `/api/pings?employeeId=${encodeURIComponent(employeeId)}&date=${encodeURIComponent(date)}`
+      )
+      .then(({ data }) => { if (mounted) setPings(data ?? []); })
+      .catch((e) => { if (mounted) setError(e?.message || 'Failed to load trail'); });
+    return () => { mounted = false; };
+  }, [employeeId, date]);
+
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-slate-50/60 overflow-hidden">
+      <div className="flex items-center justify-between px-5 py-3.5 bg-white border-b border-slate-100">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 bg-primary/10 rounded-xl">
+            <Route size={16} className="text-primary" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-800 tracking-tight">{title || 'Duty location trail'}</p>
+            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+              15-minute GPS pings while on duty
+            </p>
+          </div>
+        </div>
+        {pings && (
+          <span className="px-3 py-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-widest">
+            {pings.length} {pings.length === 1 ? 'point' : 'points'}
+          </span>
+        )}
+      </div>
+
+      <div className="px-5 py-4 max-h-72 overflow-y-auto">
+        {error && (
+          <p className="text-xs font-semibold text-rose-500 py-3 text-center">{error}</p>
+        )}
+        {!error && pings === null && (
+          <div className="flex items-center justify-center py-6 gap-2 text-slate-400">
+            <Loader2 size={16} className="animate-spin" />
+            <span className="text-xs font-semibold uppercase tracking-widest">Loading trail…</span>
+          </div>
+        )}
+        {!error && pings !== null && pings.length === 0 && (
+          <div className="flex items-center justify-center py-6 gap-2 text-slate-400">
+            <MapPin size={15} />
+            <span className="text-xs font-semibold">No location pings recorded for this day</span>
+          </div>
+        )}
+        {!error && pings !== null && pings.length > 0 && (
+          <ol className="relative border-l-2 border-primary/20 ml-3 space-y-3.5">
+            {pings.map((p, i) => (
+              <li key={p.id} className="ml-5 relative">
+                <span
+                  className={`absolute -left-[27px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white shadow ${
+                    i === pings.length - 1 ? 'bg-primary' : 'bg-amber-400'
+                  }`}
+                />
+                <div className="flex items-center justify-between gap-3 bg-white rounded-xl px-4 py-2.5 border border-slate-100 shadow-sm">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {i === 0 ? (
+                      <Navigation size={13} className="text-slate-400 flex-shrink-0" />
+                    ) : (
+                      <Clock size={13} className="text-slate-300 flex-shrink-0" />
+                    )}
+                    <span className="text-sm font-bold text-slate-800 tabular-nums">{fmtTime(p.captured_at)}</span>
+                    <span className="text-[11px] font-medium text-slate-400 font-mono truncate">
+                      {p.latitude.toFixed(4)}, {p.longitude.toFixed(4)}
+                    </span>
+                  </div>
+                  {p.accuracy != null && (
+                    <span
+                      className={`flex-shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                        p.accuracy <= 30
+                          ? 'bg-emerald-50 text-emerald-600'
+                          : p.accuracy <= 100
+                          ? 'bg-amber-50 text-amber-600'
+                          : 'bg-rose-50 text-rose-500'
+                      }`}
+                    >
+                      ±{Math.round(p.accuracy)}m
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default LocationTrail;

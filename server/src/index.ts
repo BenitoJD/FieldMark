@@ -8,6 +8,7 @@ import { startCron } from './cron';
 import authRoutes from './routes/auth.routes';
 import employeesRoutes from './routes/employees.routes';
 import uploadsRoutes from './routes/uploads.routes';
+import pingsRoutes from './routes/pings.routes';
 import attendanceRoutes from './routes/attendance.routes';
 import leavesRoutes from './routes/leaves.routes';
 import notificationsRoutes from './routes/notifications.routes';
@@ -51,6 +52,7 @@ async function main(): Promise<void> {
   app.use('/api/employees', employeesRoutes);
   app.use('/api/uploads', uploadsRoutes);
   app.use('/api/attendance', attendanceRoutes);
+  app.use('/api/pings', pingsRoutes);
   app.use('/api/leaves', leavesRoutes);
   app.use('/api/notifications', notificationsRoutes);
   app.use('/api/settings', settingsRoutes);

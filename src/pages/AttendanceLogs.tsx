@@ -9,6 +9,7 @@ import { hrService } from '../services/hrService';
 import { Attendance, Employee, AppConfig } from '../types';
 import { consolidateAttendance, calculatePunctuality, calculateDuration, isNoLocationRecord } from '../utils/attendanceUtils';
 import HelpButton from '../components/onboarding/HelpButton';
+import LocationTrail from '../components/attendance/LocationTrail';
 import { useToast } from '../context/ToastContext';
 
 interface AttendanceLogsProps {
@@ -457,6 +458,8 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       ID: {selectedLog.employeeId === user.id ? user.employeeId : (employees.find(e => e.id === selectedLog.employeeId)?.employeeId || selectedLog.employeeId)}
                     </p>
                   </div>
+
+                  <LocationTrail employeeId={selectedLog.employeeId} date={selectedLog.date} />
 
                   {/* Enhanced Policy Context: Now Editable for Ad-Hoc Calculation */}
                   {isAdmin && (

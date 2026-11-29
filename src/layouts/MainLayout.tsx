@@ -4,6 +4,9 @@ import Sidebar from '../components/Sidebar';
 import NotificationBell from '../components/notifications/NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { useLocationPings } from '../hooks/attendance/useLocationPings';
+import { attendanceService } from '../services/attendance.service';
+import { apiClient } from '../services/api.client';
 
 
 interface MainLayoutProps {
@@ -14,6 +17,23 @@ interface MainLayoutProps {
 
 const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNavigate }) => {
   const { user, logout } = useAuth();
+  const [activeSessionId, setActiveSessionId] = React.useState<string | null>(null);
+
+  // Duty-period location pings: while the user has an open attendance session,
+  // capture GPS every 15 minutes. Stops automatically at check-out.
+  React.useEffect(() => {
+    if (!user) { setActiveSessionId(null); return; }
+    let mounted = true;
+    const check = () => {
+      attendanceService.getActiveAttendance(user.id)
+        .then((r) => { if (mounted) setActiveSessionId(r?.id ?? null); })
+        .catch(() => { if (mounted) setActiveSessionId(null); });
+    };
+    check();
+    const unsub = apiClient.subscribe(check);
+    return () => { mounted = false; unsub(); };
+  }, [user]);
+  useLocationPings(user ? activeSessionId : null);
   const { darkMode, setDarkModePreference } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 

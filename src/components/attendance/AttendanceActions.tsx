@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { AlertCircle, AlertTriangle, RefreshCw, Fingerprint } from 'lucide-react';
+import { Navigation, AlertCircle, AlertTriangle, RefreshCw, Fingerprint } from 'lucide-react';
 import { Attendance } from '../../types';
 
 interface Props {
@@ -29,7 +29,11 @@ export const AttendanceActions: React.FC<Props> = ({
 
   return (
     <div className="px-8 pt-4 pb-12 flex flex-col items-center gap-4">
-      {/* Cross-origin frame without camera/location permission; the remarks field keeps it away from the button. */}
+      {/* Disclosure: duty-period location pings (every 15 minutes while checked in). */}
+      <p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+        <Navigation size={11} className="shrink-0" />
+        Location recorded every 15 min during duty
+      </p>
       <div className="w-full max-w-[320px]">      </div>
       {canSkipLocation && !withoutLocation && (
         <div className="w-full max-w-[320px] p-3 space-y-2 bg-amber-50 border border-amber-300 rounded-2xl">
