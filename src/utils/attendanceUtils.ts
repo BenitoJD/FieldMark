@@ -392,12 +392,15 @@ export const calculateEmployeeSummaries = (params: {
 
     const start = new Date(startDate);
     const end = new Date(endDate);
+    const todayStr = localYMD(new Date());
     for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
       const dateStr = localYMD(dt);
       const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
 
       if (holidaySet.has(dateStr)) continue;
       if (emp.joiningDate && emp.joiningDate > dateStr) continue;
+      // A working day that hasn't happened yet is neither worked nor absent.
+      if (dateStr > todayStr) continue;
 
       // Resolve working days for this employee on this date
       const override = shiftOverrides.find(

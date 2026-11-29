@@ -92,8 +92,11 @@ export const useDashboard = (user: any) => {
         const presentToday = atts.filter(a => a.date === today && visibleIds.includes(a.profileId || ''));
 
         // 3. Context Info
-        const myManager = emps.find(e => e.id === me.lineManagerId);
-        const myTeamName = teams.find(t => t.id === me.teamId)?.name || 'Unassigned';
+        // Employees cannot list the directory; their team and manager names
+        // arrive with the profile from /api/auth/me.
+        const myManager = emps.find(e => e.id === me.lineManagerId)
+          || (me.lineManagerName ? ({ id: me.lineManagerId || '', name: me.lineManagerName } as Employee) : undefined);
+        const myTeamName = teams.find(t => t.id === me.teamId)?.name || me.teamName || 'Unassigned';
         const myWorkflow = wfs?.find((w: LeaveWorkflow) => w.department === me.department);
         const role = myWorkflow?.approverRole || 'LINE_MANAGER';
         const approverLabel = role === 'HR' ? 'HR Department' : (role === 'ADMIN' ? 'Admin' : 'Line Manager');

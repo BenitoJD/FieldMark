@@ -203,15 +203,15 @@ export const TIMEZONE_OPTIONS = [
 
 export const DEFAULT_CONFIG: AppConfig = {
   companyName: "Grace Wood Industry",
-  timezone: "UTC",
-  currency: "USD",
+  timezone: "Asia/Kolkata",
+  currency: "INR",
   dateFormat: "DD/MM/YYYY",
-  workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Sunday"],
+  workingDays: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
   officeStartTime: "09:00",
   officeEndTime: "18:00",
-  lateGracePeriod: 5,
+  lateGracePeriod: 10,
   earlyOutGracePeriod: 15,
   defaultReportRecipient: "",
   dutyLabel1: "Client Site",
-  dutyLabel2: "Factory"
+  dutyLabel2: "Workshop"
 };

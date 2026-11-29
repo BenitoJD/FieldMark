@@ -220,12 +220,15 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         // Use a set for quick lookup
         const presentSet = new Set(combinedData.map(d => `${d.profileId}_${d.date}`));
 
+        const todayStr = toLocalYMD(new Date());
         for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
           const dateStr = toLocalYMD(dt);
           const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
           const isHoliday = holidays.some(h => h.date === dateStr);
 
           if (isHoliday) continue;
+          // A working day that hasn't happened yet is not an absence.
+          if (dateStr > todayStr) continue;
 
           targetEmployees.forEach(emp => {
             if (emp.joiningDate && emp.joiningDate > dateStr) return;

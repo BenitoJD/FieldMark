@@ -85,6 +85,9 @@ export interface User {
   shiftId?: string;
   organizationId?: string;
   verified?: boolean;
+  lineManagerId?: string;
+  teamName?: string;
+  lineManagerName?: string;
 }
 
 export interface Employee extends User {

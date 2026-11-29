@@ -6,6 +6,24 @@ import { asyncHandler, badRequest, unauthorized } from '../util';
 
 const router = Router();
 
+// Everything the frontend `User`/profile screens show, with the team and
+// line-manager names joined in (employees cannot list the directory, so the
+// dashboard gets these from here). joining_date as text — a DATE value would
+// otherwise serialize as a timezone-shifted timestamp.
+const PROFILE_SELECT = `
+  select p.id, p.email, p.name, p.role, p.status, p.verified, p.organization_id, p.team_id,
+         p.shift_id, p.line_manager_id, p.employee_id, p.designation, p.department, p.avatar,
+         p.employment_type, p.work_type, to_char(p.joining_date, 'YYYY-MM-DD') as joining_date,
+         p.mobile, p.emergency_contact, p.location, t.name as team_name, m.name as line_manager_name
+  from profiles p
+  left join teams t on t.id = p.team_id
+  left join profiles m on m.id = p.line_manager_id`;
+
+async function profileRow(id: string): Promise<any | null> {
+  const { rows } = await query(`${PROFILE_SELECT} where p.id = $1 limit 1`, [id]);
+  return rows[0] ?? null;
+}
+
 // Mirror of the frontend `User` model — keep field names identical.
 function toClientUser(r: any) {
   return {
@@ -29,6 +47,8 @@ function toClientUser(r: any) {
     mobile: r.mobile,
     emergencyContact: r.emergency_contact,
     location: r.location,
+    teamName: r.team_name ?? null,
+    lineManagerName: r.line_manager_name ?? null,
   };
 }
 
@@ -82,10 +102,12 @@ router.post('/login', asyncHandler(async (req, res) => {
   const user = await loadUser(account.id);
   if (!user) throw unauthorized('Invalid email or password');
 
+  // Full profile, so the first screen after login already shows the right
+  // designation, department, team and manager.
   res.json({
     accessToken: signAccessToken(user),
     refreshToken: signRefreshToken(user),
-    user: toClientUser({ ...account, avatar: user.avatar }),
+    user: toClientUser(await profileRow(account.id)),
   });
 }));
 
@@ -104,14 +126,8 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   }
   if (payload.type !== 'refresh') throw unauthorized('Not a refresh token');
 
-  const { rows } = await query(
-    `select id, email, name, role, status, verified, organization_id, team_id,
-            shift_id, line_manager_id, employee_id, designation, department, avatar,
-            employment_type, work_type, joining_date, mobile, emergency_contact, location
-     from profiles where id = $1 limit 1`,
-    [payload.sub],
-  );
-  if (!rows[0] || rows[0].status === 'INACTIVE' || !rows[0].verified) {
+  const profile = await profileRow(payload.sub);
+  if (!profile || profile.status === 'INACTIVE' || !profile.verified) {
     throw unauthorized('Session cannot be refreshed');
   }
   const authUser = await loadUser(payload.sub);
@@ -120,7 +136,7 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   res.json({
     accessToken: signAccessToken(authUser),
     refreshToken: signRefreshToken(authUser),
-    user: toClientUser(rows[0]),
+    user: toClientUser(profile),
   });
 }));
 
@@ -128,27 +144,20 @@ router.post('/refresh', asyncHandler(async (req, res) => {
  * GET /api/auth/me — current profile (fresh from DB).
  */
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
-  const { rows } = await query(
-    `select id, email, name, role, status, verified, organization_id, team_id,
-            shift_id, line_manager_id, employee_id, designation, department, avatar,
-            employment_type, work_type, joining_date, mobile, emergency_contact, location
-     from profiles where id = $1 limit 1`,
-    [req.user!.id],
-  );
-  if (rows.length === 0) return res.status(401).json({ error: 'Account no longer exists' });
-  const org = rows[0].organization_id
-    ? (await query('select id, name, address, logo, timezone from organizations where id = $1', [rows[0].organization_id])).rows[0]
+  const profile = await profileRow(req.user!.id);
+  if (!profile) return res.status(401).json({ error: 'Account no longer exists' });
+  const org = profile.organization_id
+    ? (await query('select id, name, address, logo, timezone from organizations where id = $1', [profile.organization_id])).rows[0]
     : null;
   // Resolve the effective shift (assigned or org default) — the client's
   // workday session manager uses this for auto-close timing.
   let shift = null;
-  if (rows[0].organization_id) {
-    const shiftRow = rows[0].shift_id
-      ? (await query('select * from shifts where id = $1', [rows[0].shift_id])).rows[0]
-      : (await query('select * from shifts where organization_id = $1 and is_default = true limit 1', [rows[0].organization_id])).rows[0];
-    shift = shiftRow ?? null;
+  if (profile.organization_id) {
+    shift = profile.shift_id
+      ? (await query('select * from shifts where id = $1', [profile.shift_id])).rows[0] ?? null
+      : (await query('select * from shifts where organization_id = $1 and is_default = true limit 1', [profile.organization_id])).rows[0] ?? null;
   }
-  res.json({ user: toClientUser(rows[0]), organization: org, shift });
+  res.json({ user: toClientUser(profile), organization: org, shift });
 }));
 
 /**

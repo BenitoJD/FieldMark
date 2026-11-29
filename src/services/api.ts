@@ -207,8 +207,12 @@ export function buildUserFromProfile(profile: any): import('../types').User {
     role: (profile.role || 'EMPLOYEE').toString().toUpperCase() as any,
     department: profile.department || 'Unassigned',
     designation: profile.designation || 'Staff',
-    teamId: profile.team_id || undefined,
-    organizationId: profile.organization_id || undefined,
+    teamId: profile.team_id || profile.teamId || undefined,
+    organizationId: profile.organization_id || profile.organizationId || undefined,
+    lineManagerId: profile.line_manager_id || profile.lineManagerId || undefined,
+    teamName: profile.team_name || profile.teamName || undefined,
+    lineManagerName: profile.line_manager_name || profile.lineManagerName || undefined,
+    shiftId: profile.shift_id || profile.shiftId || undefined,
     avatar: getFileUrl(profile.avatar),
   };
 }
