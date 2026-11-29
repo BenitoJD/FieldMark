@@ -132,7 +132,7 @@ create table if not exists attendance (
   check_in        timestamptz,
   check_out       timestamptz,
   status          text default 'PRESENT'
-                  check (status in ('PRESENT','ABSENT','LATE','HALF_DAY','HOLIDAY','LEAVE','REMOTE')),
+                  check (status in ('PRESENT','ABSENT','LATE','HALF_DAY','HOLIDAY','LEAVE','REMOTE','EARLY_OUT')),
   duty_type       text,
   location        text,
   latitude        double precision,

@@ -34,7 +34,7 @@ const FALLBACK_CLOSE_TIME = '23:59';
 function mapAttendance(r: any): Attendance {
   return {
     id: r.id.toString().trim(),
-    profileId: r.profile_id,
+    profileId: r.profile_id || r.employee_id,
     employeeId: r.employee_id ? r.employee_id.toString().trim() : '',
     employeeName: r.employee_name,
     date: r.date,

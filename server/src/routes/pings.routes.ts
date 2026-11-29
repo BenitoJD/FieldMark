@@ -48,7 +48,8 @@ router.post('/', asyncHandler(async (req, res) => {
     `insert into location_pings
        (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy)
      values ($1,$2,$3,$4,$5,$6,$7) returning id, captured_at`,
-    [orgId, user.id, user.employeeId ?? '', open[0].id, b.latitude, b.longitude, b.accuracy ?? null],
+    // employee_id = profile UUID (same convention as attendance).
+    [orgId, user.id, user.id, open[0].id, b.latitude, b.longitude, b.accuracy ?? null],
   );
   // Resolve the place name in the background so the trail shows real
   // locations; Nominatim throttling delays the address, never the ping.
@@ -71,18 +72,21 @@ router.get('/', asyncHandler(async (req, res) => {
   const params: unknown[] = [orgId];
   let where = 'organization_id = $1';
   if (!ADMIN_OR_HR.includes(user.role)) {
-    if (user.role === 'MANAGER') {
-      params.push(user.employeeId ?? '');
-      where += ` and (employee_id = $${params.length}
-        or employee_id in (select employee_id from profiles where line_manager_id = (select id from profiles where employee_id = $${params.length} and organization_id = $1)))`;
+    params.push(user.id);
+    const me = params.length;
+    if (['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role)) {
+      where += ` and (employee_id = $${me}::text or employee_id in (select id::text from profiles where line_manager_id = $${me}::uuid
+        or team_id = (select team_id from profiles where id = $${me}::uuid)))`;
     } else {
-      params.push(user.employeeId ?? '');
-      where += ` and employee_id = $${params.length}`;
+      where += ` and employee_id = $${me}`;
     }
   }
   if (req.query.employeeId) {
+    // Accept a profile id (UUID, what the app uses) or a GW employee code.
     params.push(req.query.employeeId);
-    where += ` and employee_id = $${params.length}`;
+    const n = params.length;
+    where += ` and (employee_id = $${n} or profile_id::text = $${n}
+      or profile_id in (select id from profiles where employee_id = $${n}))`;
   }
   if (req.query.date) {
     const tzRow = await query('select timezone from organizations where id = $1', [orgId]);

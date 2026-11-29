@@ -115,7 +115,7 @@ export async function autoAbsent(): Promise<void> {
   // Insert ABSENT for employees without a record today and not on approved leave
   await query(
     `insert into attendance (organization_id, profile_id, employee_id, employee_name, date, status, remarks)
-     select $1, p.id, p.employee_id, p.name, $2, 'ABSENT', $3
+     select $1, p.id, p.id, p.name, $2, 'ABSENT', $3
      from profiles p
      where p.organization_id = $1
        and p.status = 'ACTIVE'
@@ -124,7 +124,7 @@ export async function autoAbsent(): Promise<void> {
        and not exists (select 1 from attendance a where a.organization_id = $1 and a.profile_id = p.id and a.date = $2)
        and not exists (
          select 1 from leaves l
-         where l.organization_id = $1 and l.employee_id = p.employee_id
+         where l.organization_id = $1 and l.employee_id = p.id::text
            and l.status = 'APPROVED' and l.start_date <= $2 and l.end_date >= $2
        )`,
     [orgId, today, ABSENT_REMARK],

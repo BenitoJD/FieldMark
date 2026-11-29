@@ -35,8 +35,11 @@ router.get('/', asyncHandler(async (req, res) => {
   }
 
   if (req.query.employeeId) {
+    // Accept a profile id (UUID, what the app uses) or a GW employee code.
     params.push(req.query.employeeId);
-    where += ` and a.employee_id = $${params.length}`;
+    const n = params.length;
+    where += ` and (a.employee_id = $${n} or a.profile_id::text = $${n}
+      or a.profile_id in (select id from profiles where employee_id = $${n}))`;
   }
   if (req.query.profileId) {
     params.push(req.query.profileId);
@@ -121,22 +124,32 @@ router.post('/', asyncHandler(async (req, res) => {
   const b = req.body ?? {};
   if (!b.date) throw badRequest('date is required');
 
-  // Resolve the subject: self by default; ADMIN/HR may act on behalf.
-  let subject = { id: user.id, employeeId: user.employeeId ?? '', name: user.name ?? '', lineManagerId: user.lineManagerId };
+  // Resolve the subject: self by default; ADMIN/HR may act on behalf of a
+  // colleague by passing their profile id (UUID) or their employee code.
+  // NOTE: attendance.employee_id stores the PROFILE UUID. The app matches
+  // records against user.id / Employee.id; the GW code is a display ID only.
+  let subject = { id: user.id, name: user.name ?? '', lineManagerId: user.lineManagerId };
   if (b.employee_id && ADMIN_OR_HR.includes(user.role)) {
     const { rows: subjectRows } = await query(
-      `select id, employee_id, name, line_manager_id from profiles
-       where organization_id = $1 and employee_id = $2 limit 1`,
-      [orgId, b.employee_id],
+      `select id, name, line_manager_id from profiles
+       where organization_id = $1 and (id::text = $2 or employee_id = $2) limit 1`,
+      [orgId, String(b.employee_id)],
     );
-    if (subjectRows[0]) {
-      subject = { id: subjectRows[0].id, employeeId: subjectRows[0].employee_id ?? '', name: subjectRows[0].name ?? '', lineManagerId: subjectRows[0].line_manager_id };
-    }
+    if (!subjectRows[0]) throw badRequest('Employee not found');
+    subject = { id: subjectRows[0].id, name: subjectRows[0].name ?? '', lineManagerId: subjectRows[0].line_manager_id };
   }
 
   const status = b.status ?? 'PRESENT';
-  if (!ADMIN_OR_HR.includes(user.role) && String(b.date) !== new Date().toISOString().slice(0, 10)) {
-    throw badRequest('Employees can only record attendance for today');
+  if (!ADMIN_OR_HR.includes(user.role)) {
+    // "Today" in both the organisation's timezone and UTC: the client stamps
+    // dates in UTC, so an early-morning IST punch (before 05:30) still carries
+    // the previous UTC date and must not be rejected.
+    const tzRow = await query('select timezone from organizations where id = $1', [orgId]);
+    const orgTodayRow = await query('select (now() at time zone $1)::date::text as today', [tzRow.rows[0]?.timezone || 'UTC']);
+    const allowedDates = new Set([new Date().toISOString().slice(0, 10), orgTodayRow.rows[0].today]);
+    if (!allowedDates.has(String(b.date))) {
+      throw badRequest('Employees can only record attendance for today');
+    }
   }
   const { rows } = await query(
     `insert into attendance
@@ -145,7 +158,7 @@ router.post('/', asyncHandler(async (req, res) => {
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
      returning ${READABLE}`,
     [
-      orgId, subject.id, subject.employeeId, subject.name,
+      orgId, subject.id, subject.id, subject.name,
       b.date, b.check_in ?? null, b.check_out ?? null,
       status, b.duty_type ?? null, b.location ?? null,
       b.latitude ?? null, b.longitude ?? null, b.selfie ?? null,

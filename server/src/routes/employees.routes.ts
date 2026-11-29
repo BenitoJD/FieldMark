@@ -177,9 +177,9 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
 router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
   await withTransaction(async (client) => {
-    await client.query('delete from attendance where profile_id = $1 or employee_id = (select employee_id from profiles where id = $1)', [id]);
-    await client.query(`delete from leaves where employee_id = (select employee_id from profiles where id = $1)`, [id]);
-    await client.query(`delete from performance_reviews where employee_id = (select employee_id from profiles where id = $1)`, [id]);
+    await client.query('delete from attendance where profile_id = $1 or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)', [id]);
+    await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)`, [id]);
+    await client.query(`delete from performance_reviews where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)`, [id]);
     await client.query('delete from notifications where user_id = $1', [id]);
     await client.query('delete from audit_logs where actor_id = $1', [id]);
     // Clear references so FKs don't dangle

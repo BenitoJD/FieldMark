@@ -147,7 +147,7 @@ router.get('/selfie-url/:recordId', requireAuth, asyncHandler(async (req, res) =
   const rec = rows[0];
   if (!rec?.selfie) return res.json({ url: null });
   const isPrivileged = ADMIN_OR_HR.includes(req.user!.role) || req.user!.role === 'MANAGER';
-  const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.employeeId;
+  const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.id;
   if (!isPrivileged && !isOwn) {
     return res.json({ url: null });
   }
@@ -204,7 +204,7 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
   if (!rec?.selfie) throw notFound('Selfie not found');
 
   if (!isPrivileged && userId) {
-    const isOwn = rec.profile_id === userId || rec.employee_id === employeeId;
+    const isOwn = rec.profile_id === userId || rec.employee_id === userId;
     if (!isOwn) throw notFound('Selfie not found');
   }
   void bearerUserId;

@@ -8,6 +8,16 @@ const localYMD = (d: Date): string => {
   return y + '-' + m + '-' + day;
 };
 
+/** Local calendar date as YYYY-MM-DD (never the UTC-shifted ISO string). */
+export const toLocalYMD = localYMD;
+
+/**
+ * Records carry either the profile UUID or the employee code (GW-xxxx)
+ * depending on which table they came from. Resolve both.
+ */
+export const findEmployee = (employees: Employee[], ref?: string | null): Employee | undefined =>
+  ref ? employees.find(e => e.id === ref || e.employeeId === ref) : undefined;
+
 export type LocationFailure = 'denied' | 'unavailable' | 'timeout' | 'unsupported' | 'unknown';
 
 /** Stored in attendance.location when an employee checks in without a location. */
@@ -305,10 +315,15 @@ export const calculateEmployeeSummaries = (params: {
       const set = absentMap.get(rec.profileId || '') || new Set();
       set.add(rec.date);
       absentMap.set(rec.profileId || '', set);
-    } else if (rec.status === 'HALF_DAY') {
-      const set = halfDayMap.get(rec.employeeId) || new Set();
+    } else if (rec.status === 'EARLY_OUT') {
+      // Worked the day, left early: counts as present.
+      const set = presentMap.get(rec.profileId || '') || new Set();
       set.add(rec.date);
-      halfDayMap.set(rec.employeeId, set);
+      presentMap.set(rec.profileId || '', set);
+    } else if (rec.status === 'HALF_DAY') {
+      const set = halfDayMap.get(rec.profileId || '') || new Set();
+      set.add(rec.date);
+      halfDayMap.set(rec.profileId || '', set);
     }
   }
 
@@ -320,7 +335,7 @@ export const calculateEmployeeSummaries = (params: {
 
   for (const lv of approvedLeaves) {
     if (lv.status !== 'APPROVED') continue;
-    const emp = employees.find(e => e.id === lv.employeeId);
+    const emp = findEmployee(employees, lv.employeeId);
     if (!emp || emp.status !== 'ACTIVE') continue;
     if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department || '')) continue;
     if (employeeFilter !== 'All Employees' && emp.id !== employeeFilter) continue;

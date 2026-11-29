@@ -8,7 +8,7 @@ import {
 import { hrService } from '../services/hrService';
 import { organizationService } from '../services/organization.service';
 import { User, Employee, Attendance, LeaveRequest, AppConfig, Holiday, Shift, EmployeeAttendanceSummary } from '../types';
-import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries } from '../utils/attendanceUtils';
+import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries, findEmployee, toLocalYMD } from '../utils/attendanceUtils';
 import HelpButton from '../components/onboarding/HelpButton';
 import { useToast } from '../context/ToastContext';
 
@@ -46,8 +46,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   // Filter States
   const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
   const [employeeFilter, setEmployeeFilter] = useState('All Employees');
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(toLocalYMD(new Date()));
+  const [endDate, setEndDate] = useState(toLocalYMD(new Date()));
 
   // Org Info for PDF header
   const [orgInfo, setOrgInfo] = useState<{ name: string; address: string; logoDataUrl: string | null }>({ name: '', address: '', logoDataUrl: null });
@@ -83,7 +83,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         // Default service window is 30d; override to ~1 year here.
         const yearAgo = new Date();
         yearAgo.setDate(yearAgo.getDate() - 365);
-        const sinceYearAgo = yearAgo.toISOString().split('T')[0];
+        const sinceYearAgo = toLocalYMD(yearAgo);
 
         const [emps, atts, lvs, depts, config, hols, shiftsList, overridesList] = await Promise.all([
           hrService.getEmployees(),
@@ -157,16 +157,16 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       const emp = employees.find(e => e.id === item.profileId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
-      if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
+      if (employeeFilter !== 'All Employees' && item.profileId !== employeeFilter) return false;
       return true;
     });
 
     const filteredLeaves = leaves.filter(item => {
       if (item.startDate < startDate || item.startDate > endDate) return false;
-      const emp = employees.find(e => e.employeeId === item.employeeId);
+      const emp = findEmployee(employees, item.employeeId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
-      if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
+      if (employeeFilter !== 'All Employees' && emp.id !== employeeFilter) return false;
       return true;
     });
 
@@ -218,10 +218,10 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         };
 
         // Use a set for quick lookup
-        const presentSet = new Set(combinedData.map(d => `${d.employeeId}_${d.date}`));
+        const presentSet = new Set(combinedData.map(d => `${d.profileId}_${d.date}`));
 
         for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-          const dateStr = dt.toISOString().split('T')[0];
+          const dateStr = toLocalYMD(dt);
           const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
           const isHoliday = holidays.some(h => h.date === dateStr);
 
@@ -235,14 +235,15 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
             const isPresent = presentSet.has(`${emp.id}_${dateStr}`);
             const isOnLeave = filteredLeaves.some(l =>
-              l.employeeId === emp.id && l.status === 'APPROVED' &&
+              l.employeeId === emp.employeeId && l.status === 'APPROVED' &&
               dateStr >= l.startDate.split(' ')[0] && dateStr <= l.endDate.split(' ')[0]
             );
 
             if (!isPresent && !isOnLeave) {
               combinedData.push({
                 id: `absent-${emp.id}-${dateStr}`,
-                employeeId: emp.id,
+                profileId: emp.id,
+                employeeId: emp.employeeId,
                 employeeName: emp.name,
                 date: dateStr,
                 status: 'ABSENT',
@@ -279,7 +280,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       const emp = employees.find(e => e.id === item.profileId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
-      if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;
+      if (employeeFilter !== 'All Employees' && item.profileId !== employeeFilter) return false;
       return true;
     });
 
@@ -308,7 +309,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
   const getCleanReportData = () => {
     return reportData.map((row: any) => {
-      const emp = employees.find(e => e.id === row.profileId);
+      const emp = (employees.find(e => e.id === row.profileId) || findEmployee(employees, row.employeeId));
       const fullRow: any = {
         Employee_ID: emp?.employeeId || '',
         Name: row.employeeName || row.name || 'N/A',

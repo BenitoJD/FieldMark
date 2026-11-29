@@ -379,7 +379,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                     </h4>
                     <span className={`px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${
                       log.status === 'LATE' ? 'bg-amber-50 text-amber-600' : 
-                      log.status === 'ABSENT' ? 'bg-rose-50 text-rose-600' : 
+                      log.status === 'ABSENT' ? 'bg-rose-50 text-rose-600' :
+                      log.status === 'LEAVE' ? 'bg-sky-50 text-sky-600' :
+                      log.status === 'EARLY_OUT' ? 'bg-orange-50 text-orange-600' :
                       'bg-emerald-50 text-emerald-600'
                     }`}>
                       {log.status}

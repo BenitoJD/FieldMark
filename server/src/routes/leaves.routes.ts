@@ -24,20 +24,26 @@ router.get('/', asyncHandler(async (req, res) => {
   if (!ADMIN_OR_HR.includes(user.role)) {
     params.push(user.id);
     const meIdx = params.length;
+    // leaves.employee_id holds the PROFILE UUID (what the app matches on).
     if (['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role)) {
-      where += ` and (l.employee_id = (select employee_id from profiles where id = $${meIdx})
-        or l.employee_id in (select employee_id from profiles where line_manager_id = $${meIdx}
-                             or team_id = (select team_id from profiles where id = $${meIdx})))`;
+      // One parameter used against both text and uuid columns needs explicit casts.
+      where += ` and (l.employee_id = $${meIdx}::text
+        or l.employee_id in (select id::text from profiles where line_manager_id = $${meIdx}::uuid
+                             or team_id = (select team_id from profiles where id = $${meIdx}::uuid)))`;
     } else {
-      where += ` and l.employee_id = (select employee_id from profiles where id = $${meIdx})`;
+      where += ` and l.employee_id = $${meIdx}`;
     }
   }
 
-  for (const [key, col] of [['employeeId', 'employee_id'], ['status', 'status']] as const) {
-    if (req.query[key]) {
-      params.push(req.query[key]);
-      where += ` and l.${col} = $${params.length}`;
-    }
+  if (req.query.employeeId) {
+    // Accept a profile id (UUID, what the app uses) or a GW employee code.
+    params.push(req.query.employeeId);
+    const n = params.length;
+    where += ` and (l.employee_id = $${n} or l.employee_id in (select id::text from profiles where employee_id = $${n}))`;
+  }
+  if (req.query.status) {
+    params.push(req.query.status);
+    where += ` and l.status = $${params.length}`;
   }
   if (req.query.since) {
     params.push(req.query.since);
@@ -64,16 +70,30 @@ router.post('/', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
 
-  // Resolve the subject employee
-  let employeeId = user.employeeId ?? '';
-  let employeeName = user.name ?? '';
-  let lineManagerId: string | null = user.lineManagerId;
-  if (b.employee_id && ADMIN_OR_HR.includes(user.role)) {
-    employeeId = String(b.employee_id);
-    employeeName = String(b.employee_name ?? '');
-    lineManagerId = b.line_manager_id ?? null;
+  // Resolve the subject. leaves.employee_id stores the PROFILE UUID — the
+  // app matches requests against user.id; the GW code is a display ID.
+  // ADMIN/HR filing on behalf of a colleague pass the profile id or the code.
+  const isOnBehalf = !!b.employee_id && ADMIN_OR_HR.includes(user.role);
+  let subject = {
+    id: user.id,
+    name: user.name ?? '',
+    department: user.department ?? null,
+    lineManagerId: user.lineManagerId as string | null,
+  };
+  if (isOnBehalf) {
+    const { rows: subjectRows } = await query(
+      `select id, name, department, line_manager_id from profiles
+       where organization_id = $1 and (id::text = $2 or employee_id = $2) limit 1`,
+      [orgId, String(b.employee_id)],
+    );
+    if (!subjectRows[0]) throw badRequest('Employee not found');
+    subject = {
+      id: subjectRows[0].id,
+      name: subjectRows[0].name ?? '',
+      department: subjectRows[0].department ?? null,
+      lineManagerId: subjectRows[0].line_manager_id ?? (b.line_manager_id ?? null),
+    };
   }
-  if (!employeeId) throw badRequest('employee_id is required');
 
   if (!b.start_date || !b.end_date || !b.type) {
     throw badRequest('start_date, end_date and type are required');
@@ -87,18 +107,16 @@ router.post('/', asyncHandler(async (req, res) => {
   let status = 'PENDING_MANAGER';
   if (ADMIN_OR_HR.includes(user.role) && b.status) {
     status = String(b.status);
-  } else if (!lineManagerId) {
+  } else if (!subject.lineManagerId) {
     status = 'PENDING_HR';
   } else {
     const wf = await query(
-      `select value from settings s
-       join profiles p on p.id = $2
-       where s.organization_id = $1 and s.key = 'workflows' limit 1`,
-      [orgId, user.id],
+      `select value from settings where organization_id = $1 and key = 'workflows' limit 1`,
+      [orgId],
     );
     const workflows = wf.rows[0]?.value ? JSON.parse(wf.rows[0].value) : null;
     if (Array.isArray(workflows)) {
-      const match = workflows.find((w: any) => w.department === user.department);
+      const match = workflows.find((w: any) => w.department === subject.department);
       if (match?.approverRole === 'HR' || match?.approverRole === 'ADMIN') status = 'PENDING_HR';
     }
   }
@@ -113,7 +131,7 @@ router.post('/', asyncHandler(async (req, res) => {
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
      returning ${READABLE}`,
     [
-      orgId, employeeId, employeeName, lineManagerId ?? null,
+      orgId, subject.id, subject.name, subject.lineManagerId ?? null,
       b.applied_date ?? new Date().toISOString().slice(0, 10),
       b.start_date, b.end_date, b.total_days ?? 1, b.type,
       b.reason ?? null, status, stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
@@ -166,7 +184,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 
   const isHrAdmin = ADMIN_OR_HR.includes(user.role);
   const isManagerial = ['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role);
-  const isOwnRequest = leave.employee_id === user.employeeId;
+  const isOwnRequest = leave.employee_id === user.id;
 
   // Self-cancel of a not-yet-decided request is always allowed; every other
   // decision on one's own request is forbidden (upstream migration 0053).
@@ -177,7 +195,8 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 
   const allowed =
     isSelfCancel ||
-    (nextStatus === 'PENDING_HR' && isManagerial && leave.status === 'PENDING_MANAGER') ||
+    (nextStatus === 'PENDING_HR' && isManagerial && leave.status === 'PENDING_MANAGER'
+      && leave.line_manager_id === user.id) ||
     (['APPROVED', 'REJECTED'].includes(nextStatus) && isHrAdmin &&
       ['PENDING_HR', 'PENDING_MANAGER'].includes(leave.status)) ||
     (isHrAdmin && ['PENDING_MANAGER', 'PENDING_HR'].includes(nextStatus));
@@ -225,18 +244,24 @@ router.get('/balance', asyncHandler(async (req, res) => {
     `select value from settings where organization_id = $1 and key = 'leave_policy' limit 1`,
     [orgId],
   );
-  const policy = policyRow.rows[0]?.value ? JSON.parse(policyRow.rows[0].value) : { ANNUAL: 15, CASUAL: 10, SICK: 14 };
+  const rawPolicy = policyRow.rows[0]?.value ? JSON.parse(policyRow.rows[0].value) : { ANNUAL: 15, CASUAL: 10, SICK: 14 };
+  // Stored as either a flat map or {defaults, overrides}.
+  const policy = rawPolicy?.defaults ?? rawPolicy;
+  const overrides: Record<string, Record<string, number>> = rawPolicy?.overrides ?? {};
+  const quotaFor = rawPolicy?.defaults
+    ? (overrides[user.id] ?? policy)
+    : policy;
 
   const { rows } = await query(
     `select type, coalesce(sum(total_days), 0) as taken
      from leaves
      where organization_id = $1 and employee_id = $2 and status = 'APPROVED'
      group by type`,
-    [orgId, user.employeeId ?? ''],
+    [orgId, user.id],
   );
 
   const balances: Record<string, { quota: number; taken: number; remaining: number }> = {};
-  for (const [type, quota] of Object.entries(policy)) {
+  for (const [type, quota] of Object.entries(quotaFor)) {
     const taken = parseFloat(String(rows.find(r => r.type === type)?.taken ?? '0'));
     balances[type] = { quota: Number(quota), taken, remaining: Number(quota) - taken };
   }
