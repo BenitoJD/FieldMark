@@ -33,6 +33,9 @@ router.post('/', asyncHandler(async (req, res) => {
   if (typeof b.latitude !== 'number' || typeof b.longitude !== 'number') {
     throw badRequest('latitude and longitude numbers are required');
   }
+  if (b.latitude < -90 || b.latitude > 90 || b.longitude < -180 || b.longitude > 180) {
+    throw badRequest('latitude must be within ±90 and longitude within ±180');
+  }
   // Ping must belong to an OPEN attendance session of the caller.
   const { rows: open } = await query(
     `select id from attendance
@@ -41,14 +44,20 @@ router.post('/', asyncHandler(async (req, res) => {
     [orgId, user.id],
   );
   if (open.length === 0) throw badRequest('No open duty session — ping rejected');
-  // Resolve the place name at capture time so the trail shows real locations forever.
-  const address = await reverseGeocode(b.latitude, b.longitude);
   const { rows } = await query(
     `insert into location_pings
-       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, address)
-     values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, captured_at, address`,
-    [orgId, user.id, user.employeeId ?? '', open[0].id, b.latitude, b.longitude, b.accuracy ?? null, address],
+       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy)
+     values ($1,$2,$3,$4,$5,$6,$7) returning id, captured_at`,
+    [orgId, user.id, user.employeeId ?? '', open[0].id, b.latitude, b.longitude, b.accuracy ?? null],
   );
+  // Resolve the place name in the background so the trail shows real
+  // locations; Nominatim throttling delays the address, never the ping.
+  void reverseGeocode(b.latitude, b.longitude).then((address) => {
+    if (address) {
+      query('update location_pings set address = $1 where id = $2', [address, rows[0].id])
+        .catch(() => { /* address stays null; coordinates remain the fallback */ });
+    }
+  });
   res.status(201).json({ data: rows[0] });
 }));
 

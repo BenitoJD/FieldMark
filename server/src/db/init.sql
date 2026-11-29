@@ -267,6 +267,7 @@ create table if not exists review_cycles (
   review_start_date date,
   review_end_date   date,
   is_active         boolean default true,
+  status            text,
   created           timestamptz not null default now(),
   updated           timestamptz not null default now()
 );

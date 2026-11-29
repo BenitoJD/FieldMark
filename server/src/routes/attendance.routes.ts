@@ -200,11 +200,11 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (keys.length === 0) throw badRequest('Empty payload');
 
   const isPrivileged = ADMIN_OR_HR.includes(user.role);
-  const orgIdx = isPrivileged ? 2 : 3;
-  const valStart = orgIdx + 1;
+  // Params: $1 id, $2 org, [$3 profile when non-privileged], values after.
+  const valStart = isPrivileged ? 3 : 4;
   const setSql = keys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
-  const ownClause = isPrivileged ? '' : ' and profile_id = $2';
-  const sql = `update attendance set ${setSql} where id = $1 and organization_id = $${orgIdx}${ownClause} returning ${READABLE}`;
+  const ownClause = isPrivileged ? '' : ' and profile_id = $3';
+  const sql = `update attendance set ${setSql} where id = $1 and organization_id = $2${ownClause} returning ${READABLE}`;
   const { rows } = await query(sql, [
     req.params.id, orgId,
     ...(isPrivileged ? [] : [user.id]),

@@ -24,7 +24,11 @@ interface ResourceDef {
   /** Hook before every insert/update (e.g. single-default enforcement). */
   beforeWrite?: (values: Record<string, unknown>, id: string | null) => Promise<void>;
   /** Row-level PATCH scoping (non-privileged callers). */
-  patchScope?: (user: AuthUser, id: string, values: Record<string, unknown>) => Promise<{ where: string; params: unknown[] }>;
+  patchScope?: (user: AuthUser, id: string, values: Record<string, unknown>) => Promise<{ where: string; params: unknown[]; allowedFields?: string[] }>;
+  /** JSONB columns — JS arrays must be stringified before pg sees them. */
+  jsonbFields?: string[];
+  /** Required columns for POST. */
+  requiredFields?: string[];
   orderBy?: string;
 }
 
@@ -60,10 +64,18 @@ function makeResourceRouter(def: ResourceDef): Router {
   // CREATE
   router.post('/', requireRole(...(def.writeRoles ?? ADMIN_OR_HR)), asyncHandler(async (req, res) => {
     const orgId = await getOrgId();
+    for (const f of def.requiredFields ?? []) {
+      if (req.body?.[f] === undefined || req.body?.[f] === null || req.body?.[f] === '') {
+        throw badRequest(`${f} is required`);
+      }
+    }
     if (def.beforeWrite) await def.beforeWrite({ ...req.body }, null);
     const values: Record<string, unknown> = { organization_id: orgId };
     for (const col of def.writable) {
-      if (req.body?.[col] !== undefined) values[col] = req.body[col];
+      if (req.body?.[col] !== undefined) {
+        const v = req.body[col];
+        values[col] = Array.isArray(v) && def.jsonbFields?.includes(col) ? JSON.stringify(v) : v;
+      }
     }
     const keys = Object.keys(values);
     if (keys.length === 0) throw badRequest('Empty payload');
@@ -77,7 +89,10 @@ function makeResourceRouter(def: ResourceDef): Router {
     const _scopePatch = def.patchScope;
     const values: Record<string, unknown> = {};
     for (const col of def.writable) {
-      if (req.body?.[col] !== undefined) values[col] = req.body[col];
+      if (req.body?.[col] !== undefined) {
+        const v = req.body[col];
+        values[col] = Array.isArray(v) && def.jsonbFields?.includes(col) ? JSON.stringify(v) : v;
+      }
     }
     const keys = Object.keys(values);
     if (keys.length === 0) throw badRequest('Empty payload');
@@ -90,6 +105,12 @@ function makeResourceRouter(def: ResourceDef): Router {
     const orgId = await getOrgId();
       if (def.patchScope && !(def.writeRoles ?? ADMIN_OR_HR).includes(req.user!.role)) {
       const scope = await def.patchScope(req.user!, req.params.id, values);
+      const allowed = scope.allowedFields;
+      if (allowed) {
+        for (const k of Object.keys(values)) {
+          if (!allowed.includes(k)) throw forbidden(`Field not allowed in this review stage: ${k}`);
+        }
+      }
       const scopeParams = scope.params as string[];
       const base = 3 + keys.length;
       const extra = scopeParams.map((_, i) => `$${base + i}`).join(', ');
@@ -157,26 +178,40 @@ export const announcementsRouter = makeResourceRouter({
 
 export const reviewCyclesRouter = makeResourceRouter({
   table: 'review_cycles',
-  writable: ['name', 'cycle_type', 'start_date', 'end_date', 'review_start_date', 'review_end_date', 'is_active'],
+  writable: ['name', 'cycle_type', 'start_date', 'end_date', 'review_start_date', 'review_end_date', 'is_active', 'status'],
+  requiredFields: ['name'],
   orderBy: 'created desc',
 });
 
 export const reviewsRouter = makeResourceRouter({
   table: 'performance_reviews',
+  jsonbFields: ['self_ratings', 'manager_ratings', 'competency', 'active_competencies', 'leave_summary_json'],
+  // Reviews are keyed by profile UUID in the frontend AND legacy GW codes in
+  // the DB — scoping must accept both identities.
+  readScope: async (user) => {
+    if (ADMIN_OR_HR.includes(user.role)) return 'true';
+    const eid = String(user.employeeId ?? '').replace(/'/g, "''");
+    const uid = String(user.id).replace(/'/g, "''");
+    if (['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role)) {
+      return `(employee_id in ('${eid}', '${uid}') or line_manager_id in ('${eid}', '${uid}')
+        or employee_id in (select employee_id from profiles where line_manager_id in (select id from profiles where employee_id in ('${eid}', '${uid}'))))`;
+    }
+    return `employee_id in ('${eid}', '${uid}')`;
+  },
   patchScope: async (user, id) => {
-    // Employees: own review, only while in draft/pre-submission states, only
-    // self-review fields. Managers: manager fields on direct reports.
     const { rows } = await query('select employee_id, line_manager_id, status from performance_reviews where id = $1 limit 1', [id]);
     const rec = rows[0];
     if (!rec) throw notFound('Review not found');
-    if (rec.employee_id === user.employeeId) {
-      if (!['DRAFT', 'SELF_REVIEW_SUBMITTED'].includes(rec.status) || ['manager_ratings', 'manager_reviewed_at', 'hr_overall_rating', 'hr_final_remarks', 'finalized_by', 'status'].some(k => false)) {
-        if (rec.status !== 'DRAFT') throw notFound('Review not found');
-      }
-      return { where: `employee_id = '${rec.employee_id.replace(/'/g, "''")}' and status in ('DRAFT','SELF_REVIEW_SUBMITTED')`, params: [] };
+    const mine = [String(user.employeeId ?? ''), String(user.id)];
+    const isSelf = mine.includes(String(rec.employee_id));
+    const isManager = mine.includes(String(rec.line_manager_id));
+    if (isSelf && rec.status === 'DRAFT') {
+      return { where: `employee_id in ('${String(rec.employee_id).replace(/'/g, "''")}') and status = 'DRAFT'`, params: [],
+        allowedFields: ['self_ratings', 'submitted_at', 'status', 'comment'] };
     }
-    if (rec.line_manager_id === user.employeeId) {
-      return { where: `line_manager_id = '${String(rec.line_manager_id).replace(/'/g, "''")}' and status in ('SELF_REVIEW_SUBMITTED','MANAGER_REVIEWED')`, params: [] };
+    if (isManager && rec.status === 'SELF_REVIEW_SUBMITTED') {
+      return { where: `line_manager_id in ('${String(rec.line_manager_id).replace(/'/g, "''")}') and status = 'SELF_REVIEW_SUBMITTED'`, params: [],
+        allowedFields: ['manager_ratings', 'manager_reviewed_at', 'status', 'comment'] };
     }
     throw notFound('Review not found');
   },

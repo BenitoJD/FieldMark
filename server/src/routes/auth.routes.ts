@@ -67,7 +67,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   if (!email || !password) throw badRequest('Email and password are required');
 
   const { rows } = await query(
-    `select id, email, password_hash, name, role, status, verified, organization_id
+    `select id, email, password_hash, name, role, status, verified, organization_id, employee_id
      from profiles where lower(email) = lower($1) limit 1`,
     [String(email).trim()],
   );
