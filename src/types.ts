@@ -1,11 +1,7 @@
 
 export type Role = 'ADMIN' | 'MANAGER' | 'HR' | 'EMPLOYEE' | 'TEAM_LEAD' | 'MANAGEMENT';
 export type WorkType = 'OFFICE' | 'FIELD';
-export type SubscriptionStatus = 'ACTIVE' | 'TRIAL' | 'EXPIRED' | 'SUSPENDED' | 'AD_SUPPORTED';
-
-export type UpgradeRequestType = 'DONATION' | 'TRIAL_EXTENSION' | 'AD_SUPPORTED';
-export type UpgradeRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
-export type DonationTier = 'TIER_3MO' | 'TIER_6MO' | 'TIER_1YR' | 'TIER_LIFETIME';
+export type SubscriptionStatus = 'ACTIVE';
 
 export interface SocialLink {
   id: string;
@@ -45,54 +41,17 @@ export interface Organization {
   address?: string;
   logo?: string;
   country?: string;
-  subscriptionStatus?: SubscriptionStatus;
-  trialEndDate?: string;
   created?: string;
   updated?: string;
-  /**
-   * Showcase consent (Addendum 4 §5b). True only if an ADMIN of this organization has
-   * explicitly agreed to show its name and logo on the public landing page. Defaults to
-   * false for every organization and is withdrawable from Organization & Setup → System.
-   * `landingConsentAt` is retained after withdrawal as an audit record.
-   */
-  showOnLanding?: boolean;
-  landingConsentAt?: string;
-  // Computed fields
-  userCount?: number;
-  adminEmail?: string;
-  adminVerified?: boolean;
 }
 
 export interface SubscriptionInfo {
   status: SubscriptionStatus;
-  trialEndDate?: string;
-  daysRemaining?: number;
   isSuperAdmin: boolean;
-  isReadOnly: boolean;  // true for EXPIRED
-  isBlocked: boolean;   // true for SUSPENDED
-  showAds: boolean;     // true unless ACTIVE (paid ad-free plan) or the demo org
-  isDemo: boolean;      // true for demo organization
-}
-
-export interface UpgradeRequest {
-  id: string;
-  organizationId: string;
-  organizationName?: string;
-  requestType: UpgradeRequestType;
-  status: UpgradeRequestStatus;
-  // Donation fields
-  donationAmount?: number;
-  donationTier?: DonationTier;
-  donationReference?: string;
-  donationScreenshot?: string;
-  // Extension fields
-  extensionReason?: string;
-  extensionDays?: number;
-  // Processing fields
-  adminNotes?: string;
-  processedBy?: string;
-  processedAt?: string;
-  created?: string;
+  isReadOnly: boolean;
+  isBlocked: boolean;
+  showAds: boolean;
+  isDemo: boolean;
 }
 
 export interface PlatformStats {

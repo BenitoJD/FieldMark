@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import {
-  Loader2, Save, X, RefreshCw, MapPin, AlertTriangle, Search
+  Loader2, Save, X, RefreshCw, MapPin, Search
 } from 'lucide-react';
 import { useOrganization } from '../hooks/organization/useOrganization';
 import { hrService } from '../services/hrService';
@@ -50,7 +50,7 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
   }, []);
 
   // Subscription check
-  const { canPerformAction, subscription } = useSubscription();
+  const { canPerformAction } = useSubscription();
   const canWrite = canPerformAction('write');
   const { showToast } = useToast();
 
@@ -257,18 +257,6 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
           </div>
         </div>
       </div>
-
-      {/* Subscription Warning */}
-      {!canWrite && (
-        <div className="flex items-center gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-          <span className="text-sm">
-            {subscription?.status === 'EXPIRED'
-              ? 'Your trial has expired. Organization settings are read-only. Please upgrade to make changes.'
-              : 'Your account is suspended. Please contact support.'}
-          </span>
-        </div>
-      )}
 
       <div className="animate-in fade-in duration-300 w-full pb-20">
         {activeTab === 'STRUCTURE' && (

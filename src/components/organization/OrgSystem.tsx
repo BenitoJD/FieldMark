@@ -1,13 +1,12 @@
 
 import React, { useState, useEffect } from 'react';
-import { Globe, Moon, MapPin, Building2, Tag, Sparkles } from 'lucide-react';
+import { Globe, Moon, MapPin, Building2, Tag } from 'lucide-react';
 import { AppConfig } from '../../types';
 import { COUNTRIES, getFlagEmoji } from '../../data/countries';
 import { TIMEZONE_OPTIONS } from '../../constants';
 import { api, uploadFile, getFileUrl } from '../../services/api';
 import { convertFileToWebP } from '../../utils/imageConvert';
 import { useToast } from '../../context/ToastContext';
-import { useAuth } from '../../context/AuthContext';
 
 interface Props {
   config: AppConfig;
@@ -16,14 +15,7 @@ interface Props {
 
 export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   const { showToast } = useToast();
-  const { user } = useAuth();
-  /**
-   * The Organization page is reachable by ADMIN and HR (Sidebar.tsx). Agreeing to publish the
-   * company's name and trademark is not an HR-clerk decision, so the showcase block below is
-   * gated more narrowly than the tab around it. The database trigger enforces the same rule.
-   */
-  const isOrgAdmin = user?.role === 'ADMIN';
-  const [orgData, setOrgData] = useState({ name: '', country: 'BD', address: '', logo: '', showOnLanding: false });
+  const [orgData, setOrgData] = useState({ name: '', country: 'BD', address: '', logo: '' });
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -32,7 +24,6 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
    * column (the old migration-0024 showcase consent), so the control stays
    * hidden rather than offering a toggle that cannot persist.
    */
-  const [consentSupported] = useState(false);
 
   useEffect(() => {
     const loadOrgData = async () => {
@@ -44,7 +35,6 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
           country: org.country || 'BD',
           address: org.address || '',
           logo: org.logo || '',
-          showOnLanding: false,
         });
         if (org.logo) {
           setLogoPreview(getFileUrl(org.logo) ?? null);
@@ -162,48 +152,6 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                  )}
                </div>
             </div>
-
-            {/*
-              Showcase consent — Addendum 4 §5b. Sits directly under the logo field because this
-              is the one screen where an admin is already looking at both assets being licensed:
-              the organization name above and the logo immediately preceding.
-
-              It names what is being agreed to rather than just offering a switch, and withdrawal
-              is in the same place as the grant — a consent you cannot easily take back is not
-              really a consent. ADMIN only; see isOrgAdmin above.
-            */}
-            {isOrgAdmin && consentSupported && (
-              <div className="md:col-span-2">
-                <label
-                  htmlFor="show-on-landing"
-                  className="flex items-start gap-4 p-5 bg-slate-50 border border-slate-200 rounded-2xl cursor-pointer hover:border-blue-200 transition-colors"
-                >
-                  <input
-                    id="show-on-landing"
-                    type="checkbox"
-                    checked={orgData.showOnLanding}
-                    onChange={e => setOrgData({ ...orgData, showOnLanding: e.target.checked })}
-                    className="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-primary focus:ring-4 focus:ring-blue-50 cursor-pointer"
-                  />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                      <Sparkles size={15} className="text-primary shrink-0" />
-                      Feature us on the Grace Wood Industry website
-                    </span>
-                    <span className="block mt-1.5 text-xs font-medium text-slate-500 leading-relaxed">
-                      Show your organization&rsquo;s name and logo in the showcase on our homepage.
-                      We will not use them anywhere else, and you can turn this off at any time —
-                      it takes effect immediately. Off by default.
-                    </span>
-                    {orgData.showOnLanding && !logoPreview && (
-                      <span className="block mt-2 text-xs font-semibold text-amber-600">
-                        No logo uploaded yet — your organization will appear as a monogram until you add one.
-                      </span>
-                    )}
-                  </span>
-                </label>
-              </div>
-            )}
 
             <div className="space-y-1 md:col-span-2">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Address</label>

@@ -14,7 +14,7 @@ interface Props {
 }
 
 const Announcements: React.FC<Props> = ({ user }) => {
-  const { canPerformAction, subscription } = useSubscription();
+  const { canPerformAction } = useSubscription();
   const canWrite = canPerformAction('write');
   const { announcements, visibleAnnouncements, isLoading } = useAnnouncements(user);
   const [showModal, setShowModal] = useState(false);
@@ -77,17 +77,6 @@ const Announcements: React.FC<Props> = ({ user }) => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 pb-20">
-      {/* Subscription Warning */}
-      {!canWrite && (
-        <div className="flex items-center gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-          <span className="text-sm">
-            {subscription?.status === 'EXPIRED'
-              ? 'Your trial has expired. Creating announcements is disabled.'
-              : 'Your account is suspended. Please contact support.'}
-          </span>
-        </div>
-      )}
 
       {/* Header */}
       <div className="flex items-center justify-between">

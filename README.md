@@ -61,8 +61,3 @@ password; employees change their own password in My Profile.
 
 Check-ins are queued in localStorage when the API is unreachable and drained
 on reconnect; selfie uploads retry with backoff (7-day local queue).
-
-## License
-
-MIT — derived from [OpenHRApp](https://github.com/mimnets/OpenHRApp) (MIT),
-rebranded and re-architected for Grace Wood Industry. See `LICENSE`.

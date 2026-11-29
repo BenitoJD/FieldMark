@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { LeaveRequest, LeaveBalance, Employee, Team } from '../types';
 import { useSubscription } from '../context/SubscriptionContext';
@@ -23,7 +23,7 @@ const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
   const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
 
   // Subscription check
-  const { canPerformAction, subscription } = useSubscription();
+  const { canPerformAction } = useSubscription();
   const canWrite = canPerformAction('write');
 
   const [isInitializing, setIsInitializing] = useState(true);
@@ -77,17 +77,6 @@ const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
 
       {/* Subscription Warning */}
-      {!canWrite && (
-        <div className="flex items-center gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-          <span className="text-sm">
-            {subscription?.status === 'EXPIRED'
-              ? 'Your trial has expired. Leave requests and approvals are disabled. You can still view existing records.'
-              : 'Your account is suspended. Please contact support.'}
-          </span>
-        </div>
-      )}
-
       {/* 1. Global Guidelines Display */}
       <LeaveGuidelines role={user.role} />
 

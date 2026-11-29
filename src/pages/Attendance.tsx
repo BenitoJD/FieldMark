@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Loader2, AlertTriangle } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 // Hooks
 import { useCamera } from '../hooks/attendance/useCamera';
@@ -41,7 +41,7 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   } = useGeoLocation();
 
   // Subscription check for write access
-  const { canPerformAction, subscription } = useSubscription();
+  const { canPerformAction } = useSubscription();
   const canPunch = canPerformAction('write');
 
   // 2. Local UI State
@@ -104,14 +104,7 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   };
 
   const handlePunchSubmit = async () => {
-    if (!canPunch) {
-      if (subscription?.status === 'EXPIRED') {
-        showToast('Your trial has expired. Please upgrade to continue punching attendance.', 'warning');
-      } else if (subscription?.status === 'SUSPENDED') {
-        showToast('Your account is suspended. Please contact support.', 'error');
-      }
-      return;
-    }
+    if (!canPunch) return;
 
     if (factoryInputMissing) {
       showToast("Mandatory: Please mention the Factory Name and details in remarks.", 'warning');
@@ -194,18 +187,6 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
           )}
         </CameraFeed>
       </div>
-
-      {/* Subscription Warning Banner */}
-      {!canPunch && (
-        <div className="px-4 py-3 bg-red-50 border-t border-red-200 flex items-center gap-2 text-red-700">
-          <AlertTriangle className="w-5 h-5" />
-          <span className="text-sm font-medium">
-            {subscription?.status === 'EXPIRED'
-              ? 'Your trial has expired. Attendance punching is disabled.'
-              : 'Your account is suspended. Please contact support.'}
-          </span>
-        </div>
-      )}
 
       <AttendanceActions
         dutyType={dutyType}

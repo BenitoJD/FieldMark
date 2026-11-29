@@ -16,7 +16,7 @@ const PerformanceReview: React.FC<Props> = ({ user }) => {
   const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
   const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
 
-  const { canPerformAction, subscription } = useSubscription();
+  const { canPerformAction } = useSubscription();
   const canWrite = canPerformAction('write');
 
   const { data, isLoading, error, refreshData } = usePerformanceReview(user);
@@ -58,18 +58,6 @@ const PerformanceReview: React.FC<Props> = ({ user }) => {
         <div className="flex items-center gap-2 p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-700">
           <AlertTriangle className="w-5 h-5 flex-shrink-0" />
           <span className="text-sm">{error}</span>
-        </div>
-      )}
-
-      {/* Subscription Warning */}
-      {!canWrite && (
-        <div className="flex items-center gap-2 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
-          <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-          <span className="text-sm">
-            {subscription?.status === 'EXPIRED'
-              ? 'Your trial has expired. Review submissions are disabled. You can still view existing reviews.'
-              : 'Your account is suspended. Please contact support.'}
-          </span>
         </div>
       )}
 
