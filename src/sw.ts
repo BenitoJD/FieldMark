@@ -81,6 +81,7 @@ registerRoute(
     cacheName: 'images',
     plugins: [
       new ExpirationPlugin({ maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 * 30 }),
+      new CacheableResponsePlugin({ statuses: [200] }),
     ],
   }),
 );

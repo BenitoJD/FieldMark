@@ -34,6 +34,16 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
     return () => { mounted = false; unsub(); };
   }, [user]);
   useLocationPings(user ? activeSessionId : null);
+
+  // Offline check-in queue: drain whenever connectivity returns (and once
+  // on mount), not just when the user happens to open the Attendance page.
+  React.useEffect(() => {
+    if (!user) return;
+    const drain = () => { attendanceService.drainCheckInQueue().catch(() => {}); };
+    drain();
+    window.addEventListener('online', drain);
+    return () => window.removeEventListener('online', drain);
+  }, [user]);
   const { darkMode, setDarkModePreference } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, forbidden } from '../util';
 
 const router = Router();
 router.use(requireAuth);
@@ -17,6 +17,10 @@ router.use(requireAuth);
  */
 router.get('/:key', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
+  if (req.params.key.startsWith('user_notif_prefs_') &&
+      req.params.key !== `user_notif_prefs_${req.user!.id}` && !ADMIN_OR_HR.includes(req.user!.role)) {
+    throw forbidden('Not your preferences');
+  }
   const { rows } = await query(
     'select key, value, updated from settings where organization_id = $1 and key = $2 limit 1',
     [orgId, req.params.key],

@@ -135,6 +135,9 @@ router.post('/', asyncHandler(async (req, res) => {
   }
 
   const status = b.status ?? 'PRESENT';
+  if (!ADMIN_OR_HR.includes(user.role) && String(b.date) !== new Date().toISOString().slice(0, 10)) {
+    throw badRequest('Employees can only record attendance for today');
+  }
   const { rows } = await query(
     `insert into attendance
        (organization_id, profile_id, employee_id, employee_name, date, check_in, check_out,
@@ -190,7 +193,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const writable = ADMIN_OR_HR.includes(user.role)
     ? ['date', 'check_in', 'check_out', 'status', 'duty_type', 'location', 'latitude',
        'longitude', 'selfie', 'remarks', 'reconcile', 'employee_id', 'employee_name']
-    : ['check_out', 'status', 'remarks', 'selfie'];
+    : ['check_out', 'remarks'];
 
   const values: Record<string, unknown> = {};
   for (const col of writable) {

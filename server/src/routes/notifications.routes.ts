@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, getOrgId, pool } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, forbidden } from '../util';
 
 const router = Router();
 router.use(requireAuth);
@@ -21,7 +21,7 @@ router.get('/', asyncHandler(async (req, res) => {
   let where = 'n.organization_id = $1';
 
   if (req.query.all === '1') {
-    if (!ADMIN_OR_HR.includes(user.role)) throw badRequest('Requires ADMIN or HR');
+    throw forbidden('Requires ADMIN or HR');
   } else {
     params.push(user.id);
     where += ` and n.user_id = $${params.length}`;

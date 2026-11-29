@@ -41,6 +41,19 @@ const emptyEnvelope = (): CheckInSyncQueueEnvelope => ({
   entries: [],
 });
 
+/** Re-queue entries stranded IN_FLIGHT by a crashed/closed tab. */
+const recoverInFlight = (env: CheckInSyncQueueEnvelope): CheckInSyncQueueEnvelope => {
+  let changed = false;
+  env.entries = env.entries.map((e) => {
+    if (e.status === ('IN_FLIGHT' as CheckInSyncStatus)) {
+      changed = true;
+      return { ...e, status: ('PENDING' as CheckInSyncStatus) };
+    }
+    return e;
+  });
+  return changed ? env : env;
+};
+
 const readEnvelope = (storageKey: string): CheckInSyncQueueEnvelope => {
   try {
     if (typeof localStorage === 'undefined') return emptyEnvelope();
@@ -55,7 +68,7 @@ const readEnvelope = (storageKey: string): CheckInSyncQueueEnvelope => {
       console.warn('[SyncQueue] Incompatible envelope, discarding');
       return emptyEnvelope();
     }
-    return parsed as CheckInSyncQueueEnvelope;
+    return recoverInFlight(parsed as CheckInSyncQueueEnvelope);
   } catch (e) {
     console.warn('[SyncQueue] Could not read envelope:', e);
     return emptyEnvelope();

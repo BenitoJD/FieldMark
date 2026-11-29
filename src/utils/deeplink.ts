@@ -73,6 +73,9 @@ const ROUTE_TABLE: RouteEntry[] = [
   // -- Attendance logs (own) --
   { regex: /^#\/attendance\/?$/,              path: 'attendance-logs', paramNames: [] },
 
+  // -- Attendance logs (dash alias, natural bookmark form) --
+  { regex: /^#\/attendance-logs\/?$/,        path: 'attendance-logs',  paramNames: [] },
+
   // -- Attendance audit --
   { regex: /^#\/attendance-audit\/?$/,        path: 'attendance-audit', paramNames: [] },
 

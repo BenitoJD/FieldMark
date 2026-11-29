@@ -163,7 +163,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
     const filteredLeaves = leaves.filter(item => {
       if (item.startDate < startDate || item.startDate > endDate) return false;
-      const emp = employees.find(e => e.id === item.profileId);
+      const emp = employees.find(e => e.employeeId === item.employeeId);
       if (!emp) return false;
       if (selectedDepts.length > 0 && !selectedDepts.includes(emp.department)) return false;
       if (employeeFilter !== 'All Employees' && item.employeeId !== employeeFilter) return false;

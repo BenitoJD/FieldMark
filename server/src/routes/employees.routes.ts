@@ -116,6 +116,7 @@ router.post('/', requireWrite, asyncHandler(async (req, res) => {
   );
 
   const created = await query(`${SELECT_PROFILE} where id = $1`, [rows[0].id]);
+  await writeAudit(req.user, 'profiles', rows[0].id, 'INSERT', null, toClient(created.rows[0]));
   res.status(201).json({ employee: toClient(created.rows[0]) });
 }));
 
@@ -165,6 +166,7 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
 
   const updated = await query(`${SELECT_PROFILE} where id = $1`, [req.params.id]);
   if (updated.rows.length === 0) throw notFound('Employee not found');
+  await writeAudit(req.user, 'profiles', req.params.id, 'UPDATE', null, toClient(updated.rows[0]));
   res.json({ employee: toClient(updated.rows[0]) });
 }));
 

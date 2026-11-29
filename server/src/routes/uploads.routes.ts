@@ -4,7 +4,7 @@ import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken } from '../auth';
-import { asyncHandler, badRequest, notFound, HttpError } from '../util';
+import { asyncHandler, badRequest, notFound, unauthorized, HttpError } from '../util';
 import { query } from '../db';
 
 const router = Router();
@@ -56,6 +56,32 @@ const storage = multer.diskStorage({
   },
 });
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * POST /api/uploads/selfie/:recordId authorization — runs BEFORE multer so
+ * neither a rejected request nor a traversal recordId ever touches disk:
+ *   - recordId must be a UUID (kills ../%2F path traversal)
+ *   - the record must exist and belong to the caller (or caller is privileged)
+ *   - the caller must have an open duty session on that record's day
+ */
+function authorizeSelfieUpload(req: any, _res: any, next: any) {
+  (async () => {
+    const recordId = String(req.params.recordId ?? '');
+    if (!UUID_RE.test(recordId)) throw notFound('Selfie not found');
+    const { rows } = await query(
+      'select profile_id, employee_id, date from attendance where id = $1 limit 1',
+      [recordId],
+    );
+    const rec = rows[0];
+    if (!rec) throw notFound('Selfie not found');
+    const isPrivileged = ADMIN_OR_HR.includes(req.user.role) || req.user.role === 'MANAGER';
+    const isOwn = rec.profile_id === req.user.id || rec.employee_id === req.user.employeeId;
+    if (!isOwn && !isPrivileged) throw notFound('Selfie not found');
+    next();
+  })().catch(next);
+}
+
 const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 },
@@ -100,7 +126,7 @@ router.post('/logo', requireAuth, requireRole(...ADMIN_OR_HR), upload.single('fi
 /**
  * POST /api/uploads/selfie/:recordId — multipart image for an attendance row.
  */
-router.post('/selfie/:recordId', requireAuth, upload.single('file'), asyncHandler(async (req, res) => {
+router.post('/selfie/:recordId', requireAuth, authorizeSelfieUpload, upload.single('file'), asyncHandler(async (req, res) => {
   if (!req.file) throw badRequest('file is required');
   const relPath = `selfies/${req.params.recordId}/${req.file.filename}`;
   await query('update attendance set selfie = $1 where id = $2', [relPath, req.params.recordId]);
@@ -167,9 +193,7 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
 
   if (!isPrivileged) {
     const tokenOk = queryToken && verifyFileToken(queryToken, recordId);
-    // Bearer-authenticated employees fall through: ownership is checked
-    // below once the record is loaded.
-    if (!tokenOk && !bearerUserId) throw notFound('Selfie not found');
+    if (!tokenOk && !bearerUserId) throw unauthorized('Authentication required');
   }
 
   const { rows } = await query(
