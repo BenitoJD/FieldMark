@@ -233,10 +233,13 @@ export const organizationService = {
     if (cachedLeavePolicy && isCacheValid()) return cachedLeavePolicy;
     const defaultPolicy: LeavePolicy = { defaults: { ANNUAL: 15, CASUAL: 10, SICK: 14 }, overrides: {} };
     const val = await getSetting('leave_policy', defaultPolicy);
-    const normalized: LeavePolicy = {
-      defaults: val?.defaults ?? defaultPolicy.defaults,
-      overrides: val?.overrides ?? {},
-    };
+    // Two stored shapes exist: {defaults, overrides} (new) and a flat
+    // {ANNUAL: 15, CASUAL: 10, ...} map (seed). Accept both so admin-edited
+    // quotas are never silently ignored.
+    const val2: any = val ?? {};
+    const normalized: LeavePolicy = val2.defaults
+      ? { defaults: val2.defaults ?? defaultPolicy.defaults, overrides: val2.overrides ?? {} }
+      : { defaults: { ...defaultPolicy.defaults, ...val2 }, overrides: {} };
     cachedLeavePolicy = normalized;
     return normalized;
   },

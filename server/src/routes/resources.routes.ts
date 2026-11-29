@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, forbidden } from '../util';
 
 /**
  * Generic org-scoped CRUD for simple resources. Rows are returned in their
@@ -82,7 +82,9 @@ function makeResourceRouter(def: ResourceDef): Router {
     const keys = Object.keys(values);
     if (keys.length === 0) throw badRequest('Empty payload');
 
-    if (def.writeRoles) requireRolePromise(res, req, def.writeRoles);
+    // PATCH access: scoped resources (e.g. reviews) enforce their own row
+    // scoping below; everything else requires the write roles unconditionally.
+    if (!def.patchScope) requireRolePromise(res, req, def.writeRoles ?? ADMIN_OR_HR);
     if (def.beforeWrite) await def.beforeWrite(values, req.params.id);
 
     const orgId = await getOrgId();
@@ -113,10 +115,9 @@ function makeResourceRouter(def: ResourceDef): Router {
   return router;
 }
 
-function requireRolePromise(res: any, req: any, roles: string[]) {
+function requireRolePromise(_res: any, req: any, roles: string[]): void {
   if (!req.user || !roles.includes(req.user.role)) {
-    res.status(403).json({ error: `Requires role: ${roles.join(' or ')}` });
-    throw new Error('__role_rejected__');
+    throw forbidden(`Requires role: ${roles.join(' or ')}`);
   }
 }
 
@@ -127,6 +128,14 @@ export const shiftsRouter = makeResourceRouter({
   beforeWrite: async (values, id) => {
     if (values.is_default === true) {
       await query("update shifts set is_default = false where is_default = true and id <> $1::uuid", [id ?? '00000000-0000-0000-0000-000000000000']);
+    }
+    // Invariant: the organization always keeps one default shift.
+    if (values.is_default === false) {
+      const { rows } = await query(
+        'select count(*)::int as count from shifts where is_default = true and id <> $1::uuid',
+        [id ?? '00000000-0000-0000-0000-000000000000']
+      );
+      if (rows[0].count === 0) throw badRequest('At least one default shift is required');
     }
   },
   writable: ['name', 'start_time', 'end_time', 'late_grace_period', 'early_out_grace_period',
@@ -159,7 +168,7 @@ export const reviewsRouter = makeResourceRouter({
     // self-review fields. Managers: manager fields on direct reports.
     const { rows } = await query('select employee_id, line_manager_id, status from performance_reviews where id = $1 limit 1', [id]);
     const rec = rows[0];
-    if (!rec) return { where: 'id = $1', params: [] };
+    if (!rec) throw notFound('Review not found');
     if (rec.employee_id === user.employeeId) {
       if (!['DRAFT', 'SELF_REVIEW_SUBMITTED'].includes(rec.status) || ['manager_ratings', 'manager_reviewed_at', 'hr_overall_rating', 'hr_final_remarks', 'finalized_by', 'status'].some(k => false)) {
         if (rec.status !== 'DRAFT') throw notFound('Review not found');

@@ -38,6 +38,9 @@ router.put('/:key', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) =
   const orgId = await getOrgId();
   if (typeof req.body?.value === 'undefined') throw badRequest('value is required');
   const valueStr = typeof req.body.value === 'string' ? req.body.value : JSON.stringify(req.body.value);
+  // The frontend JSON.parses stored values — reject anything unparseable so a
+  // typo'd save can't silently reset the whole app config to defaults.
+  try { JSON.parse(valueStr); } catch { throw badRequest('value must be valid JSON'); }
   const { rows } = await query(
     `insert into settings (organization_id, key, value)
      values ($1, $2, $3)
