@@ -1,4 +1,5 @@
 import express from 'express';
+import multer from 'multer';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
@@ -88,6 +89,9 @@ async function main(): Promise<void> {
     const name = (err as any)?.name ?? '';
     const code = (err as any)?.code ?? '';
     // Malformed JWTs → 401; invalid uuid / bad enum casts → 400
+    if (err instanceof multer.MulterError || /Only image uploads are allowed/.test(String((err as any)?.message ?? ''))) {
+      return res.status(400).json({ error: (err as Error).message });
+    }
     if (name === 'JsonWebTokenError' || name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Invalid or expired token' });
     }

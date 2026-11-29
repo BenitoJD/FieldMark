@@ -128,6 +128,7 @@ function makeResourceRouter(def: ResourceDef): Router {
   // DELETE
   router.delete('/:id', requireRole(...(def.writeRoles ?? ADMIN_OR_HR)), asyncHandler(async (req, res) => {
     const orgId = await getOrgId();
+    if (def.beforeWrite) await def.beforeWrite({ is_default: false }, req.params.id);
     const { rowCount } = await query(`delete from ${def.table} where id = $1 and organization_id = $2`, [req.params.id, orgId]);
     if (rowCount === 0) throw notFound('Record not found');
     res.json({ success: true });

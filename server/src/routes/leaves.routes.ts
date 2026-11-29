@@ -6,8 +6,8 @@ import { asyncHandler, badRequest, notFound } from '../util';
 const router = Router();
 router.use(requireAuth);
 
-const READABLE = `id, organization_id, employee_id, employee_name, line_manager_id, applied_date,
-                  start_date, end_date, total_days, type, reason, status, manager_remarks,
+const READABLE = `id, organization_id, employee_id, employee_name, line_manager_id, to_char(applied_date, 'YYYY-MM-DD') as applied_date,
+                  to_char(start_date, 'YYYY-MM-DD') as start_date, to_char(end_date, 'YYYY-MM-DD') as end_date, total_days, type, reason, status, manager_remarks,
                   approver_remarks, decided_by, decided_by_name, decided_at, created, updated`;
 
 /**
@@ -103,17 +103,20 @@ router.post('/', asyncHandler(async (req, res) => {
     }
   }
 
+  const stamps = ['APPROVED', 'REJECTED'].includes(status)
+    ? { decided_by: user.id, decided_by_name: user.name ?? '', decided_at: new Date().toISOString() }
+    : {};
   const { rows } = await query(
     `insert into leaves
        (organization_id, employee_id, employee_name, line_manager_id, applied_date,
-        start_date, end_date, total_days, type, reason, status)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+        start_date, end_date, total_days, type, reason, status, decided_by, decided_by_name, decided_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
      returning ${READABLE}`,
     [
       orgId, employeeId, employeeName, lineManagerId ?? null,
       b.applied_date ?? new Date().toISOString().slice(0, 10),
       b.start_date, b.end_date, b.total_days ?? 1, b.type,
-      b.reason ?? null, status,
+      b.reason ?? null, status, stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
     ],
   );
   res.status(201).json({ data: rows[0] });

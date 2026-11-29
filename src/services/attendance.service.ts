@@ -127,6 +127,7 @@ function isoToHHMM(val: string | null | undefined): string {
 
 const mapAttendance = (r: any): Attendance => ({
   id: r.id,
+  profileId: r.profile_id,
   employeeId: r.employee_id ? r.employee_id.toString().trim() : '',
   employeeName: r.employee_name,
   date: r.date,

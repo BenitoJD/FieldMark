@@ -104,15 +104,23 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   }
   if (payload.type !== 'refresh') throw unauthorized('Not a refresh token');
 
-  const user = await loadUser(payload.sub);
-  if (!user || user.status === 'INACTIVE' || !user.verified) {
+  const { rows } = await query(
+    `select id, email, name, role, status, verified, organization_id, team_id,
+            shift_id, line_manager_id, employee_id, designation, department, avatar,
+            employment_type, work_type, joining_date, mobile, emergency_contact, location
+     from profiles where id = $1 limit 1`,
+    [payload.sub],
+  );
+  if (!rows[0] || rows[0].status === 'INACTIVE' || !rows[0].verified) {
     throw unauthorized('Session cannot be refreshed');
   }
+  const authUser = await loadUser(payload.sub);
+  if (!authUser) throw unauthorized('Session cannot be refreshed');
 
   res.json({
-    accessToken: signAccessToken(user),
-    refreshToken: signRefreshToken(user),
-    user: toClientUser(user as any),
+    accessToken: signAccessToken(authUser),
+    refreshToken: signRefreshToken(authUser),
+    user: toClientUser(rows[0]),
   });
 }));
 

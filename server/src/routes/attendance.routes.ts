@@ -6,7 +6,7 @@ import { asyncHandler, badRequest, notFound } from '../util';
 const router = Router();
 router.use(requireAuth);
 
-const READABLE = `id, organization_id, profile_id, employee_id, employee_name, date, check_in,
+const READABLE = `id, organization_id, profile_id, employee_id, employee_name, to_char(date, 'YYYY-MM-DD') as date, check_in,
                   check_out, status, duty_type, location, latitude, longitude, selfie,
                   remarks, reconcile, created, updated`;
 

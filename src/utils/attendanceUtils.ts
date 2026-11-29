@@ -1,6 +1,13 @@
 
 import { Attendance, Employee, Shift, AppConfig, Holiday, LeaveRequest, EmployeeAttendanceSummary } from '../types';
 
+const localYMD = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+};
+
 export type LocationFailure = 'denied' | 'unavailable' | 'timeout' | 'unsupported' | 'unknown';
 
 /** Stored in attendance.location when an employee checks in without a location. */
@@ -121,7 +128,13 @@ export const getDateRangeFromPreset = (
   preset: string,
   today: Date = new Date()
 ): { startDate: string; endDate: string } => {
-  const toISO = (d: Date) => d.toISOString().split('T')[0];
+  const localYMD = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+const toISO = (d: Date) => localYMD(d);
   const y = today.getFullYear();
   const m = today.getMonth(); // 0-indexed
   const d = today.getDate();
@@ -219,7 +232,7 @@ export const getWorkingDaysInPeriod = (
   const end = new Date(endDate);
 
   for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-    const dateStr = dt.toISOString().split('T')[0];
+    const dateStr = localYMD(dt);
     const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
 
     if (holidaySet.has(dateStr)) continue;
@@ -276,22 +289,22 @@ export const calculateEmployeeSummaries = (params: {
     if (rec.date < startDate || rec.date > endDate) continue;
 
     // Track that this employee has a record for this date
-    const dateSet = recordedDateMap.get(rec.employeeId) || new Set();
+    const dateSet = recordedDateMap.get(rec.profileId || '') || new Set();
     dateSet.add(rec.date);
-    recordedDateMap.set(rec.employeeId, dateSet);
+    recordedDateMap.set(rec.profileId || '', dateSet);
 
     if (rec.status === 'PRESENT') {
-      const set = presentMap.get(rec.employeeId) || new Set();
+      const set = presentMap.get(rec.profileId || '') || new Set();
       set.add(rec.date);
-      presentMap.set(rec.employeeId, set);
+      presentMap.set(rec.profileId || '', set);
     } else if (rec.status === 'LATE') {
-      const set = lateMap.get(rec.employeeId) || new Set();
+      const set = lateMap.get(rec.profileId || '') || new Set();
       set.add(rec.date);
-      lateMap.set(rec.employeeId, set);
+      lateMap.set(rec.profileId || '', set);
     } else if (rec.status === 'ABSENT') {
-      const set = absentMap.get(rec.employeeId) || new Set();
+      const set = absentMap.get(rec.profileId || '') || new Set();
       set.add(rec.date);
-      absentMap.set(rec.employeeId, set);
+      absentMap.set(rec.profileId || '', set);
     } else if (rec.status === 'HALF_DAY') {
       const set = halfDayMap.get(rec.employeeId) || new Set();
       set.add(rec.date);
@@ -322,7 +335,7 @@ export const calculateEmployeeSummaries = (params: {
     ));
 
     for (let dt = new Date(lStart); dt <= lEnd; dt.setDate(dt.getDate() + 1)) {
-      const dateStr = dt.toISOString().split('T')[0];
+      const dateStr = localYMD(dt);
       const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
       if (holidaySet.has(dateStr)) continue;
 
@@ -365,7 +378,7 @@ export const calculateEmployeeSummaries = (params: {
     const start = new Date(startDate);
     const end = new Date(endDate);
     for (let dt = new Date(start); dt <= end; dt.setDate(dt.getDate() + 1)) {
-      const dateStr = dt.toISOString().split('T')[0];
+      const dateStr = localYMD(dt);
       const dayName = dt.toLocaleDateString('en-US', { weekday: 'long' });
 
       if (holidaySet.has(dateStr)) continue;

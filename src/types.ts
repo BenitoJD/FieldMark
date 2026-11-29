@@ -103,6 +103,7 @@ export interface Employee extends User {
 
 export interface Attendance {
   id: string;
+  profileId?: string;
   employeeId: string;
   employeeName?: string;
   date: string;

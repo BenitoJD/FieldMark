@@ -12,6 +12,9 @@ router.use(requireAuth);
 router.get('/', (req, res, next) => {
   const ok = [...ADMIN_OR_HR, 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(req.user!.role);
   if (!ok) return res.status(403).json({ error: 'Requires role: ADMIN or HR' });
+  // Managerial roles see their team, not the whole org (reports summaries
+  // must only include employees whose attendance they can actually read).
+  req.query._scopeTeam = '1';
   next();
 });
 const requireWrite = requireRole(...ADMIN_OR_HR);
@@ -20,7 +23,7 @@ const SELECT_PROFILE = `
   select id, organization_id, email, name, role, status, verified, employee_id,
          designation, department, line_manager_id, team_id, shift_id, avatar,
          employment_type, work_type, joining_date, salary, mobile,
-         emergency_contact, location, created, updated
+         to_char(joining_date, 'YYYY-MM-DD') as joining_date, emergency_contact, location, created, updated
   from profiles`;
 
 function toClient(r: any) {
@@ -61,6 +64,11 @@ router.get('/', asyncHandler(async (req, res) => {
   let sql = `${SELECT_PROFILE} where organization_id = $1`;
   if (req.query.includeInactive !== '1') {
     sql += ` and status <> 'INACTIVE'`;
+  }
+  if (req.query._scopeTeam === '1' && !['ADMIN', 'HR'].includes(req.user!.role)) {
+    params.push(req.user!.id);
+    sql += ` and (id = $${params.length} or line_manager_id = $${params.length}
+      or team_id in (select team_id from profiles where id = $${params.length}))`;
   }
   sql += ' order by created asc';
   const { rows } = await query(sql, params);

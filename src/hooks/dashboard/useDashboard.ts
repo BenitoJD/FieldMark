@@ -89,7 +89,7 @@ export const useDashboard = (user: any) => {
         }
 
         const visibleIds = visibleEmployees.map(t => t.id);
-        const presentToday = atts.filter(a => a.date === today && visibleIds.includes(a.employeeId));
+        const presentToday = atts.filter(a => a.date === today && visibleIds.includes(a.profileId || ''));
 
         // 3. Context Info
         const myManager = emps.find(e => e.id === me.lineManagerId);

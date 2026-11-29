@@ -4,7 +4,7 @@ import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, HttpError } from '../util';
 import { query } from '../db';
 
 const router = Router();
@@ -26,7 +26,15 @@ for (const dir of [AVATAR_DIR, LOGO_DIR, SELFIE_DIR]) {
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
     if (req.path.startsWith('/avatar')) {
-      const dir = path.join(AVATAR_DIR, String(req.body?.profileId ?? req.query.profileId ?? 'tmp'));
+      const profileId = String(req.body?.profileId ?? req.query.profileId ?? 'tmp');
+      // Authorize BEFORE any disk write: only self or ADMIN/HR may upload
+      // into a profile's avatar folder (the handler re-checks the DB path).
+      const isPrivileged = req.user && ADMIN_OR_HR.includes(req.user.role);
+      if (req.user && profileId !== req.user.id && !isPrivileged) {
+        cb(Object.assign(new HttpError(404, 'Avatar not found'), {}), '');
+        return;
+      }
+      const dir = path.join(AVATAR_DIR, profileId);
       fs.mkdirSync(dir, { recursive: true });
       cb(null, dir);
     } else if (req.path.startsWith('/logo')) {
@@ -132,34 +140,36 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
   const recordId = req.params.recordId;
   const header = req.headers.authorization;
   const queryToken = req.query.token as string | undefined;
-
+  const bearerUserId = (() => {
+    if (!header?.startsWith('Bearer ')) return null;
+    try {
+      const payload = verifyToken(header.slice(7));
+      return payload.type === 'access' ? payload.sub : null;
+    } catch { return null; }
+  })();
   let isPrivileged = false;
   let userId: string | null = null;
   let employeeId: string | null = null;
 
-  if (header?.startsWith('Bearer ')) {
+  if (bearerUserId) {
     try {
-      const payload = verifyToken(header.slice(7));
-      if (payload.type === 'access') {
-        const { rows } = await query(
-          'select role, id, employee_id from profiles where id = $1 limit 1',
-          [payload.sub],
-        );
-        if (rows[0]) {
-          userId = rows[0].id;
-          employeeId = rows[0].employee_id;
-          isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
-        }
+      const { rows } = await query(
+        'select role, id, employee_id from profiles where id = $1 limit 1',
+        [bearerUserId],
+      );
+      if (rows[0]) {
+        userId = rows[0].id;
+        employeeId = rows[0].employee_id;
+        isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
       }
     } catch { /* fall through to token check */ }
   }
 
   if (!isPrivileged) {
-    if (queryToken && verifyFileToken(queryToken, recordId)) {
-      // File token grants access to exactly this record.
-    } else {
-      throw notFound('Selfie not found');
-    }
+    const tokenOk = queryToken && verifyFileToken(queryToken, recordId);
+    // Bearer-authenticated employees fall through: ownership is checked
+    // below once the record is loaded.
+    if (!tokenOk && !bearerUserId) throw notFound('Selfie not found');
   }
 
   const { rows } = await query(
@@ -173,6 +183,7 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
     const isOwn = rec.profile_id === userId || rec.employee_id === employeeId;
     if (!isOwn) throw notFound('Selfie not found');
   }
+  void bearerUserId;
 
   const abs = path.join(env.dataDir, rec.selfie);
   if (!fs.existsSync(abs)) throw notFound('Selfie file missing');

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query, getOrgId } from '../db';
+import { query, getOrgId, pool } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
 import { asyncHandler, badRequest, notFound } from '../util';
 
@@ -80,18 +80,37 @@ router.post('/bulk', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) 
   const { userIds, ...b } = req.body ?? {};
   if (!Array.isArray(userIds) || userIds.length === 0) throw badRequest('userIds array is required');
   if (!b.title || !b.type) throw badRequest('title and type are required');
+  if (b.priority && !['LOW','NORMAL','HIGH','URGENT'].includes(b.priority)) throw badRequest('Invalid priority');
+  // All-or-nothing: validate every recipient up front, insert atomically.
+  const existing = await query(
+    `select id from profiles where id = any($1::uuid[]) and organization_id = $2`,
+    [userIds, orgId]
+  );
+  const found = new Set(existing.rows.map(r => r.id));
+  const missing = userIds.filter((id: string) => !found.has(id));
+  if (missing.length > 0) throw badRequest(`Unknown recipient(s): ${missing.join(', ')}`);
 
   const inserted: any[] = [];
-  for (const userId of userIds) {
-    const { rows } = await query(
-      `insert into notifications (organization_id, user_id, type, title, message, priority,
-                                  reference_id, reference_type, action_url, metadata, items)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${READABLE}`,
-      [orgId, userId, b.type, b.title, b.message ?? null, b.priority ?? 'NORMAL',
-       b.reference_id ?? null, b.reference_type ?? null, b.action_url ?? null,
-       b.metadata ?? null, b.items ?? null],
-    );
-    inserted.push(rows[0]);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const userId of userIds) {
+      const { rows } = await client.query(
+        `insert into notifications (organization_id, user_id, type, title, message, priority,
+                                    reference_id, reference_type, action_url, metadata, items)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${READABLE}`,
+        [orgId, userId, b.type, b.title, b.message ?? null, b.priority ?? 'NORMAL',
+         b.reference_id ?? null, b.reference_type ?? null, b.action_url ?? null,
+         b.metadata ?? null, b.items ?? null],
+      );
+      inserted.push(rows[0]);
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
   }
   res.status(201).json({ data: inserted });
 }));
