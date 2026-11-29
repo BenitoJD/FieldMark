@@ -41,7 +41,7 @@ const APP_CONFIG = {
   lateGracePeriod: 10,
   earlyOutGracePeriod: 15,
   defaultReportRecipient: '',
-  dutyLabel1: 'Office',
+  dutyLabel1: 'Client Site',
   dutyLabel2: 'Workshop',
 };
 

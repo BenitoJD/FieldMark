@@ -212,6 +212,6 @@ export const DEFAULT_CONFIG: AppConfig = {
   lateGracePeriod: 5,
   earlyOutGracePeriod: 15,
   defaultReportRecipient: "",
-  dutyLabel1: "Office",
+  dutyLabel1: "Client Site",
   dutyLabel2: "Factory"
 };
