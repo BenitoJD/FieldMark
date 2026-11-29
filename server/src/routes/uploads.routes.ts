@@ -39,10 +39,12 @@ const storage = multer.diskStorage({
       cb(new Error('Unknown upload kind'), '');
     }
   },
-  filename: (_req, file, cb) => {
+  filename: (req, file, cb) => {
     // The frontend converts to WebP before uploading; keep whatever it sends.
     const ext = path.extname(file.originalname) || '.webp';
-    cb(null, file.originalname.startsWith('org.') ? `org${ext}` : `avatar${ext}`);
+    if (req.path.startsWith('/selfie/')) return cb(null, `selfie${ext}`);
+    if (req.path.startsWith('/logo')) return cb(null, file.originalname.startsWith('org.') ? `org${ext}` : `org${ext}`);
+    cb(null, `avatar${ext}`);
   },
 });
 
@@ -60,12 +62,16 @@ const upload = multer({
 
 /**
  * POST /api/uploads/avatar?profileId=... — multipart image.
- * Returns the storage path to store on the profile.
+ * Users may only upload their own avatar; ADMIN/HR may upload for anyone.
  */
 router.post('/avatar', requireAuth, upload.single('file'), asyncHandler(async (req, res) => {
   if (!req.file) throw badRequest('file is required');
   const profileId = String(req.body?.profileId ?? req.query.profileId ?? '');
   if (!profileId) throw badRequest('profileId is required');
+  const isPrivileged = ADMIN_OR_HR.includes(req.user!.role);
+  if (!isPrivileged && profileId !== req.user!.id) {
+    throw notFound('Avatar not found');
+  }
   const relPath = `avatars/${profileId}/${req.file.filename}`;
   await query('update profiles set avatar = $1 where id = $2', [relPath, profileId]);
   res.json({ path: relPath });
@@ -96,14 +102,21 @@ router.post('/selfie/:recordId', requireAuth, upload.single('file'), asyncHandle
 /**
  * GET /api/uploads/selfie-url/:recordId — mint a short-lived tokenized URL
  * that <img> tags can use (mirrors the old signed-URL behavior).
+ * Only the record owner and privileged roles (ADMIN/HR/MANAGER) may mint.
  */
 router.get('/selfie-url/:recordId', requireAuth, asyncHandler(async (req, res) => {
   const recordId = req.params.recordId;
   const { rows } = await query(
-    'select selfie from attendance where id = $1 limit 1',
+    'select selfie, profile_id, employee_id from attendance where id = $1 limit 1',
     [recordId],
   );
-  if (!rows[0]?.selfie) return res.json({ url: null });
+  const rec = rows[0];
+  if (!rec?.selfie) return res.json({ url: null });
+  const isPrivileged = ADMIN_OR_HR.includes(req.user!.role) || req.user!.role === 'MANAGER';
+  const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.employeeId;
+  if (!isPrivileged && !isOwn) {
+    return res.json({ url: null });
+  }
   const token = signFileToken(recordId);
   const origin = `${req.protocol}://${req.get('host')}`;
   res.json({ url: `${origin}/api/uploads/selfie/${recordId}?token=${token}` });

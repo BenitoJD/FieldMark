@@ -83,6 +83,21 @@ async function main(): Promise<void> {
     if (err instanceof HttpError) {
       return res.status(err.status).json({ error: err.message });
     }
+    const name = (err as any)?.name ?? '';
+    const code = (err as any)?.code ?? '';
+    // Malformed JWTs → 401; invalid uuid / bad enum casts → 400
+    if (name === 'JsonWebTokenError' || name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Invalid or expired token' });
+    }
+    if (code === '22P02' || code === '22007' || code === '22008') {
+      return res.status(400).json({ error: 'Invalid identifier or date format' });
+    }
+    if (code === '23514') {
+      return res.status(400).json({ error: 'Invalid value (database constraint)' });
+    }
+    if (code === '23505') {
+      return res.status(400).json({ error: 'A record with this unique value already exists' });
+    }
     const message = err instanceof Error ? err.message : 'Internal server error';
     console.error('[server] error:', err);
     return res.status(500).json({ error: message });

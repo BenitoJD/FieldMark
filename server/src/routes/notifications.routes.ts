@@ -32,7 +32,8 @@ router.get('/', asyncHandler(async (req, res) => {
     where += ` and n.type = $${params.length}`;
   }
 
-  const limit = Math.min(parseInt(String(req.query.limit ?? '100'), 10) || 100, 1000);
+  const parsedLimit = parseInt(String(req.query.limit ?? '100'), 10);
+  const limit = Math.min(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 100, 1000);
   params.push(limit);
   const { rows } = await query(
     `select ${READABLE} from notifications n where ${where} order by n.created desc limit $${params.length}`,
@@ -59,6 +60,9 @@ router.post('/', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
   if (!b.user_id || !b.title || !b.type) throw badRequest('user_id, title and type are required');
+  if (b.priority && !['LOW','NORMAL','HIGH','URGENT'].includes(b.priority)) throw badRequest('Invalid priority');
+  const userExists = await query('select 1 from profiles where id = $1 limit 1', [b.user_id]);
+  if (userExists.rows.length === 0) throw badRequest('Target user not found');
   const { rows } = await query(
     `insert into notifications (organization_id, user_id, type, title, message, priority,
                                 reference_id, reference_type, action_url, metadata, items)
@@ -104,12 +108,11 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('Empty payload');
   const isPrivileged = ADMIN_OR_HR.includes(user.role);
-  const orgIdx = isPrivileged ? 2 : 3;
-  const valStart = orgIdx + 1;
+  const valStart = 3 + (isPrivileged ? 0 : 1);
   const setSql = keys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
-  const own = isPrivileged ? '' : ' and n.user_id = $2';
+  const own = isPrivileged ? '' : ' and n.user_id = $3';
   const { rows } = await query(
-    `update notifications n set ${setSql} where n.id = $1 and n.organization_id = $${orgIdx}${own} returning ${READABLE}`,
+    `update notifications n set ${setSql} where n.id = $1 and n.organization_id = $2${own} returning ${READABLE}`,
     [req.params.id, orgId, ...(isPrivileged ? [] : [user.id]), ...keys.map(k => values[k])],
   );
   if (rows.length === 0) throw notFound('Notification not found');

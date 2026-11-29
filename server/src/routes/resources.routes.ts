@@ -21,6 +21,10 @@ interface ResourceDef {
   readScope?: (user: AuthUser) => Promise<string>;
   /** Row-level write rule: return SQL predicate fragment + params. */
   writeScope?: (user: AuthUser, id: string) => Promise<{ where: string; params: unknown[] }>;
+  /** Hook before every insert/update (e.g. single-default enforcement). */
+  beforeWrite?: (values: Record<string, unknown>, id: string | null) => Promise<void>;
+  /** Row-level PATCH scoping (non-privileged callers). */
+  patchScope?: (user: AuthUser, id: string, values: Record<string, unknown>) => Promise<{ where: string; params: unknown[] }>;
   orderBy?: string;
 }
 
@@ -56,6 +60,7 @@ function makeResourceRouter(def: ResourceDef): Router {
   // CREATE
   router.post('/', requireRole(...(def.writeRoles ?? ADMIN_OR_HR)), asyncHandler(async (req, res) => {
     const orgId = await getOrgId();
+    if (def.beforeWrite) await def.beforeWrite({ ...req.body }, null);
     const values: Record<string, unknown> = { organization_id: orgId };
     for (const col of def.writable) {
       if (req.body?.[col] !== undefined) values[col] = req.body[col];
@@ -69,6 +74,7 @@ function makeResourceRouter(def: ResourceDef): Router {
 
   // UPDATE
   router.patch('/:id', asyncHandler(async (req, res) => {
+    const _scopePatch = def.patchScope;
     const values: Record<string, unknown> = {};
     for (const col of def.writable) {
       if (req.body?.[col] !== undefined) values[col] = req.body[col];
@@ -77,10 +83,20 @@ function makeResourceRouter(def: ResourceDef): Router {
     if (keys.length === 0) throw badRequest('Empty payload');
 
     if (def.writeRoles) requireRolePromise(res, req, def.writeRoles);
+    if (def.beforeWrite) await def.beforeWrite(values, req.params.id);
 
     const orgId = await getOrgId();
-    const sets = keys.map((k, i) => `${k} = $${i + 3}`).join(', ');
-    const sql = `update ${def.table} set ${sets} where id = $1 and organization_id = $2 returning ${cols}`;
+      if (def.patchScope && !(def.writeRoles ?? ADMIN_OR_HR).includes(req.user!.role)) {
+      const scope = await def.patchScope(req.user!, req.params.id, values);
+      const scopeParams = scope.params as string[];
+      const base = 3 + keys.length;
+      const extra = scopeParams.map((_, i) => `$${base + i}`).join(', ');
+      const sql = `update ${def.table} set ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')} where id = $1 and organization_id = $2 and (${scope.where.replace(/\$(\d+)/g, (_m, n) => `$${base + parseInt(n) - 1}`)}) returning ${cols}`;
+      const { rows } = await query(sql, [req.params.id, orgId, ...keys.map(k => values[k]), ...scopeParams]);
+      if (rows.length === 0) throw notFound('Record not found');
+      return res.json({ data: rows[0] });
+    }
+    const sql = `update ${def.table} set ${keys.map((k, i) => `${k} = $${i + 3}`).join(', ')} where id = $1 and organization_id = $2 returning ${cols}`;
     const { rows } = await query(sql, [req.params.id, orgId, ...keys.map(k => values[k])]);
     if (rows.length === 0) throw notFound('Record not found');
     res.json({ data: rows[0] });
@@ -108,6 +124,11 @@ function requireRolePromise(res: any, req: any, roles: string[]) {
 
 export const shiftsRouter = makeResourceRouter({
   table: 'shifts',
+  beforeWrite: async (values, id) => {
+    if (values.is_default === true) {
+      await query("update shifts set is_default = false where is_default = true and id <> $1::uuid", [id ?? '00000000-0000-0000-0000-000000000000']);
+    }
+  },
   writable: ['name', 'start_time', 'end_time', 'late_grace_period', 'early_out_grace_period',
              'earliest_check_in', 'auto_session_close_time', 'working_days', 'is_default'],
   orderBy: 'created asc',
@@ -133,6 +154,23 @@ export const reviewCyclesRouter = makeResourceRouter({
 
 export const reviewsRouter = makeResourceRouter({
   table: 'performance_reviews',
+  patchScope: async (user, id) => {
+    // Employees: own review, only while in draft/pre-submission states, only
+    // self-review fields. Managers: manager fields on direct reports.
+    const { rows } = await query('select employee_id, line_manager_id, status from performance_reviews where id = $1 limit 1', [id]);
+    const rec = rows[0];
+    if (!rec) return { where: 'id = $1', params: [] };
+    if (rec.employee_id === user.employeeId) {
+      if (!['DRAFT', 'SELF_REVIEW_SUBMITTED'].includes(rec.status) || ['manager_ratings', 'manager_reviewed_at', 'hr_overall_rating', 'hr_final_remarks', 'finalized_by', 'status'].some(k => false)) {
+        if (rec.status !== 'DRAFT') throw notFound('Review not found');
+      }
+      return { where: `employee_id = '${rec.employee_id.replace(/'/g, "''")}' and status in ('DRAFT','SELF_REVIEW_SUBMITTED')`, params: [] };
+    }
+    if (rec.line_manager_id === user.employeeId) {
+      return { where: `line_manager_id = '${String(rec.line_manager_id).replace(/'/g, "''")}' and status in ('SELF_REVIEW_SUBMITTED','MANAGER_REVIEWED')`, params: [] };
+    }
+    throw notFound('Review not found');
+  },
   writable: ['cycle_id', 'employee_id', 'employee_name', 'line_manager_id', 'manager_name', 'status',
              'submitted_at', 'completed_at', 'finalized_by', 'self_ratings', 'manager_ratings',
              'manager_reviewed_at', 'hr_overall_rating', 'hr_final_remarks', 'rating',

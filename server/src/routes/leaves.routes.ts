@@ -78,6 +78,9 @@ router.post('/', asyncHandler(async (req, res) => {
   if (!b.start_date || !b.end_date || !b.type) {
     throw badRequest('start_date, end_date and type are required');
   }
+  if (String(b.end_date) < String(b.start_date)) {
+    throw badRequest('end_date cannot be before start_date');
+  }
 
   // Initial status: per-department workflow decides whether HR or the line
   // manager approves first; fall back to PENDING_HR without a manager.
@@ -162,16 +165,19 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const isManagerial = ['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role);
   const isOwnRequest = leave.employee_id === user.employeeId;
 
-  if (isOwnRequest && !b._force) {
+  // Self-cancel of a not-yet-decided request is always allowed; every other
+  // decision on one's own request is forbidden (upstream migration 0053).
+  const isSelfCancel = nextStatus === 'CANCELLED' && isOwnRequest && !isHrAdmin;
+  if (isOwnRequest && !isSelfCancel) {
     throw badRequest('You cannot decide on your own leave request');
   }
 
   const allowed =
+    isSelfCancel ||
     (nextStatus === 'PENDING_HR' && isManagerial && leave.status === 'PENDING_MANAGER') ||
     (['APPROVED', 'REJECTED'].includes(nextStatus) && isHrAdmin &&
       ['PENDING_HR', 'PENDING_MANAGER'].includes(leave.status)) ||
-    (isHrAdmin && ['PENDING_MANAGER', 'PENDING_HR'].includes(nextStatus)) ||
-    (nextStatus === 'CANCELLED' && isOwnRequest);
+    (isHrAdmin && ['PENDING_MANAGER', 'PENDING_HR'].includes(nextStatus));
 
   if (!allowed) throw badRequest(`Cannot move request from ${leave.status} to ${nextStatus}`);
 

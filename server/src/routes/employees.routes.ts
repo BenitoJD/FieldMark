@@ -6,8 +6,15 @@ import { asyncHandler, badRequest, notFound } from '../util';
 
 const router = Router();
 
-// All employee management requires ADMIN or HR.
-router.use(requireAuth, requireRole(...ADMIN_OR_HR));
+// Writes require ADMIN or HR; reads also open to managerial roles (they
+// need the team directory). GET is mounted before the write guard.
+router.use(requireAuth);
+router.get('/', (req, res, next) => {
+  const ok = [...ADMIN_OR_HR, 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(req.user!.role);
+  if (!ok) return res.status(403).json({ error: 'Requires role: ADMIN or HR' });
+  next();
+});
+const requireWrite = requireRole(...ADMIN_OR_HR);
 
 const SELECT_PROFILE = `
   select id, organization_id, email, name, role, status, verified, employee_id,
@@ -65,7 +72,7 @@ router.get('/', asyncHandler(async (req, res) => {
  * Body: name, email, password, role, employeeId?, designation?, department?, ...
  * Accounts are created verified and ACTIVE (no email system).
  */
-router.post('/', asyncHandler(async (req, res) => {
+router.post('/', requireWrite, asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
   if (!b.name) throw badRequest('name is required');
@@ -78,6 +85,10 @@ router.post('/', asyncHandler(async (req, res) => {
 
   const existing = await query('select id from profiles where lower(email) = lower($1) limit 1', [b.email]);
   if (existing.rows.length > 0) throw badRequest('A user with this email already exists');
+  if (b.employeeId) {
+    const dupId = await query('select id from profiles where employee_id = $1 limit 1', [b.employeeId]);
+    if (dupId.rows.length > 0) throw badRequest('An employee with this employee ID already exists');
+  }
 
   const hash = await bcrypt.hash(String(b.password), 10);
   const { rows } = await query(
@@ -103,9 +114,18 @@ router.post('/', asyncHandler(async (req, res) => {
 /**
  * PATCH /api/employees/:id — update profile fields.
  */
-router.patch('/:id', asyncHandler(async (req, res) => {
+router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
   const b = req.body ?? {};
   const fields: Record<string, unknown> = {};
+  if (b.role !== undefined && !['ADMIN','HR','MANAGER','EMPLOYEE','TEAM_LEAD','MANAGEMENT'].includes(b.role)) {
+    throw badRequest('Invalid role');
+  }
+  if (b.status !== undefined && !['ACTIVE','INACTIVE','ON_LEAVE'].includes(b.status)) {
+    throw badRequest('Invalid status');
+  }
+  if (b.lineManagerId === req.params.id) {
+    throw badRequest('An employee cannot be their own line manager');
+  }
   const map: Record<string, string> = {
     name: 'name', email: 'email', role: 'role', status: 'status',
     employeeId: 'employee_id', designation: 'designation', department: 'department',
@@ -144,7 +164,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
  * DELETE /api/employees/:id — full cascade delete: attendance, leaves,
  * reviews, notifications authored for them, then the profile row.
  */
-router.delete('/:id', asyncHandler(async (req, res) => {
+router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
   await withTransaction(async (client) => {
     await client.query('delete from attendance where profile_id = $1 or employee_id = (select employee_id from profiles where id = $1)', [id]);
@@ -156,7 +176,8 @@ router.delete('/:id', asyncHandler(async (req, res) => {
     await client.query('update profiles set line_manager_id = null where line_manager_id = $1', [id]);
     await client.query('update teams set leader_id = null where leader_id = $1', [id]);
     await client.query('update announcements set author_id = null where author_id = $1', [id]);
-    await client.query('delete from profiles where id = $1', [id]);
+    const deleted = await client.query('delete from profiles where id = $1 returning id', [id]);
+    if (deleted.rowCount === 0) throw notFound('Employee not found');
   });
   res.json({ success: true });
 }));
@@ -167,7 +188,7 @@ router.delete('/:id', asyncHandler(async (req, res) => {
  * POST /api/employees/:id/reactivate — back to ACTIVE.
  * Body for offboard/reactivate: optional { status: 'ACTIVE'|'INACTIVE'|'ON_LEAVE' }
  */
-router.post('/:id/:action(verify|offboard|reactivate)', asyncHandler(async (req, res) => {
+router.post('/:id/:action(verify|offboard|reactivate)', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
   let sql: string;
   switch (req.params.action) {
@@ -190,7 +211,7 @@ router.post('/:id/:action(verify|offboard|reactivate)', asyncHandler(async (req,
  * POST /api/employees/:id/reset-password — admin sets a new password.
  * Body: { password }
  */
-router.post('/:id/reset-password', asyncHandler(async (req, res) => {
+router.post('/:id/reset-password', requireWrite, asyncHandler(async (req, res) => {
   const password = req.body?.password;
   if (!password || String(password).length < 6) throw badRequest('password must be at least 6 characters');
   const hash = await bcrypt.hash(String(password), 10);
