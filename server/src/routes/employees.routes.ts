@@ -19,6 +19,11 @@ router.get('/', (req, res, next) => {
 });
 const requireWrite = requireRole(...ADMIN_OR_HR);
 
+/** Form dropdowns left on "None" and untouched inputs arrive as empty
+ *  strings. Store NULL for those instead of failing on a uuid/date column. */
+const blankToNull = (v: unknown): unknown =>
+  v === undefined || v === null || (typeof v === 'string' && v.trim() === '') ? null : v;
+
 const SELECT_PROFILE = `
   select id, organization_id, email, name, role, status, verified, employee_id,
          designation, department, line_manager_id, team_id, shift_id, avatar,
@@ -108,10 +113,10 @@ router.post('/', requireWrite, asyncHandler(async (req, res) => {
      returning id`,
     [
       orgId, String(b.email).trim(), hash, b.name, b.role,
-      b.employeeId ?? null, b.designation ?? null, b.department ?? null,
-      b.lineManagerId ?? null, b.teamId ?? null, b.shiftId ?? null,
-      b.employmentType ?? null, b.workType ?? null, b.joiningDate ?? null,
-      b.salary ?? null, b.mobile ?? null, b.emergencyContact ?? null, b.location ?? null,
+      blankToNull(b.employeeId), blankToNull(b.designation), blankToNull(b.department),
+      blankToNull(b.lineManagerId), blankToNull(b.teamId), blankToNull(b.shiftId),
+      blankToNull(b.employmentType), blankToNull(b.workType), blankToNull(b.joiningDate),
+      blankToNull(b.salary), blankToNull(b.mobile), blankToNull(b.emergencyContact), blankToNull(b.location),
     ],
   );
 
@@ -144,7 +149,7 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
     location: 'location', avatar: 'avatar',
   };
   for (const [k, col] of Object.entries(map)) {
-    if (b[k] !== undefined) fields[col] = b[k];
+    if (b[k] !== undefined) fields[col] = blankToNull(b[k]);
   }
   if (b.password !== undefined) {
     if (String(b.password).length < 6) throw badRequest('password must be at least 6 characters');
@@ -177,9 +182,9 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
 router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
   await withTransaction(async (client) => {
-    await client.query('delete from attendance where profile_id = $1 or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)', [id]);
-    await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)`, [id]);
-    await client.query(`delete from performance_reviews where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1)`, [id]);
+    await client.query('delete from attendance where profile_id = $1::uuid or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)', [id]);
+    await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
+    await client.query(`delete from performance_reviews where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
     await client.query('delete from notifications where user_id = $1', [id]);
     await client.query('delete from audit_logs where actor_id = $1', [id]);
     // Clear references so FKs don't dangle
