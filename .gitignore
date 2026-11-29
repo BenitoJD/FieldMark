@@ -72,3 +72,10 @@ scripts/.backups/
 
 # Temporary Monetag IPP local browser-test rig (mocks only; delete when done).
 monetag-ipp-test/
+
+# Android build outputs
+android/app/build/
+android/build/
+android/.gradle/
+assets/
+data/

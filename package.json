@@ -20,6 +20,10 @@
     "migrate:incremental": "node scripts/migrate-from-pb/05-incremental-attendance.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/camera": "^8.2.7",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/geolocation": "^8.2.6",
     "@types/dompurify": "^3.0.5",
     "@vercel/analytics": "^1.6.1",
     "better-sqlite3": "^12.10.0",
@@ -32,6 +36,8 @@
     "recharts": "2.13.3"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
     "@tailwindcss/vite": "^4.2.2",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^7.0.0",
