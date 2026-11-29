@@ -11,7 +11,6 @@ import { AdminVerificationPanel } from '../components/admin/AdminVerificationPan
 import HelpButton from '../components/onboarding/HelpButton';
 import { ReEnableSetupGuide } from '../components/onboarding/SetupChecklist';
 import { useToast } from '../context/ToastContext';
-import { AdFrame } from '../components/ads/AdBanner';
 
 interface SettingsProps {
   user: UserType;
@@ -297,10 +296,7 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
       )}
 
       {/* Re-enable Setup Guide (only shown if dismissed) */}
-      <ReEnableSetupGuide userRole={user.role} />
-
-      <AdFrame placement="settings" className="mt-6" />
-    </div>
+      <ReEnableSetupGuide userRole={user.role} />    </div>
   );
 };
 

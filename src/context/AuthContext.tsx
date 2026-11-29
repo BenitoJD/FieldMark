@@ -2,32 +2,28 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User } from '../types';
 import { hrService } from '../services/hrService';
-import { isSupabaseConfigured } from '../services/supabase';
 import { sessionManager } from '../services/session/sessionManager';
 import { RefreshStatus } from '../services/session/sessionManager.types';
 
 interface AuthContextType {
   user: User | null;
   isLoading: boolean;
-  isConfigured: boolean;
   refreshStatus: RefreshStatus;
   login: (user: User) => void;
   logout: () => Promise<void>;
-  setConfigured: (status: boolean) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 /**
- * AuthContext is now a thin UI layer. All session/auth lifecycle decisions
- * live in `src/services/session/sessionManager.ts` (FROZEN MODULE). Do not
- * reintroduce supabase.auth.signOut() here — route through sessionManager.
+ * AuthContext is a thin UI layer. All session/auth lifecycle decisions
+ * live in `src/services/session/sessionManager.ts`. Do not reintroduce
+ * signOut() here — route through sessionManager.
  */
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatus>({ kind: 'idle' });
   const [isLoading, setIsLoading] = useState(true);
-  const [isConfigured, setIsConfigured] = useState(isSupabaseConfigured());
 
   useEffect(() => {
     let mounted = true;
@@ -40,10 +36,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const initAuth = async () => {
       setIsLoading(true);
-      if (isConfigured) {
-        const { user: initialUser } = await sessionManager.initialize();
-        if (initialUser) hrService.prefetchMetadata();
-      }
+      const { user: initialUser } = await sessionManager.initialize();
+      if (initialUser) hrService.prefetchMetadata();
       if (mounted) setIsLoading(false);
     };
 
@@ -65,7 +59,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       unsubscribe();
       unsubscribeHr();
     };
-  }, [isConfigured]);
+  }, []);
 
   // Periodic token refresh (every 30 minutes) — delegated to sessionManager.
   useEffect(() => {
@@ -99,7 +93,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, isConfigured, refreshStatus, login, logout, setConfigured: setIsConfigured }}>
+    <AuthContext.Provider value={{ user, isLoading, refreshStatus, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

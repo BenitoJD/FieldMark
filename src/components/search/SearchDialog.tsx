@@ -1,112 +1,55 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Search, X, Layers, FileText, BookOpen, HelpCircle } from 'lucide-react';
+import { Search, X, LayoutDashboard, CalendarDays, Users, Network } from 'lucide-react';
 import { useSearch } from '../../context/SearchContext';
-import { navigateTo } from '../../utils/seo';
-import { blogService } from '../../services/blog.service';
-import { tutorialService } from '../../services/tutorial.service';
-import { features } from '../../data/features';
-import { faqs } from '../../data/faqs';
 
 interface SearchItem {
-  type: 'feature' | 'blog' | 'guide' | 'faq';
+  type: 'workspace' | 'attendance' | 'people' | 'admin';
   title: string;
   description: string;
-  url: string;
-  category?: string;
+  hash: string;
 }
 
-const TYPE_ORDER: SearchItem['type'][] = ['feature', 'blog', 'guide', 'faq'];
+const TYPE_ORDER: SearchItem['type'][] = ['workspace', 'attendance', 'people', 'admin'];
 const TYPE_LABELS: Record<SearchItem['type'], string> = {
-  feature: 'Features',
-  blog: 'Blog Posts',
-  guide: 'Guides',
-  faq: 'FAQ',
+  workspace: 'Workspace',
+  attendance: 'Attendance',
+  people: 'People',
+  admin: 'Administration',
 };
 const TYPE_ICONS: Record<SearchItem['type'], React.FC<{ size?: number; className?: string }>> = {
-  feature: Layers,
-  blog: FileText,
-  guide: BookOpen,
-  faq: HelpCircle,
+  workspace: LayoutDashboard,
+  attendance: CalendarDays,
+  people: Users,
+  admin: Network,
 };
 
 const MAX_PER_CATEGORY = 5;
 
-function buildStaticItems(): SearchItem[] {
-  const items: SearchItem[] = [];
-
-  // Features
-  for (const f of features) {
-    items.push({
-      type: 'feature',
-      title: f.title,
-      description: f.description,
-      url: `/features/${f.slug}`,
-    });
-  }
-
-  // FAQs
-  for (const group of faqs) {
-    for (const item of group.items) {
-      items.push({
-        type: 'faq',
-        title: item.q,
-        description: item.a,
-        url: '/#faq',
-        category: group.category,
-      });
-    }
-  }
-
-  return items;
-}
-
-const STATIC_ITEMS = buildStaticItems();
+// In-app destinations. This is an internal company tool — the search surface
+// is the app itself, not public content.
+const APP_ITEMS: SearchItem[] = [
+  { type: 'workspace', title: 'Dashboard', description: 'Overview and quick actions', hash: '#/dashboard' },
+  { type: 'workspace', title: 'Leave', description: 'Apply for leave, approvals and balances', hash: '#/leave' },
+  { type: 'workspace', title: 'Announcements', description: 'Company announcements', hash: '#/announcements' },
+  { type: 'workspace', title: 'My Profile', description: 'Personal details and password', hash: '#/profile' },
+  { type: 'attendance', title: 'Check In / Check Out', description: 'Quick attendance punch with selfie and GPS', hash: '#/attendance/quick-office' },
+  { type: 'attendance', title: 'My Attendance', description: 'Your check-in history', hash: '#/attendance-logs' },
+  { type: 'people', title: 'Team Directory', description: 'Employees, teams and contact details', hash: '#/employees' },
+  { type: 'people', title: 'Performance', description: 'Review cycles and assessments', hash: '#/performance-review' },
+  { type: 'admin', title: 'Attendance Audit', description: 'Organization-wide attendance records', hash: '#/attendance-audit' },
+  { type: 'admin', title: 'Notifications', description: 'Send and manage notifications', hash: '#/admin-notifications' },
+  { type: 'admin', title: 'Organization', description: 'Departments, teams, shifts, holidays and settings', hash: '#/organization' },
+  { type: 'admin', title: 'Reports', description: 'Attendance and leave reports, CSV and PDF export', hash: '#/reports' },
+  { type: 'admin', title: 'Settings', description: 'App settings and administration', hash: '#/settings' },
+];
 
 const SearchDialog: React.FC = () => {
   const { isSearchOpen, setSearchOpen } = useSearch();
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [allItems, setAllItems] = useState<SearchItem[]>(STATIC_ITEMS);
   const [highlightIndex, setHighlightIndex] = useState(0);
-  const dataLoaded = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
-
-  // Lazy-load blog + tutorial data on first open
-  useEffect(() => {
-    if (!isSearchOpen || dataLoaded.current) return;
-    dataLoaded.current = true;
-
-    const loadData = async () => {
-      const dynamicItems: SearchItem[] = [...STATIC_ITEMS];
-      try {
-        const { posts } = await blogService.getPublishedPosts(1, 100);
-        for (const p of posts) {
-          dynamicItems.push({
-            type: 'blog',
-            title: p.title,
-            description: p.excerpt || '',
-            url: `/blog/${p.slug}`,
-          });
-        }
-      } catch { /* PocketBase may be unavailable */ }
-      try {
-        const { tutorials } = await tutorialService.getPublishedTutorials(1, 100);
-        for (const t of tutorials) {
-          dynamicItems.push({
-            type: 'guide',
-            title: t.title,
-            description: t.excerpt || '',
-            url: `/how-to-use/${t.slug}`,
-            category: t.category,
-          });
-        }
-      } catch { /* PocketBase may be unavailable */ }
-      setAllItems(dynamicItems);
-    };
-
-    loadData();
-  }, [isSearchOpen]);
 
   // Debounce query
   useEffect(() => {
@@ -143,14 +86,14 @@ const SearchDialog: React.FC = () => {
   // Filter results
   const filteredByType = useCallback((): Record<SearchItem['type'], SearchItem[]> => {
     const result: Record<SearchItem['type'], SearchItem[]> = {
-      feature: [],
-      blog: [],
-      guide: [],
-      faq: [],
+      workspace: [],
+      attendance: [],
+      people: [],
+      admin: [],
     };
     if (!debouncedQuery.trim()) return result;
     const q = debouncedQuery.toLowerCase();
-    for (const item of allItems) {
+    for (const item of APP_ITEMS) {
       if (result[item.type].length >= MAX_PER_CATEGORY) continue;
       if (
         item.title.toLowerCase().includes(q) ||
@@ -160,7 +103,7 @@ const SearchDialog: React.FC = () => {
       }
     }
     return result;
-  }, [debouncedQuery, allItems]);
+  }, [debouncedQuery]);
 
   const grouped = filteredByType();
   const flatResults: SearchItem[] = [];
@@ -172,20 +115,7 @@ const SearchDialog: React.FC = () => {
 
   const navigateToResult = useCallback((item: SearchItem) => {
     setSearchOpen(false);
-    if (item.url === '/#faq') {
-      // Navigate to landing page then scroll to FAQ
-      const currentPath = window.location.pathname;
-      if (currentPath === '/') {
-        document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        navigateTo('/');
-        setTimeout(() => {
-          document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth' });
-        }, 300);
-      }
-    } else {
-      navigateTo(item.url);
-    }
+    window.location.hash = item.hash;
   }, [setSearchOpen]);
 
   // Keyboard navigation
@@ -235,7 +165,7 @@ const SearchDialog: React.FC = () => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search features, blog posts, guides, FAQ..."
+            placeholder="Search pages and tools..."
             className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
           />
           {/* Esc badge (desktop) / X button (mobile) */}
@@ -284,7 +214,7 @@ const SearchDialog: React.FC = () => {
                   const isHighlighted = idx === highlightIndex;
                   return (
                     <button
-                      key={`${item.type}-${item.url}-${idx}`}
+                      key={`${item.type}-${item.hash}-${idx}`}
                       data-index={idx}
                       onClick={() => navigateToResult(item)}
                       onMouseEnter={() => setHighlightIndex(idx)}
@@ -306,11 +236,6 @@ const SearchDialog: React.FC = () => {
                           {item.description}
                         </p>
                       </div>
-                      {item.category && (
-                        <span className="flex-shrink-0 text-[10px] font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded mt-0.5">
-                          {item.category}
-                        </span>
-                      )}
                     </button>
                   );
                 })}

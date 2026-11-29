@@ -27,7 +27,7 @@ const NOTIFICATION_TYPES: { value: NotificationType; label: string }[] = [
   { value: 'REVIEW', label: 'Review' },
 ];
 
-const ROLES = ['EMPLOYEE', 'MANAGER', 'TEAM_LEAD', 'HR', 'ADMIN', 'MANAGEMENT', 'SUPER_ADMIN'];
+const ROLES = ['EMPLOYEE', 'MANAGER', 'TEAM_LEAD', 'HR', 'ADMIN', 'MANAGEMENT'];
 
 const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSent }) => {
   const [isProcessing, setIsProcessing] = useState(false);

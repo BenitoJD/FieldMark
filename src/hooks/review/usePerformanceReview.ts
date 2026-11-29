@@ -29,7 +29,7 @@ export const usePerformanceReview = (user: any) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const isAdmin = user.role === 'ADMIN' || user.role === 'HR' || user.role === 'SUPER_ADMIN';
+  const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
 
   const fetchData = useCallback(async () => {
     setError(null);

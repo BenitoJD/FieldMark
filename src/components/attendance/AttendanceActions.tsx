@@ -2,7 +2,6 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, RefreshCw, Fingerprint } from 'lucide-react';
 import { Attendance } from '../../types';
-import { AdFrame } from '../ads/AdBanner';
 
 interface Props {
   dutyType: 'OFFICE' | 'FACTORY';
@@ -31,9 +30,7 @@ export const AttendanceActions: React.FC<Props> = ({
   return (
     <div className="px-8 pt-4 pb-12 flex flex-col items-center gap-4">
       {/* Cross-origin frame without camera/location permission; the remarks field keeps it away from the button. */}
-      <div className="w-full max-w-[320px]">
-        <AdFrame placement="attendance" />
-      </div>
+      <div className="w-full max-w-[320px]">      </div>
       {canSkipLocation && !withoutLocation && (
         <div className="w-full max-w-[320px] p-3 space-y-2 bg-amber-50 border border-amber-300 rounded-2xl">
           <p className="flex items-center gap-2 text-xs font-semibold text-amber-800">

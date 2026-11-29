@@ -592,16 +592,6 @@ export const organizationService = {
     if (!user) return null;
 
     // SUPER_ADMIN has no org context — always active, not blocked.
-    if (user.role === 'SUPER_ADMIN' || !user.organizationId) {
-      return {
-        status: 'ACTIVE',
-        isSuperAdmin: true,
-        isReadOnly: false,
-        isBlocked: false,
-        showAds: false,
-        isDemo: false,
-      };
-    }
 
     if (!isSupabaseConfigured()) {
       // Safe default: don't block users when backend is unreachable.

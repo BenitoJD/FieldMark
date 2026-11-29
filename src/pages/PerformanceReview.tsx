@@ -13,7 +13,7 @@ interface Props {
 }
 
 const PerformanceReview: React.FC<Props> = ({ user }) => {
-  const isAdmin = user.role === 'ADMIN' || user.role === 'HR' || user.role === 'SUPER_ADMIN';
+  const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
   const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
 
   const { canPerformAction, subscription } = useSubscription();

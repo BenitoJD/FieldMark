@@ -16,16 +16,13 @@ declare global {
 }
 
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, ArrowRight, AlertCircle, RefreshCw, Eye, EyeOff, Download, X, Share, MoreVertical, RotateCcw, Building2, Send, Home, CheckCircle2 } from 'lucide-react';
+import { Mail, Lock, ArrowRight, AlertCircle, RefreshCw, Eye, EyeOff, Download, X, Share, MoreVertical, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
-import { authService } from '../services/auth.service';
 import { isSupabaseConfigured } from '../services/supabase';
 import { useToast } from '../context/ToastContext';
 
 interface LoginProps {
   onLoginSuccess: (user: any) => void;
-  onRegisterClick: () => void;
-  onBackToLanding?: () => void;
   initError?: string;
 }
 
@@ -43,27 +40,23 @@ const BrandLogo = () => (
     </div>
     <div className="text-center">
       <h1 className="text-3xl md:text-4xl font-semibold tracking-tighter flex items-center justify-center">
-        <span className="text-primary">Open</span>
-        <span className="text-[#f59e0b]">HR</span>
-        <span className="text-[#10b981]">App</span>
+        <span className="text-primary">Grace Wood</span>
+        <span className="text-[#f59e0b]">&nbsp;</span>
+        <span className="text-[#10b981]">Industry</span>
       </h1>
       <p className="text-slate-400 font-bold text-[10px] uppercase tracking-[0.2em] mt-1">Personnel Gateway</p>
     </div>
   </div>
 );
 
-const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackToLanding, initError }) => {
+const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   const { showToast } = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(initError || '');
   const [isLoading, setIsLoading] = useState(false);
-  const [showResend, setShowResend] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotStatus, setForgotStatus] = useState<'idle' | 'loading' | 'sent' | 'error'>('idle');
-  const [forgotError, setForgotError] = useState('');
 
   // Install Help State
   const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -197,21 +190,6 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
     }
   };
 
-  const handleResendVerification = async () => {
-    if (!email) return;
-    try {
-      const result = await hrService.requestVerificationEmail(email);
-      showToast(result.message || "A new verification link has been sent to your email.", result.success ? "success" : "info");
-      if (result.success && result.message.includes('already verified')) {
-        // Account is already confirmed — clear the error so user can retry login
-        setError("");
-      }
-      setShowResend(false);
-    } catch (e) {
-      showToast("Failed to send verification email.", "error");
-    }
-  };
-
   // Trigger iOS Safari / WKWebView "Save Password" via hidden form submission.
   //
   // Why this works:
@@ -279,19 +257,6 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
     }
   };
 
-  const handleForgotPassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!forgotEmail) return;
-    setForgotStatus('loading');
-    const result = await authService.requestPasswordReset(forgotEmail);
-    if (result.ok) {
-      setForgotStatus('sent');
-    } else {
-      setForgotError(result.error || 'Could not send reset email. Try again.');
-      setForgotStatus('error');
-    }
-  };
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isConfigured) {
@@ -300,7 +265,6 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
     }
     setIsLoading(true);
     setError('');
-    setShowResend(false);
 
     try {
       const result = await hrService.login(email, password);
@@ -341,11 +305,8 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
           }, 300);
         }
       } else {
-        const msg = result.error || 'Verification Failed. Check credentials.';
+        const msg = result.error || 'Login Failed. Check credentials.';
         setError(msg);
-        if (msg.toLowerCase().includes('verified') || msg.toLowerCase().includes('verification')) {
-          setShowResend(true);
-        }
       }
     } catch (err: any) {
       setError(`System Error: ${err.message}`);
@@ -370,68 +331,24 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
             {/* Forgot Password Flow */}
             {showForgot ? (
               <div className="space-y-6">
-                {forgotStatus === 'sent' ? (
-                  <div className="flex flex-col items-center gap-5 text-center py-2">
-                    <div className="p-4 bg-emerald-50 rounded-full">
-                      <CheckCircle2 size={36} className="text-emerald-500" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-slate-800">Check your email</p>
-                      <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                        A password reset link was sent to <span className="font-bold text-slate-600">{forgotEmail}</span>. Check spam if you don't see it.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => { setShowForgot(false); setForgotStatus('idle'); setForgotEmail(''); setForgotError(''); }}
-                      className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-xs uppercase tracking-[0.2em] shadow-sm hover:bg-primary-hover active:scale-[0.97] transition-all flex items-center justify-center gap-3"
-                    >
-                      Back to Login <ArrowRight size={16} />
-                    </button>
+                <div className="flex flex-col items-center gap-5 text-center py-2">
+                  <div className="p-4 bg-emerald-50 rounded-full">
+                    <CheckCircle2 size={36} className="text-emerald-500" />
                   </div>
-                ) : (
-                  <form onSubmit={handleForgotPassword} className="space-y-5">
-                    <div className="text-center space-y-1">
-                      <p className="text-sm font-semibold text-slate-800">Reset Password</p>
-                      <p className="text-xs text-slate-400">Enter your email and we'll send a reset link.</p>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">Organization Email</label>
-                      <div className="relative group">
-                        <Mail className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-primary transition-colors z-10" size={18} />
-                        <input
-                          type="email"
-                          required
-                          autoComplete="email"
-                          className="w-full pl-14 pr-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl text-sm font-bold text-slate-900 outline-none transition-all focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary-light placeholder:text-slate-300"
-                          placeholder="e.g. name@company.com"
-                          value={forgotEmail}
-                          onChange={e => setForgotEmail(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    {forgotStatus === 'error' && (
-                      <div className="p-3.5 bg-rose-50 text-rose-600 rounded-xl border border-rose-100 flex items-center gap-3 text-[10px] font-semibold uppercase tracking-wider">
-                        <AlertCircle size={14} className="flex-shrink-0" />
-                        <span>{forgotError}</span>
-                      </div>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={forgotStatus === 'loading'}
-                      className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-xs uppercase tracking-[0.2em] shadow-sm hover:bg-primary-hover active:scale-[0.97] transition-all flex items-center justify-center gap-3 disabled:opacity-70"
-                    >
-                      {forgotStatus === 'loading' ? <RefreshCw className="animate-spin" size={18} /> : <>Send Reset Link <ArrowRight size={16} /></>}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setShowForgot(false); setForgotStatus('idle'); setForgotError(''); }}
-                      className="w-full py-2.5 text-slate-400 text-[10px] font-semibold uppercase tracking-widest hover:text-primary transition-colors"
-                    >
-                      Back to Login
-                    </button>
-                  </form>
-                )}
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">Contact your administrator</p>
+                    <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                      Password resets are handled internally. Ask an HR administrator to reset your password in the Team Directory, then sign in with the new password.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setShowForgot(false); }}
+                    className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-xs uppercase tracking-[0.2em] shadow-sm hover:bg-primary-hover active:scale-[0.97] transition-all flex items-center justify-center gap-3"
+                  >
+                    Back to Login <ArrowRight size={16} />
+                  </button>
+                </div>
               </div>
             ) : (
             <form onSubmit={handleLogin} className="space-y-6" autoComplete="on" method="post" action=".">
@@ -487,21 +404,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
                       <AlertCircle size={14} className="flex-shrink-0" />
                       <span>{error}</span>
                     </div>
-                    {showResend && (
-                      <button
-                        type="button"
-                        onClick={handleResendVerification}
-                        className="ml-auto flex items-center gap-1 bg-white px-2 py-1 rounded-md shadow-sm text-rose-600 hover:text-rose-800 transition-colors"
-                      >
-                        <Send size={10} /> Resend Link
-                      </button>
-                    )}
                   </div>
-                  {showResend && (
-                    <p className="text-[11px] font-medium normal-case tracking-normal text-rose-500/90 leading-snug">
-                      Already requested a link? <span className="font-bold">Check your spam or junk folder</span> before resending — verification emails from <span className="font-mono">noreply@openhrapp.com</span> sometimes land there.
-                    </p>
-                  )}
                 </div>
               )}
 
@@ -516,30 +419,11 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
 
                 <button
                   type="button"
-                  onClick={() => { setShowForgot(true); setForgotEmail(email); setForgotStatus('idle'); setForgotError(''); }}
+                  onClick={() => { setShowForgot(true); }}
                   className="w-full py-2 text-slate-400 text-[10px] font-semibold uppercase tracking-widest hover:text-primary transition-colors"
                 >
                   Forgot Password?
                 </button>
-
-                <button
-                  type="button"
-                  onClick={onRegisterClick}
-                  className="w-full py-3 bg-slate-50 text-slate-600 border border-slate-200 rounded-xl font-semibold text-[10px] uppercase tracking-widest hover:bg-white hover:border-slate-300 transition-all flex items-center justify-center gap-2"
-                >
-                  <Building2 size={14} /> Register New Organization
-                </button>
-
-                {/* Back to Home */}
-                {onBackToLanding && (
-                  <button
-                    type="button"
-                    onClick={onBackToLanding}
-                    className="w-full py-2.5 text-slate-400 text-[10px] font-semibold uppercase tracking-widest hover:text-primary transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Home size={12} /> Back to Home
-                  </button>
-                )}
 
                 {/* Utils Row: Install & Reset */}
                 <div className="flex justify-center items-center gap-4 pt-4 border-t border-slate-50">
@@ -582,7 +466,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, onRegisterClick, onBackTo
         </div>
 
         {/* System Version */}
-        <p className="text-center mt-6 text-[8px] font-semibold text-slate-300 uppercase tracking-[0.4em]">v3.0 Multi-Tenant</p>
+        <p className="text-center mt-6 text-[8px] font-semibold text-slate-300 uppercase tracking-[0.4em]">Grace Wood Industry HR</p>
       </div>
 
       {/* Database Connection Indicator */}

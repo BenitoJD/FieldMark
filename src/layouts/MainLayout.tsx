@@ -4,7 +4,6 @@ import Sidebar from '../components/Sidebar';
 import NotificationBell from '../components/notifications/NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { SubscriptionBanner } from '../components/subscription';
 
 
 interface MainLayoutProps {
@@ -74,7 +73,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
                  <h2 className="font-semibold text-xl tracking-tighter text-primary md:hidden truncate min-w-0">Grace Wood Industry</h2>
                  <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full border bg-slate-50 text-slate-400 border-slate-100">
                    <Database size={12} />
-                   <span className="text-[9px] font-semibold uppercase tracking-widest">Cloud Node Alpha</span>
+                   <span className="text-[9px] font-semibold uppercase tracking-widest">Grace Wood Industry</span>
                  </div>
               </div>
            </div>
@@ -102,9 +101,6 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
               </div>
            </div>
         </header>
-
-        {/* Subscription Banner - visible to all org users */}
-        <SubscriptionBanner onUpgradeClick={() => handleNavigate('upgrade')} userRole={user.role} onExitDemo={handleLogout} />
 
         {/* Content */}
         <div id="main-content" className="flex-1 p-6 md:p-12 w-full pb-28 md:pb-12 overflow-x-hidden">

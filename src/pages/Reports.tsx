@@ -2,11 +2,10 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileText, Calendar, Clock, RefreshCw, User as UserIcon, Search, FileSpreadsheet, FileDown, MapPin,
-  Activity, AlertCircle, HelpCircle, CheckCircle2, CheckCircle, Settings2, Mail, CheckSquare, Square, Layout,
+  Activity, AlertCircle, CheckCircle2, CheckCircle, Settings2, CheckSquare, Square, Layout,
   TrendingUp, CalendarDays, Users, PieChart
 } from 'lucide-react';
 import { hrService } from '../services/hrService';
-import { emailService } from '../services/emailService';
 import { organizationService } from '../services/organization.service';
 import { User, Employee, Attendance, LeaveRequest, AppConfig, Holiday, Shift, EmployeeAttendanceSummary } from '../types';
 import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries } from '../utils/attendanceUtils';
@@ -44,18 +43,11 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [shiftOverrides, setShiftOverrides] = useState<any[]>([]);
 
-  // Log State
-  const [emailLogs, setEmailLogs] = useState<any[]>([]);
-  const [isHookMissing, setIsHookMissing] = useState(false);
-  
   // Filter States
   const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
   const [employeeFilter, setEmployeeFilter] = useState('All Employees');
   const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
   const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
-  
-  // Recipient State
-  const [customRecipients, setCustomRecipients] = useState('');
 
   // Org Info for PDF header
   const [orgInfo, setOrgInfo] = useState<{ name: string; address: string; logoDataUrl: string | null }>({ name: '', address: '', logoDataUrl: null });
@@ -63,7 +55,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   // UI States
   const [isGenerating, setIsGenerating] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
-  const [isEmailing, setIsEmailing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const [enabledColumns, setEnabledColumns] = useState<Record<string, boolean>>({
@@ -83,20 +74,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     { key: 'Longitude', label: 'Longitude', icon: Search },
     { key: 'Remarks', label: 'Notes', icon: FileText },
   ];
-
-  const fetchLogs = async () => {
-    try {
-      const logs = await hrService.getReportQueueLog();
-      setEmailLogs(logs);
-      const now = new Date();
-      const recentPending = logs.some(l => {
-        const created = new Date(l.created);
-        const diffSeconds = (now.getTime() - created.getTime()) / 1000;
-        return l.status === 'PENDING' && diffSeconds > 10;
-      });
-      setIsHookMissing(recentPending);
-    } catch(e) { console.warn("Failed to fetch logs"); }
-  };
 
   useEffect(() => {
     const loadData = async () => {
@@ -127,15 +104,12 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         setShifts(shiftsList);
         setShiftOverrides(overridesList);
         setSelectedDepts(depts);
-        setCustomRecipients(config.defaultReportRecipient || user.email || '');
 
         // Fetch organization info for PDF header
         try {
           const branding = await organizationService.getOrgBranding();
           setOrgInfo(branding);
         } catch (e) { console.warn("Failed to fetch org info for PDF header"); }
-
-        await fetchLogs();
       } catch (err) {
         console.error("Report data load failed", err);
       } finally {
@@ -143,20 +117,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       }
     };
     loadData();
-    let interval = setInterval(fetchLogs, 15000);
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        fetchLogs();
-        interval = setInterval(fetchLogs, 15000);
-      } else {
-        clearInterval(interval);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
   }, [user.id]);
 
   const toggleDept = (dept: string) => {
@@ -648,55 +608,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     }
   };
 
-  const handleEmailSummaryReport = async () => {
-    if (employeeSummaries.length === 0) { showToast("No summary data to email.", "warning"); return; }
-    setIsEmailing(true);
-    try {
-      const rawTarget = customRecipients;
-      if (!rawTarget) throw new Error("Please enter at least one recipient email address.");
-      const targets = rawTarget.split(',').map(t => t.trim()).filter(t => t.includes('@'));
-      if (targets.length === 0) throw new Error("No valid email addresses found.");
-
-      const periodLabel = periodPreset.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-      const dateRange = `${startDate} to ${endDate}`;
-
-      for (const target of targets) {
-        await emailService.sendEmployeeSummaryReport(target, employeeSummaries, periodLabel, dateRange);
-      }
-      showToast(`Summary report queued for ${targets.length} recipient(s).`, "success");
-      setTimeout(fetchLogs, 1000);
-    } catch (err: any) { showToast(err.message || "Email relay failed.", "error"); }
-    finally { setIsEmailing(false); }
-  };
-
-  const handleEmailSummary = async () => {
-    if (reportData.length === 0) { showToast("There is no data in the current report to email.", "warning"); return; }
-    setIsEmailing(true);
-    try {
-      const rawTarget = customRecipients;
-      if (!rawTarget) throw new Error("Please enter at least one recipient email address.");
-      const targets = rawTarget.split(',').map(t => t.trim()).filter(t => t.includes('@'));
-      if (targets.length === 0) throw new Error("No valid email addresses found.");
-
-      const BATCH_SIZE = 350;
-      const chunks = [];
-      for (let i = 0; i < reportData.length; i += BATCH_SIZE) { chunks.push(reportData.slice(i, i + BATCH_SIZE)); }
-
-      let totalEmails = 0;
-      for (const target of targets) {
-        for (let i = 0; i < chunks.length; i++) {
-           const chunk = chunks[i];
-           const suffix = chunks.length > 1 ? ` [Part ${i+1}/${chunks.length}]` : '';
-           await emailService.sendDailyAttendanceSummary(target, chunk as Attendance[], suffix);
-           totalEmails++;
-        }
-      }
-      showToast(`Report summary queued for ${targets.length} recipient(s).`, "success");
-      setTimeout(fetchLogs, 1000);
-    } catch (err: any) { showToast(err.message || "Email relay failed.", "error"); } 
-    finally { setIsEmailing(false); }
-  };
-
   if (isLoading) return <div className="flex flex-col items-center justify-center h-64 text-slate-400"><RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mb-4" /><p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Initializing Reporting Engine...</p></div>;
 
   return (
@@ -770,19 +681,13 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
               </div>
             </div>
 
-            {/* Employee Scoping + Recipient */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">Employee Scoping</label>
-                <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xs outline-none" value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)}>
-                  <option value="All Employees">All Active Employees</option>
-                  {employees.filter(e => { if (selectedDepts.length === 0) return true; return selectedDepts.includes(e.department || ''); }).map(e => <option key={e.id} value={e.id}>{e.name} ({e.employeeId})</option>)}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">Recipient(s)</label>
-                <input type="text" placeholder="email1@example.com, email2@example.com" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xs outline-none" value={customRecipients} onChange={e => setCustomRecipients(e.target.value)}/>
-              </div>
+            {/* Employee Scoping */}
+            <div className="space-y-1">
+              <label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">Employee Scoping</label>
+              <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xs outline-none" value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)}>
+                <option value="All Employees">All Active Employees</option>
+                {employees.filter(e => { if (selectedDepts.length === 0) return true; return selectedDepts.includes(e.department || ''); }).map(e => <option key={e.id} value={e.id}>{e.name} ({e.employeeId})</option>)}
+              </select>
             </div>
           </div>
 
@@ -822,7 +727,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
               </div>
             )}
             <p className="text-[9px] text-slate-400 text-center">
-              Per-employee breakdown is included in the CSV / PDF export and email report.
+              Per-employee breakdown is included in the CSV / PDF export.
             </p>
 
             {/* Summary Export Buttons */}
@@ -831,7 +736,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                 <button onClick={downloadSummaryCSV} disabled={isGenerating || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Summary</button>
                 <button onClick={downloadSummaryPDF} disabled={isGeneratingPDF || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Summary</button>
               </div>
-              <button onClick={handleEmailSummaryReport} disabled={isEmailing || employeeSummaries.length === 0} className="w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-semibold uppercase text-[10px] tracking-widest flex items-center justify-center gap-3 hover:bg-indigo-50 hover:text-indigo-600 transition-all shadow-sm disabled:opacity-50">{isEmailing ? <RefreshCw className="animate-spin" size={16} /> : <Mail size={16} />} Email Summary Report</button>
             </div>
           </div>
 
@@ -884,7 +788,6 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                 <button onClick={downloadCSV} disabled={isGenerating || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Export</button>
                 <button onClick={downloadPDF} disabled={isGeneratingPDF || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
               </div>
-              <button onClick={handleEmailSummary} disabled={isEmailing || reportData.length === 0} className="w-full py-4 bg-slate-100 text-slate-600 rounded-2xl font-semibold uppercase text-[10px] tracking-widest flex items-center justify-center gap-3 hover:bg-indigo-50 hover:text-indigo-600 transition-all shadow-sm disabled:opacity-50">{isEmailing ? <RefreshCw className="animate-spin" size={16} /> : <Mail size={16} />} Email Detail Report</button>
             </div>
           </div>
 
@@ -893,7 +796,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         {/* ===== LIVE PREVIEW SIDEBAR (always summary) ===== */}
         <div className="bg-[#0f172a] rounded-2xl p-8 text-white shadow-xl space-y-8 flex flex-col sticky top-24 h-fit animate-in zoom-in duration-700">
            <div className="flex-1 space-y-8">
-             <div className="flex items-center justify-between"><h3 className="text-xl font-semibold flex items-center gap-3"><Search className="text-indigo-400" /> Live Preview</h3><div className="p-2 bg-white/10 rounded-xl cursor-pointer hover:bg-white/20 transition-all" onClick={fetchLogs} title="Refresh Email Status"><RefreshCw size={16} /></div></div>
+             <div className="flex items-center justify-between"><h3 className="text-xl font-semibold flex items-center gap-3"><Search className="text-indigo-400" /> Live Preview</h3><div className="p-2 bg-white/10 rounded-xl"><RefreshCw size={16} className="text-slate-400" /></div></div>
              <div className="p-8 bg-white/5 rounded-xl border border-white/10 text-center space-y-6">
                <div><p className="text-[9px] font-semibold text-slate-400 uppercase tracking-[0.2em] mb-1">Employees</p><p className="text-6xl font-semibold text-white">{employeeSummaries.length}</p></div>
                <div className="grid grid-cols-2 gap-2">
@@ -920,12 +823,12 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                </div>
              </div>
              <div className="space-y-4">
-               <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500"><Activity size={14} className="text-indigo-400" /> Recent Email Activity</div>
-               <div className="bg-slate-900 border border-white/10 rounded-3xl p-2 max-h-48 overflow-y-auto no-scrollbar space-y-1">
-                 {emailLogs.length === 0 ? (<p className="text-center text-[9px] font-semibold text-slate-600 uppercase py-4">No recent activity</p>) : (emailLogs.map(log => (<div key={log.id} className="p-3 bg-white/5 rounded-2xl flex items-start justify-between gap-2"><div className="min-w-0"><p className="text-[9px] font-bold text-white truncate">{log.recipient_email}</p><p className="text-[8px] font-medium text-slate-500 truncate">{log.subject}</p></div><div className={`px-2 py-0.5 rounded-full text-[8px] font-semibold uppercase ${log.status === 'SENT' ? 'bg-emerald-500/20 text-emerald-400' : log.status === 'FAILED' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'}`}>{log.status}</div></div>)))}
+               <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500"><Activity size={14} className="text-indigo-400" /> Report Scope</div>
+               <div className="bg-slate-900 border border-white/10 rounded-3xl p-4 space-y-2">
+                 <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">Period: {startDate} → {endDate}</p>
+                 <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">Departments: {selectedDepts.length === 0 ? 'All' : selectedDepts.length}</p>
+                 <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider">Type: {reportType}</p>
                </div>
-               {emailLogs.some(l => l.status === 'FAILED') && (<div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl flex gap-2"><AlertCircle size={14} className="text-rose-400 flex-shrink-0" /><p className="text-[9px] font-medium text-rose-300 leading-tight">Some emails failed. Verify SMTP settings in Admin Panel &gt; Settings &gt; Mail.</p></div>)}
-               {isHookMissing && (<div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl flex gap-2"><HelpCircle size={14} className="text-amber-400 flex-shrink-0" /><div className="space-y-1"><p className="text-[9px] font-bold text-amber-300 leading-tight uppercase">Backend Hook Not Detected</p><p className="text-[8px] font-medium text-amber-400/80 leading-tight">Emails are stuck in PENDING. Ensure <code>main.pb.js</code> is in your PocketBase <code>pb_hooks</code> folder.</p></div></div>)}
              </div>
            </div>
            <div className="p-6 bg-indigo-500/10 rounded-xl border border-indigo-500/20"><p className="text-[9px] font-semibold text-indigo-300 uppercase tracking-[0.3em] mb-2">Technical Info</p><div className="space-y-1 text-[10px] font-bold text-slate-300 uppercase"><p>Format: CSV / PDF</p><p>Mode: Per-Employee Summary + Detail Records</p></div></div>
