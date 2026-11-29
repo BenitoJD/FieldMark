@@ -190,15 +190,16 @@ export function buildHash(path: string, params?: Record<string, any> | null): st
  * which are stripped before matching.
  */
 function parseHash(raw: string): DeepLinkRoute | null {
-  // Normalize: strip leading '#', strip query/search suffix, trim
-  let hash = raw.replace(/^#/, '').replace(/[?#].*$/, '').trim();
+  // Normalize: strip query/search suffix, trim. Keep the leading '#' —
+  // the ROUTE_TABLE regexes are written against '#/route' hashes.
+  let hash = raw.replace(/[?#].*$/, '').trim();
 
   // Empty or root hash → no route
-  if (!hash || hash === '/') return null;
+  if (!hash || hash === '#' || hash === '#/') return null;
 
-  // Ensure leading slash for consistency
-  if (!hash.startsWith('/')) {
-    hash = '/' + hash;
+  // Ensure leading '#' for consistency
+  if (!hash.startsWith('#')) {
+    hash = '#' + hash;
   }
 
   // Remove trailing slash for consistent matching (patterns are slash-agnostic)
