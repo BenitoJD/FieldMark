@@ -31,15 +31,13 @@ interface LoginProps {
 
 const BrandLogo = () => (
   <div className="flex flex-col items-center justify-center gap-6">
-    <div className="relative w-24 h-24 md:w-32 md:h-32">
-      <div className="absolute inset-0 bg-primary-light blur-[50px] rounded-full -z-10 opacity-50"></div>
-      <div className="relative w-full h-full bg-white rounded-[1.75rem] shadow-xl flex items-center justify-center p-4 border-2 border-primary/20">
-        <img
-          src="/img/logo.webp"
-          className="w-full h-full object-contain"
-          alt="Grace Wood Industry Logo"
-        />
-      </div>
+    <div className="relative w-28 h-28 md:w-36 md:h-36">
+      <div className="absolute inset-0 bg-primary-light blur-[50px] rounded-full -z-10 opacity-60"></div>
+      <img
+        src="/img/login-logo.png"
+        className="relative w-full h-full drop-shadow-xl"
+        alt="Grace Wood Industry Logo"
+      />
     </div>
     <div className="text-center">
       <h1 className="text-3xl md:text-4xl font-semibold tracking-tighter flex items-center justify-center">
