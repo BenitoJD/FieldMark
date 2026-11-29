@@ -351,6 +351,7 @@ create table if not exists location_pings (
   latitude        double precision not null,
   longitude       double precision not null,
   accuracy        double precision,
+  address         text,
   captured_at     timestamptz not null default now(),
   created         timestamptz not null default now()
 );

@@ -3,6 +3,25 @@ import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
 import { asyncHandler, badRequest } from '../util';
 
+/** Reverse geocode coordinates to a human-readable place (OpenStreetMap Nominatim). */
+async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=18&addressdetails=1`,
+      { headers: { 'Accept-Language': 'en', 'User-Agent': 'GraceWood-HR/1.0 (attendance verification)' }, signal: ctrl.signal }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data: any = await res.json();
+    if (data?.display_name) return String(data.display_name).slice(0, 300);
+    return null;
+  } catch {
+    return null; // geocode failure must never reject the ping itself
+  }
+}
+
 const router = Router();
 router.use(requireAuth);
 
@@ -22,11 +41,13 @@ router.post('/', asyncHandler(async (req, res) => {
     [orgId, user.id],
   );
   if (open.length === 0) throw badRequest('No open duty session — ping rejected');
+  // Resolve the place name at capture time so the trail shows real locations forever.
+  const address = await reverseGeocode(b.latitude, b.longitude);
   const { rows } = await query(
     `insert into location_pings
-       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy)
-     values ($1,$2,$3,$4,$5,$6,$7) returning id, captured_at`,
-    [orgId, user.id, user.employeeId ?? '', open[0].id, b.latitude, b.longitude, b.accuracy ?? null],
+       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, address)
+     values ($1,$2,$3,$4,$5,$6,$7,$8) returning id, captured_at, address`,
+    [orgId, user.id, user.employeeId ?? '', open[0].id, b.latitude, b.longitude, b.accuracy ?? null, address],
   );
   res.status(201).json({ data: rows[0] });
 }));
@@ -62,7 +83,7 @@ router.get('/', asyncHandler(async (req, res) => {
   }
   params.push(2000);
   const { rows } = await query(
-    `select id, employee_id, attendance_id, latitude, longitude, accuracy, captured_at
+    `select id, employee_id, attendance_id, latitude, longitude, accuracy, address, captured_at
      from location_pings where ${where} order by captured_at asc limit $${params.length}`,
     params,
   );

@@ -8,6 +8,7 @@ interface Ping {
   latitude: number;
   longitude: number;
   accuracy: number | null;
+  address: string | null;
   captured_at: string;
 }
 
@@ -92,31 +93,34 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
                     i === pings.length - 1 ? 'bg-primary' : 'bg-amber-400'
                   }`}
                 />
-                <div className="flex items-center justify-between gap-3 bg-white rounded-xl px-4 py-2.5 border border-slate-100 shadow-sm">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {i === 0 ? (
-                      <Navigation size={13} className="text-slate-400 flex-shrink-0" />
-                    ) : (
-                      <Clock size={13} className="text-slate-300 flex-shrink-0" />
-                    )}
-                    <span className="text-sm font-bold text-slate-800 tabular-nums">{fmtTime(p.captured_at)}</span>
-                    <span className="text-[11px] font-medium text-slate-400 font-mono truncate">
-                      {p.latitude.toFixed(4)}, {p.longitude.toFixed(4)}
-                    </span>
+                <div className="bg-white rounded-xl px-4 py-2.5 border border-slate-100 shadow-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {i === 0 ? (
+                        <Navigation size={13} className="text-slate-400 flex-shrink-0" />
+                      ) : (
+                        <Clock size={13} className="text-slate-300 flex-shrink-0" />
+                      )}
+                      <span className="text-sm font-bold text-slate-800 tabular-nums">{fmtTime(p.captured_at)}</span>
+                      {p.accuracy != null && (
+                        <span
+                          className={`flex-shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                            p.accuracy <= 30
+                              ? 'bg-emerald-50 text-emerald-600'
+                              : p.accuracy <= 100
+                              ? 'bg-amber-50 text-amber-600'
+                              : 'bg-rose-50 text-rose-500'
+                          }`}
+                        >
+                          ±{Math.round(p.accuracy)}m
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {p.accuracy != null && (
-                    <span
-                      className={`flex-shrink-0 text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                        p.accuracy <= 30
-                          ? 'bg-emerald-50 text-emerald-600'
-                          : p.accuracy <= 100
-                          ? 'bg-amber-50 text-amber-600'
-                          : 'bg-rose-50 text-rose-500'
-                      }`}
-                    >
-                      ±{Math.round(p.accuracy)}m
-                    </span>
-                  )}
+                  <p className="mt-1.5 text-xs font-semibold text-slate-700 leading-snug flex items-start gap-1.5">
+                    <MapPin size={12} className="text-primary flex-shrink-0 mt-0.5" />
+                    <span className="min-w-0">{p.address || `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`}</span>
+                  </p>
                 </div>
               </li>
             ))}
