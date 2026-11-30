@@ -183,11 +183,10 @@ export const AdminVerificationPanel: React.FC = () => {
       <div style={styles.infoBox}>
         <h4>ℹ️ About Manual Verification</h4>
         <ul style={styles.infoList}>
-          <li>Use this when user hasn't received or clicked verification email</li>
-          <li>Verification email will be auto-sent to user when verified</li>
-          <li>User can then log in immediately</li>
-          <li>Email verification is preferred - use manual as fallback only</li>
-          <li>Check PocketBase Settings → Mail if most users need manual verification</li>
+          <li>Admins create accounts directly — they are active immediately; no email is involved</li>
+          <li>This panel only matters for accounts that were imported or left unverified</li>
+          <li>Verified users can sign in right away with the password the admin set</li>
+          <li>Password resets are done from the Team Directory — there is no email reset</li>
         </ul>
       </div>
     </div>

@@ -194,7 +194,7 @@ router.post('/update-me', requireAuth, asyncHandler(async (req, res) => {
 router.post('/change-password', requireAuth, asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body ?? {};
   if (!currentPassword || !newPassword) throw badRequest('currentPassword and newPassword are required');
-  if (String(newPassword).length < 6) throw badRequest('New password must be at least 6 characters');
+  if (String(newPassword).length < 8) throw badRequest('New password must be at least 8 characters');
 
   const { rows } = await query('select password_hash from profiles where id = $1', [req.user!.id]);
   const ok = rows[0]?.password_hash && await bcrypt.compare(String(currentPassword), rows[0].password_hash);

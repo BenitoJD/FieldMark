@@ -152,7 +152,7 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
     if (b[k] !== undefined) fields[col] = blankToNull(b[k]);
   }
   if (b.password !== undefined) {
-    if (String(b.password).length < 6) throw badRequest('password must be at least 6 characters');
+    if (String(b.password).length < 8) throw badRequest('password must be at least 8 characters');
   }
   const keys = Object.keys(fields);
   if (keys.length === 0 && b.password === undefined) throw badRequest('No fields to update');
@@ -228,7 +228,7 @@ router.post('/:id/:action(verify|offboard|reactivate)', requireWrite, asyncHandl
  */
 router.post('/:id/reset-password', requireWrite, asyncHandler(async (req, res) => {
   const password = req.body?.password;
-  if (!password || String(password).length < 6) throw badRequest('password must be at least 6 characters');
+  if (!password || String(password).length < 8) throw badRequest('password must be at least 8 characters');
   const hash = await bcrypt.hash(String(password), 10);
   const { rowCount } = await query('update profiles set password_hash = $1 where id = $2', [hash, req.params.id]);
   if (rowCount === 0) throw notFound('Employee not found');
