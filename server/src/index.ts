@@ -34,6 +34,9 @@ async function main(): Promise<void> {
 
   const app = express();
   app.disable('x-powered-by');
+  // Behind Caddy (TLS termination): honor X-Forwarded-Proto so minted
+  // selfie URLs use https and never become mixed content.
+  app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
 
   // CORS: the SPA may live on a different origin in dev; in production the
