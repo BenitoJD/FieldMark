@@ -97,21 +97,42 @@ change it after first sign-in).
 
 ---
 
-## HTTPS (recommended before real use)
+## HTTPS (required before real use)
 
-Phone cameras and GPS only work over HTTPS, so set a domain before go-live:
+Phone cameras and GPS **only work over HTTPS**, so enable TLS before go-live.
+No domain purchase is needed — any of these works:
 
-1. Point an `A` record (e.g. `hr.yourdomain.com`) at the server IP; open ports
-   80 + 443 (the bootstrap firewall already did).
-2. On the server, set `DOMAIN=hr.yourdomain.com` in `/opt/fieldmark/.env`.
-3. Enable the Caddy profile (automatic Let's Encrypt certificates):
+### Option A: free sslip.io hostname (no domain purchase)
+
+`sslip.io` is a free public DNS mirror: `<your-ip>.sslip.io` resolves to your
+IP, and Let's Encrypt issues a trusted certificate for it.
+
+1. On the server, add to `/opt/fieldmark/.env`:
+   `DOMAIN=45.195.129.157.sslip.io` (use your server's IP).
+2. Start Caddy (ports 80 + 443 are already open by the bootstrap firewall):
    ```bash
    cd /opt/fieldmark
-   # bind the app to localhost only — TLS is Caddy's job now
-   sed -i 's/ - "8080:8080"/ - "127.0.0.1:8080:8080"/' docker-compose.prod.yml
+   docker compose -f docker-compose.prod.yml --profile https up -d caddy
+   ```
+3. Once the certificate is issued (watch `docker logs fieldmark-caddy-1`),
+   bind the app to localhost so all traffic goes through TLS:
+   ```bash
+   echo 'APP_BIND=127.0.0.1:8080' >> .env
    docker compose -f docker-compose.prod.yml --profile https up -d
    ```
-The app is then at `https://hr.yourdomain.com`.
+4. The app is now at `https://45.195.129.157.sslip.io` — plain `http://IP:8080`
+   is no longer reachable from outside. Deploys keep this setup automatically
+   (the pipeline enables the https profile whenever `DOMAIN` is set).
+
+### Option B: your own domain
+
+1. Point an `A` record (e.g. `hr.yourdomain.com`) at the server IP.
+2. Same as above with `DOMAIN=hr.yourdomain.com`.
+
+### Option C: free DuckDNS subdomain
+
+Create `yourname.duckdns.org` (free), point its A record at the server IP,
+then follow option B.
 
 ---
 

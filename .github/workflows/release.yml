@@ -113,7 +113,10 @@ jobs:
             sed -i '/^IMAGE_TAG=/d' .env
             echo "IMAGE_TAG=${{ env.IMAGE }}:${{ github.sha }}" >> .env
             docker compose -f docker-compose.prod.yml pull app
-            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            # Keep the Caddy TLS container when the https profile is enabled
+            # (a bare `up -d --remove-orphans` would delete it on every deploy).
+            if grep -q '^DOMAIN=..' .env; then COMPOSE_PROFILE='--profile https'; fi
+            docker compose -f docker-compose.prod.yml $COMPOSE_PROFILE up -d --remove-orphans
             sleep 6
             curl -fsS --max-time 10 http://127.0.0.1:8080/api/health
             echo ""

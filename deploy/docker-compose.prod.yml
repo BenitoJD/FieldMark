@@ -36,9 +36,10 @@ services:
     volumes:
       - appdata:/app/data
     ports:
-      # Reachable directly over http://SERVER_IP:8080 while DNS/HTTPS is pending.
-      # Once Caddy (profile "https") terminates TLS, change to "127.0.0.1:8080:8080".
-      - "8080:8080"
+      # Reachable directly over http://SERVER_IP:8080 while HTTPS is pending.
+      # Once Caddy (profile "https") terminates TLS, set APP_BIND=127.0.0.1:8080
+      # in .env so the app is only reachable through https://$DOMAIN.
+      - "${APP_BIND:-8080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/health || exit 1"]
       interval: 30s
