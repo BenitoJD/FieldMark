@@ -51,7 +51,9 @@ export async function autoCloseSessions(): Promise<void> {
   // close those whose effective close time (shift of the profile, fallback
   // default shift, fallback 23:59) is before now.
   await query(
-    `update attendance a set check_out = (a.date::timestamptz + interval '1 minute' * extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60 + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))),
+    `update attendance a set check_out = (a.date::timestamptz
+        + (extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60
+           + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))) * interval '1 minute'),
         remarks = coalesce(a.remarks, '') || $3
      from profiles p
      left join shifts s on s.id = coalesce(p.shift_id, (select id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1))
@@ -59,7 +61,8 @@ export async function autoCloseSessions(): Promise<void> {
        and a.check_out is null
        and a.date = $2
        and a.profile_id = p.id
-       and (a.date::timestamptz + interval '1 minute' * extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60 + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))) < now()
+       and (a.date::timestamptz + (extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60
+           + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))) * interval '1 minute') < now()
      returning a.id`,
     [orgId, today, MAX_TIME_REMARK],
   );
