@@ -95,7 +95,7 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile"
+          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile,deploy/backup.sh,deploy/restore.sh"
           target: /opt/fieldmark/
           strip_components: 1
 
@@ -117,4 +117,11 @@ jobs:
             sleep 6
             curl -fsS --max-time 10 http://127.0.0.1:8080/api/health
             echo ""
+            # Nightly on-VPS backup: 02:00 server time, keeps the newest two.
+            # Idempotent — replaces any previous fieldmark cron line.
+            chmod +x backup.sh restore.sh
+            mkdir -p backups
+            CRON_LINE='0 2 * * * /bin/bash /opt/fieldmark/backup.sh >> /var/log/fieldmark-backup.log 2>&1'
+            ( crontab -l 2>/dev/null | grep -vF '/opt/fieldmark/backup.sh'; echo "$CRON_LINE" ) | crontab -
+            echo "Backup cron: $(crontab -l | grep -F '/opt/fieldmark/backup.sh')"
             echo "Deploy OK — app is healthy."

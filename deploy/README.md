@@ -87,16 +87,44 @@ a one-time registry login — either pass a fine-grained PAT (read:packages) to
 echo "ghpat_xxx" | docker login ghcr.io -u YOUR_GITHUB_USERNAME --password-stdin
 ```
 
-## Backups (do this on day one)
+## Backups
+
+Automatic, nightly, on the VPS. Every deploy also (re-)installs a 02:00 cron
+job (server local time) that runs `backup.sh` and writes one folder per night
+to `/opt/fieldmark/backups/<date>/`:
+
+| File            | Contents                                            |
+|-----------------|-----------------------------------------------------|
+| `db.sql.gz`     | Full database dump, restore-ready                    |
+| `appdata.tar.gz`| Uploaded selfies, avatars, logos (the appdata volume)|
+| `env`           | Copy of `/opt/fieldmark/.env` (restore needs it)     |
+
+Only the **newest two** backup folders are kept; older ones are deleted, and
+only after the new backup has been verified — a failed run never prunes.
+The backup runs online (no downtime) and logs to
+`/var/log/fieldmark-backup.log`.
 
 ```bash
-# nightly 02:00 dump of the database into /opt/fieldmark/backups/
-( crontab -l 2>/dev/null; echo '0 2 * * * docker compose -f /opt/fieldmark/docker-compose.prod.yml exec -T db pg_dump -U gracewood gracewood_hr | gzip > /opt/fieldmark/backups/db_$(date +\%F).sql.gz && find /opt/fieldmark/backups -name "*.sql.gz" -mtime +14 -delete' ) | crontab -
-mkdir -p /opt/fieldmark/backups
+# run one now by hand, or check the latest backups
+bash /opt/fieldmark/backup.sh
+ls -la /opt/fieldmark/backups/
 ```
 
-The selfie/avatar volume lives in `/opt/fieldmark/data` (docker volume
-`appdata`) — include it in any off-site backup plan.
+### Restore
+
+```bash
+bash /opt/fieldmark/restore.sh                                # newest backup
+bash /opt/fieldmark/restore.sh /opt/fieldmark/backups/2026-11-30
+```
+
+It stops the app, restores the database and files, starts the app and
+health-checks it. The backup's `.env` lands as `.env.restored` — compare and
+replace if the server was rebuilt.
+
+**Known limit:** these backups live on the same server, so a lost server
+takes them too. Copy a folder off the box now and then
+(`scp root@SERVER_IP:/opt/fieldmark/backups/<date> ./`) for real disaster
+insurance. A provider snapshot is optional extra.
 
 ## Rollback
 
