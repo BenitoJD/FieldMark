@@ -57,7 +57,7 @@ services:
     depends_on:
       - app
     environment:
-      DOMAIN: ${DOMAIN:?set DOMAIN in .env when enabling the https profile}
+      DOMAIN: ${DOMAIN:-}   # required only when the https profile is enabled
     ports:
       - "80:80"
       - "443:443"
