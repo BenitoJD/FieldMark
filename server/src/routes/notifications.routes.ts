@@ -21,7 +21,8 @@ router.get('/', asyncHandler(async (req, res) => {
   let where = 'n.organization_id = $1';
 
   if (req.query.all === '1') {
-    throw forbidden('Requires ADMIN or HR');
+    if (!ADMIN_OR_HR.includes(user.role)) throw forbidden('Requires ADMIN or HR');
+    // org-wide: no user_id filter
   } else {
     params.push(user.id);
     where += ` and n.user_id = $${params.length}`;
