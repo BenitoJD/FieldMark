@@ -1,0 +1,73 @@
+# Grace Wood Industry HR — production stack (runs on the VPS).
+# The app image is built by GitHub Actions and pulled from GHCR.
+# Secrets and tuning live in /opt/fieldmark/.env on the server (never in git).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gracewood}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-gracewood_hr}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gracewood -d gracewood_hr"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: ${IMAGE_TAG:-ghcr.io/benitojd/fieldmark:latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-gracewood}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gracewood_hr}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      PORT: "8080"
+      NODE_ENV: production
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gracewood.example}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-gracewood123}
+      ORG_NAME: ${ORG_NAME:-Grace Wood Industry}
+      DATA_DIR: /app/data
+    volumes:
+      - appdata:/app/data
+    ports:
+      # Reachable directly over http://SERVER_IP:8080 while DNS/HTTPS is pending.
+      # Once Caddy (profile "https") terminates TLS, change to "127.0.0.1:8080:8080".
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Optional HTTPS in front of the app. Enable with:
+  #   set DOMAIN=hr.yourdomain.com in .env, then:
+  #   docker compose -f docker-compose.prod.yml --profile https up -d
+  # Requires an A record for $DOMAIN pointing at this server (ports 80+443 open).
+  caddy:
+    image: caddy:2-alpine
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env when enabling the https profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  pgdata:
+  appdata:
+  caddy_data:
+  caddy_config:

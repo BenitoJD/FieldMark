@@ -1,0 +1,120 @@
+name: Release & Deploy
+
+# On every push to main: run tests, build the linux/amd64 image, push it to
+# GitHub Container Registry, then deploy it to the VPS over SSH.
+# Deploy steps are skipped (silently) until the VPS secrets are configured.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - run: npx tsc --noEmit
+      - run: npx tsc --noEmit
+        working-directory: server
+      - run: npx vitest run
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ref.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: ref
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.ref.outputs.image }}
+            ${{ env.IMAGE }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: gate
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_SSH_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+            echo "Deploying to $VPS_USER@$VPS_HOST"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "VPS secrets not configured yet — skipping deploy."
+            echo "Add repo secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (see deploy/README.md)."
+          fi
+
+      - name: Copy deploy files to server
+        if: steps.gate.outputs.ok == 'true'
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile"
+          target: /opt/fieldmark/
+          strip_components: 1
+
+      - name: Deploy (pull image, restart, health check)
+        if: steps.gate.outputs.ok == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: IMAGE
+          script_stop: true
+          script: |
+            cd /opt/fieldmark
+            sed -i '/^IMAGE_TAG=/d' .env
+            echo "IMAGE_TAG=${{ env.IMAGE }}:${{ github.sha }}" >> .env
+            docker compose -f docker-compose.prod.yml pull app
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            sleep 6
+            curl -fsS --max-time 10 http://127.0.0.1:8080/api/health
+            echo ""
+            echo "Deploy OK — app is healthy."

@@ -1,0 +1,6 @@
+# Terminates TLS automatically via Let's Encrypt (needs ports 80 + 443 open
+# and DOMAIN set to a hostname that resolves to this server).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8080
+}

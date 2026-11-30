@@ -55,3 +55,19 @@ scripts/migrate-from-pb/exports/
 
 # Skills lock
 skills-lock.json
+
+# Recordings and demo material (large, never needed in an image)
+*.webm
+*.mp4
+*.aiff
+*.wav
+howto/
+shots/
+film/
+
+# Server build output (rebuilt inside the image)
+server/dist/
+server/data/
+
+# Runtime upload volume
+data/
