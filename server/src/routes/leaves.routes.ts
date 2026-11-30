@@ -101,6 +101,10 @@ router.post('/', asyncHandler(async (req, res) => {
   if (String(b.end_date) < String(b.start_date)) {
     throw badRequest('end_date cannot be before start_date');
   }
+  // Inclusive day count from the dates, used when the client omits total_days
+  const computedDays = Math.round(
+    (new Date(String(b.end_date)).getTime() - new Date(String(b.start_date)).getTime()) / 86400000
+  ) + 1;
 
   // Initial status: per-department workflow decides whether HR or the line
   // manager approves first; fall back to PENDING_HR without a manager.
@@ -133,7 +137,7 @@ router.post('/', asyncHandler(async (req, res) => {
     [
       orgId, subject.id, subject.name, subject.lineManagerId ?? null,
       b.applied_date ?? new Date().toISOString().slice(0, 10),
-      b.start_date, b.end_date, b.total_days ?? 1, b.type,
+      b.start_date, b.end_date, b.total_days ?? computedDays, b.type,
       b.reason ?? null, status, stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
     ],
   );
