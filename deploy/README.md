@@ -13,6 +13,44 @@ git push origin main
 
 ---
 
+## SSH access to the VPS
+
+Your Mac holds a dedicated deploy key, `~/.ssh/fieldmark_deploy`; its public
+half is authorized on the server for `root`. Log in with:
+
+```bash
+ssh -i ~/.ssh/fieldmark_deploy root@45.195.129.157
+```
+
+Or add this alias to `~/.ssh/config` and then just type `ssh fieldmark`:
+
+```
+Host fieldmark
+    HostName 45.195.129.157
+    User root
+    IdentityFile ~/.ssh/fieldmark_deploy
+    IdentitiesOnly yes
+    ServerAliveInterval 30
+```
+
+This is the same host, user and key that the GitHub repo secrets
+(`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`) hold — the deploy pipeline logs in
+with them on every push to `main`.
+
+If the server is ever rebuilt, its host key changes (SSH will warn — that is
+expected) and the key needs re-authorizing from your provider's console:
+
+```bash
+mkdir -p ~/.ssh && echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPFD9V47X5E0dhSRWU1uNuvLk3ORzDyp0Ruv9NAQSLWT fieldmark-deploy' >> /root/.ssh/authorized_keys
+```
+
+> Note: this repository is public, so the server IP above is published. The
+> box is protected by key-only SSH and a `ufw` firewall, but if you'd rather
+> not publish the IP, delete it from this file and keep it only in
+> `~/.ssh/config` and the GitHub secrets.
+
+---
+
 ## One-time setup
 
 ### 1. VPS (5 minutes, from your Mac)
