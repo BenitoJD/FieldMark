@@ -147,7 +147,12 @@ create index if not exists idx_attendance_organization_id on attendance(organiza
 create index if not exists idx_attendance_employee_date on attendance(organization_id, employee_id, date);
 create index if not exists idx_attendance_date on attendance(organization_id, date);
 create index if not exists idx_attendance_profile_id on attendance(profile_id);
-create index if not exists idx_attendance_open_sessions on attendance(profile_id, check_out)
+create index if not exists idx_attendance_open_sessions on attendance(profile_id, check_out);
+-- Backstop for the API replay guard: the same punch (person, day, check-in
+-- time) can only exist once, even if a request slips past the pre-check.
+create unique index if not exists uq_attendance_unique_punch
+  on attendance (organization_id, profile_id, date, check_in)
+  where check_in is not null
   where check_out is null;
 drop trigger if exists trg_attendance_updated on attendance;
 create trigger trg_attendance_updated before update on attendance

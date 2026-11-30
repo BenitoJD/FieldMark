@@ -53,7 +53,7 @@ router.get('/', asyncHandler(async (req, res) => {
     params.push(req.query.until);
     where += ` and a.date <= $${params.length}`;
   }
-  const maxRows = Math.min(parseInt(String(req.query.maxRows ?? '5000'), 10) || 5000, 20000);
+  const maxRows = Math.max(1, Math.min(parseInt(String(req.query.maxRows ?? '5000'), 10) || 5000, 20000));
   params.push(maxRows);
 
   const { rows } = await query(
@@ -149,6 +149,21 @@ router.post('/', asyncHandler(async (req, res) => {
     const allowedDates = new Set([new Date().toISOString().slice(0, 10), orgTodayRow.rows[0].today]);
     if (!allowedDates.has(String(b.date))) {
       throw badRequest('Employees can only record attendance for today');
+    }
+  }
+
+  // Replay guard: the offline queue can re-deliver the same punch after it
+  // already landed. An exact duplicate (same person, day, check-in time)
+  // must not create a second session. (Backstopped by a partial unique index.)
+  if (b.check_in) {
+    const dup = await query(
+      `select id from attendance
+       where organization_id = $1 and profile_id = $2 and date = $3::date and check_in = $4::timestamptz
+       limit 1`,
+      [orgId, subject.id, b.date, b.check_in],
+    );
+    if (dup.rows[0]) {
+      return res.status(409).json({ error: 'Duplicate punch — already recorded' });
     }
   }
   const { rows } = await query(

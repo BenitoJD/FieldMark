@@ -39,6 +39,14 @@ async function main(): Promise<void> {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
 
+  // Baseline security headers (static files included).
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    next();
+  });
+
   // CORS: the SPA may live on a different origin in dev; in production the
   // same server usually serves it, making CORS moot.
   app.use(cors({
@@ -92,7 +100,7 @@ async function main(): Promise<void> {
     const name = (err as any)?.name ?? '';
     const code = (err as any)?.code ?? '';
     // Malformed JWTs → 401; invalid uuid / bad enum casts → 400
-    if (err instanceof multer.MulterError || /Only image uploads are allowed/.test(String((err as any)?.message ?? ''))) {
+    if (err instanceof multer.MulterError || /Only .*images are allowed/.test(String((err as any)?.message ?? ''))) {
       return res.status(400).json({ error: (err as Error).message });
     }
     if (name === 'JsonWebTokenError' || name === 'TokenExpiredError') {

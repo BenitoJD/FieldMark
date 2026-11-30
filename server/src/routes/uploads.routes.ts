@@ -86,6 +86,12 @@ const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
+    // Extension whitelist: SVG (image/svg+xml) can carry scripts and would
+    // be served same-origin from /files/* — a stored-XSS vector. Only safe
+    // raster formats are accepted (the SPA converts uploads to WebP anyway).
+    if (!/\.(png|jpe?g|webp)$/i.test(file.originalname)) {
+      return cb(new Error('Only PNG, JPG or WebP images are allowed'));
+    }
     if (/^image\//.test(file.mimetype)) return cb(null, true);
     cb(new Error('Only image uploads are allowed'));
   },

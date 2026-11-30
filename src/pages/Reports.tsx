@@ -9,6 +9,7 @@ import { hrService } from '../services/hrService';
 import { organizationService } from '../services/organization.service';
 import { User, Employee, Attendance, LeaveRequest, AppConfig, Holiday, Shift, EmployeeAttendanceSummary } from '../types';
 import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries, findEmployee, toLocalYMD } from '../utils/attendanceUtils';
+import { csvCell } from '../utils/csv';
 import HelpButton from '../components/onboarding/HelpButton';
 import { useToast } from '../context/ToastContext';
 
@@ -337,7 +338,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     setTimeout(() => {
       const cleanData = getCleanReportData();
       const headers = Object.keys(cleanData[0]).join(",");
-      const rows = cleanData.map(obj => Object.values(obj).map(val => `"${String(val).replace(/"/g, '""')}"`).join(","));
+      const rows = cleanData.map(obj => Object.values(obj).map(val => csvCell(val)).join(","));
       const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + headers + "\n" + rows.join("\n");
       const link = document.createElement("a");
       link.setAttribute("href", encodeURI(csvContent));
@@ -473,7 +474,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         s.employeeId, s.employeeName, s.department, s.designation,
         s.totalWorkingDays, s.presentDays, s.absentDays, s.lateDays,
         s.leaveDays, s.halfDays, `${s.attendancePercentage}%`
-      ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+      ].map(v => csvCell(v)).join(','));
       const csvContent = 'data:text/csv;charset=utf-8,﻿' + headers.join(',') + '\n' + rows.join('\n');
       const link = document.createElement('a');
       link.setAttribute('href', encodeURI(csvContent));

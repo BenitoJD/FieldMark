@@ -2,7 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db';
 import { signAccessToken, signRefreshToken, verifyToken, requireAuth, JwtPayload, AuthUser } from '../auth';
-import { asyncHandler, badRequest, unauthorized } from '../util';
+import { asyncHandler, badRequest, unauthorized, loginGuard, noteLoginFailure, clearLoginFailures } from '../util';
 
 const router = Router();
 
@@ -82,7 +82,7 @@ async function loadUser(id: string): Promise<AuthUser | null> {
  * POST /api/auth/login — email + password.
  * Rejects unverified, deactivated accounts and empty passwords.
  */
-router.post('/login', asyncHandler(async (req, res) => {
+router.post('/login', loginGuard, asyncHandler(async (req, res) => {
   const { email, password } = req.body ?? {};
   if (!email || !password) throw badRequest('Email and password are required');
 
@@ -92,12 +92,25 @@ router.post('/login', asyncHandler(async (req, res) => {
     [String(email).trim()],
   );
   const account = rows[0];
-  if (!account || !account.password_hash) throw unauthorized('Invalid email or password');
-  if (account.status === 'INACTIVE') throw unauthorized('Account is deactivated. Contact your administrator.');
-  if (!account.verified) throw unauthorized('Account is not verified. Contact your administrator.');
+  if (!account || !account.password_hash) {
+    noteLoginFailure(req);
+    throw unauthorized('Invalid email or password');
+  }
+  if (account.status === 'INACTIVE') {
+    noteLoginFailure(req);
+    throw unauthorized('Account is deactivated. Contact your administrator.');
+  }
+  if (!account.verified) {
+    noteLoginFailure(req);
+    throw unauthorized('Account is not verified. Contact your administrator.');
+  }
 
   const ok = await bcrypt.compare(String(password), account.password_hash);
-  if (!ok) throw unauthorized('Invalid email or password');
+  if (!ok) {
+    noteLoginFailure(req);
+    throw unauthorized('Invalid email or password');
+  }
+  clearLoginFailures(req);
 
   const user = await loadUser(account.id);
   if (!user) throw unauthorized('Invalid email or password');

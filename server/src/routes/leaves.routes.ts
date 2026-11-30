@@ -101,6 +101,13 @@ router.post('/', asyncHandler(async (req, res) => {
   if (String(b.end_date) < String(b.start_date)) {
     throw badRequest('end_date cannot be before start_date');
   }
+  // A bogus total_days would corrupt leave balances downstream.
+  if (b.total_days !== undefined && b.total_days !== null) {
+    const days = Number(b.total_days);
+    if (!Number.isFinite(days) || days <= 0 || days > 366) {
+      throw badRequest('total_days must be a positive number (max 366)');
+    }
+  }
   // Inclusive day count from the dates, used when the client omits total_days
   const computedDays = Math.round(
     (new Date(String(b.end_date)).getTime() - new Date(String(b.start_date)).getTime()) / 86400000
