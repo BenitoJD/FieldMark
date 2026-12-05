@@ -105,8 +105,9 @@ jobs:
             echo "Add repo secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (see docs/production/DEPLOYMENT.md)."
           fi
 
-      # Server-side runtime files. strip_components=2 flattens both source
-      # trees into /opt/fieldmark/ (deploy/* and scripts/production/restore-drill.sh).
+      # Server-side runtime files. strip_components must equal the number of
+      # leading path segments per source tree, so the two trees are copied in
+      # separate steps (deploy/* -> strip 1, scripts/production/* -> strip 2).
       - name: Copy deploy files to server
         if: steps.gate.outputs.ok == 'true'
         uses: appleboy/scp-action@v0.1.7
@@ -114,7 +115,18 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile,deploy/backup.sh,deploy/restore.sh,scripts/production/restore-drill.sh"
+          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile,deploy/backup.sh,deploy/restore.sh"
+          target: /opt/fieldmark/
+          strip_components: 1
+
+      - name: Copy restore-drill script to server
+        if: steps.gate.outputs.ok == 'true'
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "scripts/production/restore-drill.sh"
           target: /opt/fieldmark/
           strip_components: 2
 
@@ -134,12 +146,28 @@ jobs:
             sed -i '/^IMAGE_TAG=/d' .env
             echo "IMAGE_TAG=${{ needs.image.outputs.tag }}" >> .env
 
-            # 2. Pull + recreate. Keep the Caddy TLS container when the https
-            #    profile is enabled (a bare up -d could orphan it).
+            # 2. Validate the compose file against this server's .env before
+            #    touching running containers (fails fast on missing secrets).
+            docker compose --env-file .env -f docker-compose.prod.yml config -q
+
             docker compose -f docker-compose.prod.yml pull app
             COMPOSE_PROFILE=""
             if grep -q '^DOMAIN=..' .env; then COMPOSE_PROFILE="--profile https"; fi
+
+            # 2b. The app container is non-root (uid 1000) since the hardening
+            #     pass, but the uploads volume may have been created by older
+            #     root-run containers — migrate ownership before start.
+            APP_VOL="$(basename "$PWD")_appdata"
+            if docker volume inspect "$APP_VOL" >/dev/null 2>&1; then
+              docker run --rm -v "$APP_VOL:/d" alpine:3.20 sh -c 'chown -R 1000:1000 /d && chmod -R u+rwX /d'
+            fi
+
             docker compose -f docker-compose.prod.yml $COMPOSE_PROFILE up -d --remove-orphans
+            # Recreate Caddy so a changed Caddyfile is applied (TLS data volume
+            # keeps existing certificates, so this is a brief restart at most).
+            if [ -n "$COMPOSE_PROFILE" ]; then
+              docker compose -f docker-compose.prod.yml $COMPOSE_PROFILE up -d --force-recreate --no-deps caddy
+            fi
 
             # 3. Local health check (app port is loopback-bound; /api/ready also
             #    pings the database). Retries tolerate a slow first boot.
@@ -182,8 +210,13 @@ jobs:
             chmod +x backup.sh restore.sh restore-drill.sh
             mkdir -p backups
             CRON_LINE='0 2 * * * /bin/bash /opt/fieldmark/backup.sh >> /var/log/fieldmark-backup.log 2>&1'
-            ( crontab -l 2>/dev/null | grep -vF '/opt/fieldmark/backup.sh'; echo "$CRON_LINE" ) | crontab -
-            echo "Backup cron: $(crontab -l | grep -F '/opt/fieldmark/backup.sh')"
+            if command -v crontab >/dev/null 2>&1; then
+              # `|| true` keeps set -e happy when grep finds no existing line.
+              ( crontab -l 2>/dev/null | grep -vF '/opt/fieldmark/backup.sh' || true; echo "$CRON_LINE" ) | crontab -
+              echo "Backup cron: $(crontab -l 2>/dev/null | grep -F '/opt/fieldmark/backup.sh' || true)"
+            else
+              echo "WARN: crontab not installed — enable deploy/systemd/fieldmark-backup.timer instead"
+            fi
 
             docker compose -f docker-compose.prod.yml ps
             echo "Deploy OK — ${{ needs.image.outputs.tag }}"
