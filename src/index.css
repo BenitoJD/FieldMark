@@ -780,3 +780,15 @@ html.dark .dl-cta-pulse::after {
 .dark .admin-verify-panel [style*="background-color: rgb(245, 245, 245)"] { background-color: #334155 !important; }
 .dark .admin-verify-panel [style*="color: rgb(51, 51, 51)"],
 .dark .admin-verify-panel [style*="color: rgb(102, 102, 102)"] { color: #cbd5e1 !important; }
+
+/* ===== Native form control theming =====
+ * Without color-scheme the OS renders <select> dropdown lists, date pickers
+ * and scrollbars in LIGHT mode even when the app is dark — the dark theme then
+ * paints white option text on that light popup (unreadable). Align the native
+ * widgets with the active theme and color <option> explicitly for Chromium.
+ */
+:root { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+select option { background-color: #ffffff; color: #0f172a; }
+.dark select option { background-color: #1e293b; color: #f1f5f9; }
+.dark select optgroup { background-color: #1e293b; color: #cbd5e1; }

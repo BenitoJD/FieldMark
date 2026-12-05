@@ -453,12 +453,12 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
 
       {/* Filter Bar */}
       <div className="bg-white p-6 rounded-xl border border-slate-50 shadow-sm space-y-4">
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="relative flex-[2]">
+        <div className="flex flex-col lg:flex-row lg:flex-wrap gap-4">
+          <div className="relative flex-[2] min-w-[240px]">
             <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
             <input 
               type="text" 
-              placeholder="Search by name, date or status..."
+              placeholder="Search records…"
               aria-label="Search attendance records by name, date or status"
               className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-primary-light"
               value={searchTerm}
@@ -468,7 +468,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
           
           {isAuditMode && (
             <>
-              <div className="relative flex-1">
+              <div className="relative flex-1 min-w-[200px]">
                 <Users className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                 <select 
                   aria-label={isAdmin ? 'Filter by employee' : 'Filter by managed staff member'}
@@ -483,7 +483,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 </select>
               </div>
               {isAdmin && (
-                <div className="relative flex-1">
+                <div className="relative flex-1 min-w-[200px]">
                   <Building className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                   <select 
                     aria-label="Filter by department"
