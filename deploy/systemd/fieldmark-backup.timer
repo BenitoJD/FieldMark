@@ -1,0 +1,15 @@
+# Grace Wood Industry HR — nightly backup timer (02:00 UTC).
+# Enable with: systemctl enable --now fieldmark-backup.timer
+# Runs fieldmark-backup.service; Persistent=true catches up after downtime.
+[Unit]
+Description=Nightly Grace Wood Industry HR backup timer
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+RandomizedDelaySec=300
+AccuracySec=1min
+Persistent=true
+Unit=fieldmark-backup.service
+
+[Install]
+WantedBy=timers.target

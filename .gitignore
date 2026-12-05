@@ -79,3 +79,9 @@ android/build/
 android/.gradle/
 assets/
 data/
+
+# Runtime user media (avatars, selfies) — PII, never commit
+server/data/
+
+# Local test evidence (contains PII screenshots)
+gui-test-screenshots/

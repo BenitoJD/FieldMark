@@ -127,7 +127,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
             <>
               {/* Preferences Header */}
               <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-100">
-                <button onClick={() => setShowPrefs(false)} className="p-1 rounded-lg hover:bg-slate-100 transition-colors">
+                <button onClick={() => setShowPrefs(false)} aria-label="Back to notifications" title="Back" className="p-1 rounded-lg hover:bg-slate-100 transition-colors">
                   <ArrowLeft size={16} className="text-slate-500" />
                 </button>
                 <h3 className="font-semibold text-sm text-slate-800">Notification Preferences</h3>

@@ -21,6 +21,11 @@ interface LeaveProps {
 const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
   const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
   const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
+  // EMPLOYEE accounts cannot read GET /api/employees (403). Only managerial
+  // roles need the directory list here (to resolve direct reports); employees
+  // still get their own requests/balance and see a manager hub when they lead
+  // a team (detected from teams/leaves below).
+  const canListEmployees = isAdmin || isManager;
 
   // Subscription check
   const { canPerformAction } = useSubscription();
@@ -38,15 +43,16 @@ const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
       const [fetchedLeaves, userBalance, emps, tms] = await Promise.all([
         hrService.getLeaves(),
         hrService.getLeaveBalance(user.id),
-        hrService.getEmployees(),
+        canListEmployees ? hrService.getEmployees() : Promise.resolve([] as Employee[]),
         hrService.getTeams(),
       ]);
       setLeaves(fetchedLeaves);
       setBalance(userBalance);
       setEmployees(emps);
       setTeams(tms);
-    } catch (e) { 
-      console.error("Refresh failed", e); 
+    } catch (e: any) { 
+      // 403 is an expected authorization outcome for lower roles — stay quiet.
+      if (e?.status !== 403) console.error("Refresh failed", e); 
     } finally { 
       setIsInitializing(false); 
     }

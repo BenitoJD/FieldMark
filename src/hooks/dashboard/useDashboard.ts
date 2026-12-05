@@ -1,8 +1,10 @@
 
+import { todayYMD } from '../../utils/date';
 import { useState, useEffect } from 'react';
 import { hrService } from '../../services/hrService';
 import { Employee, Attendance, LeaveBalance, Holiday, Team, AppConfig, LeaveWorkflow, CustomLeaveType } from '../../types';
 import { DEFAULT_LEAVE_TYPES } from '../../constants';
+import { setOrgTimeZone } from '../../utils/date';
 
 export interface DashboardData {
   freshUser: Employee;
@@ -28,9 +30,13 @@ export const useDashboard = (user: any) => {
     const fetchData = async () => {
       setIsLoading(true);
       try {
-        const today = new Date().toISOString().split('T')[0];
+        const today = todayYMD();
         const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
         const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
+        // EMPLOYEE accounts cannot read GET /api/employees (403). Only roles
+        // allowed to list the directory fetch it; everyone else derives their
+        // team / manager from the auth profile returned by /api/auth/me.
+        const canListEmployees = isAdmin || isManager;
 
         // Dashboard only uses today's attendance (to count "present today").
         // Previously this pulled 30 days × whole-org = thousands of rows just
@@ -40,7 +46,7 @@ export const useDashboard = (user: any) => {
         const [active, balance, emps, leaves, hols, atts, teams, config, wfs, leaveTypes] = await Promise.all([
           hrService.getActiveAttendance(user.id),
           hrService.getLeaveBalance(user.id),
-          hrService.getEmployees(),
+          canListEmployees ? hrService.getEmployees() : Promise.resolve([] as Employee[]),
           hrService.getLeaves(),
           hrService.getHolidays(),
           hrService.getAttendance({ since: today, until: today, maxRows: 500, skipSelfieUrls: true }),
@@ -50,8 +56,12 @@ export const useDashboard = (user: any) => {
           hrService.getLeaveTypes()
         ]);
 
-        // CRITICAL: Find fresh user record
-        const me = emps.find(e => e.id === user.id) || user;
+        // Organization timezone drives all calendar-date keys (attendance, leave).
+        setOrgTimeZone(config?.timezone);
+
+        // Prefer the fresh employee record when the role may list it; otherwise
+        // the auth user object already carries teamName/lineManagerName.
+        const me = (emps.find(e => e.id === user.id) || user) as Employee;
 
         // 1. Calculate Stats
         const myUsedLeaves = leaves
@@ -84,7 +94,9 @@ export const useDashboard = (user: any) => {
           // If I lead one, show that team name. If I lead none but have reports, show "Direct Reports".
           teamInfo = myLedTeams.length > 0 ? myLedTeams[0] : null;
         } else {
-          // Employee: See peers in same team
+          // Employee: peers are not fetchable (no directory access) — counts
+          // degrade to 0 rather than firing a 403. Team/manager names below
+          // come from the auth profile.
           visibleEmployees = emps.filter(e => me.teamId && e.teamId === me.teamId);
         }
 
@@ -117,8 +129,10 @@ export const useDashboard = (user: any) => {
           leaveTypes: leaveTypes || DEFAULT_LEAVE_TYPES
         });
 
-      } catch (err) {
-        console.error("Dashboard data fetch failed", err);
+      } catch (err: any) {
+        // 403 can still happen mid-session (role change / stale token) and is
+        // an expected authorization outcome — don't spam the console.
+        if (err?.status !== 403) console.error("Dashboard data fetch failed", err);
       } finally {
         setIsLoading(false);
       }

@@ -1,3 +1,4 @@
+import { todayYMD } from '../utils/date';
 import { hrService } from './hrService';
 import { Attendance, LeaveRequest } from '../types';
 
@@ -18,7 +19,7 @@ export const employeeService = {
       employeeName: user.name,
       lineManagerId: me?.lineManagerId,
       status: 'PENDING_MANAGER',
-      appliedDate: new Date().toISOString()
+      appliedDate: todayYMD()
     });
   }
 };

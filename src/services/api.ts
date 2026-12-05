@@ -8,8 +8,12 @@
  *   - File URL builders (public files, tokenized selfie downloads)
  */
 
+// Build-time constant injected by vite.config.ts (defaults to "" in production
+// builds => same-origin; explicit VITE_API_URL only for split-origin deploys).
+declare const __API_URL__: string | undefined;
 const API_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? window.location.origin;
+  (typeof __API_URL__ === 'string' && __API_URL__) ||
+  window.location.origin;
 
 const TOKEN_KEY = 'gw-auth-tokens';
 
@@ -47,6 +51,17 @@ export function isApiConfigured(): boolean {
 }
 
 // --- errors ------------------------------------------------------------------
+
+/** Dispatched on window when a request fails with a network error or 5xx. */
+export const API_ERROR_EVENT = 'gw-api-error';
+
+function notifyApiError(status: number, path: string, message?: string): void {
+  try {
+    window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: { status, path, message } }));
+  } catch {
+    /* no window (SSR/tests) */
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -126,7 +141,14 @@ export async function apiFetch<T = any>(path: string, options: RequestOptions = 
     return fetch(`${API_URL}${path}`, init);
   };
 
-  let res = await doFetch();
+  let res: Response;
+  try {
+    res = await doFetch();
+  } catch (err) {
+    // Fetch-level failure (offline, DNS, CORS) — let the UI surface it globally.
+    notifyApiError(0, path, err instanceof Error ? err.message : String(err));
+    throw err;
+  }
 
   // 401 → try one refresh + retry (unless this call opted out).
   if (res.status === 401 && !noAuthRetry) {
@@ -142,6 +164,7 @@ export async function apiFetch<T = any>(path: string, options: RequestOptions = 
       const data = await res.json();
       if (data?.error) message = data.error;
     } catch { /* non-JSON error body */ }
+    if (res.status >= 500) notifyApiError(res.status, path, message);
     throw new ApiError(res.status, message);
   }
 
@@ -212,6 +235,7 @@ export function buildUserFromProfile(profile: any): import('../types').User {
     lineManagerId: profile.line_manager_id || profile.lineManagerId || undefined,
     teamName: profile.team_name || profile.teamName || undefined,
     lineManagerName: profile.line_manager_name || profile.lineManagerName || undefined,
+    shiftName: profile.shift_name || profile.shiftName || undefined,
     shiftId: profile.shift_id || profile.shiftId || undefined,
     avatar: getFileUrl(profile.avatar),
   };

@@ -9,6 +9,7 @@ import { useAttendance } from '../hooks/attendance/useAttendance';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { NO_LOCATION_ADDRESS, addNoLocationRemark, buildNoLocationRemarks, stripNoLocationRemark } from '../utils/attendanceUtils';
+import { preflightNativePermissions } from '../utils/nativePermissions';
 
 // UI Components
 import { AttendanceHeader } from '../components/attendance/AttendanceHeader';
@@ -27,7 +28,7 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
 
   // 1. Logic Hooks
   const {
-    currentTime, activeRecord, appConfig, isLoading, status, submitPunch
+    currentTime, activeRecord, appConfig, isLoading, status, submitPunch, pendingSyncCount
   } = useAttendance(user, onFinish);
 
   const {
@@ -87,8 +88,13 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
     if (isLoading || cameraInitialized.current) return;
     cameraInitialized.current = true;
 
-    if (!isCheckOut) detectLocation(true);
-    startCamera('user');
+    // Pre-flight the Android runtime permissions (location + camera) first:
+    // requesting both web APIs at once fires two overlapping WebView
+    // PermissionRequests and crashes Capacitor's chrome client.
+    preflightNativePermissions(['location', 'camera']).finally(() => {
+      if (!isCheckOut) detectLocation(true);
+      startCamera('user');
+    });
   }, [isLoading]);
 
   // Update duty type when autoStart or activeRecord changes (no camera restart)
@@ -161,6 +167,15 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         currentTime={currentTime}
         onBack={handleBack}
       />
+
+      {/* Offline queue indicator: punches saved while the API was unreachable
+          stay here until they are replayed (no duplicate records). */}
+      {pendingSyncCount > 0 && (
+        <div role="status" className="mx-auto mt-3 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+          {pendingSyncCount} saved {pendingSyncCount === 1 ? 'punch' : 'punches'} waiting to sync
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col items-center justify-center px-6 min-h-0">
         <CameraFeed

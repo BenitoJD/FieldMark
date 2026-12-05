@@ -8,8 +8,9 @@ if (!rootElement) {
   throw new Error("Could not find root element to mount to");
 }
 
-// NOTE: Service worker registration, beforeinstallprompt, and appinstalled listeners
-// are all in index.html (inline script) to avoid race conditions with ESM module loading.
+// NOTE: Service worker registration lives in useServiceWorker() (React hook);
+// PWA install-prompt listeners live in /boot.js (loaded from <head>, external so
+// a strict Content-Security-Policy can be used in production).
 
 try {
   const root = ReactDOM.createRoot(rootElement);

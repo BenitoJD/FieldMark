@@ -2,7 +2,7 @@
 import { clientsClaim } from 'workbox-core';
 import { precacheAndRoute, cleanupOutdatedCaches } from 'workbox-precaching';
 import { registerRoute, NavigationRoute } from 'workbox-routing';
-import { NetworkOnly, NetworkFirst, CacheFirst, StaleWhileRevalidate } from 'workbox-strategies';
+import { NetworkOnly, NetworkFirst, CacheFirst } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 import { CacheableResponsePlugin } from 'workbox-cacheable-response';
 
@@ -25,6 +25,13 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Auth endpoints — never cache (tokens, sessions, password changes).
 registerRoute(
   ({ url }) => /^\/api\/auth\//.test(url.pathname),
+  new NetworkOnly(),
+);
+
+// Private uploads (selfies/avatars/org logos) — never persisted in Cache
+// Storage: they are user-scoped media, not app assets.
+registerRoute(
+  ({ url, request }) => request.method === 'GET' && /^\/api\/uploads\//.test(url.pathname),
   new NetworkOnly(),
 );
 
@@ -53,23 +60,6 @@ registerRoute(
     plugins: [
       new ExpirationPlugin({ maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 30 }),
       new CacheableResponsePlugin({ statuses: [200] }),
-    ],
-  }),
-);
-
-// Google Fonts stylesheets
-registerRoute(
-  ({ url }) => url.origin === 'https://fonts.googleapis.com',
-  new StaleWhileRevalidate({ cacheName: 'google-fonts-stylesheets' }),
-);
-
-// Google Fonts webfonts
-registerRoute(
-  ({ url }) => url.origin === 'https://fonts.gstatic.com',
-  new CacheFirst({
-    cacheName: 'google-fonts-webfonts',
-    plugins: [
-      new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 }),
     ],
   }),
 );

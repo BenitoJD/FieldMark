@@ -1,4 +1,5 @@
 
+import { toYMD } from '../../utils/date';
 import React, { useState, useEffect } from 'react';
 import { Plus, Calendar, AlertTriangle, Send, RefreshCw, X, AlertCircle, Info } from 'lucide-react';
 import { employeeService } from '../../services/employeeService';
@@ -92,7 +93,7 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
 
     while (iterator <= stop) {
       const dayName = iterator.toLocaleDateString('en-US', { weekday: 'long' });
-      const dateStr = iterator.toISOString().split('T')[0];
+      const dateStr = toYMD(iterator);
 
       // 1. Check if it is a defined Working Day (per-employee shift > global config)
       const isWorkDay = workingDays.includes(dayName);
@@ -216,7 +217,7 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
           <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
               <h3 className="text-xl font-semibold uppercase tracking-tight">Submit Leave</h3>
-              <button onClick={() => setShowForm(false)}><X size={28} /></button>
+              <button onClick={() => setShowForm(false)} aria-label="Close leave form" title="Close"><X size={28} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-10 space-y-8">
               {error && <div className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2"><AlertCircle size={16}/>{error}</div>}
@@ -260,7 +261,7 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
 
               <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Reason</label>
-                 <textarea required placeholder="Reason for absence..." className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-3xl font-bold text-sm min-h-[100px] outline-none focus:ring-4 focus:ring-primary-light" value={formData.reason} onChange={e => setFormData({...formData, reason: e.target.value})} />
+                 <textarea required aria-label="Reason for absence" placeholder="Reason for absence..." className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-3xl font-bold text-sm min-h-[100px] outline-none focus:ring-4 focus:ring-primary-light" value={formData.reason} onChange={e => setFormData({...formData, reason: e.target.value})} />
               </div>
 
               <button type="submit" disabled={isProcessing || calculatedDays > getAvailableBalance(formData.type)} className="w-full py-5 bg-primary text-white rounded-[32px] font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed hover:bg-primary-hover">

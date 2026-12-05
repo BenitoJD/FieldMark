@@ -3,9 +3,9 @@ import path from 'path';
 import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
-import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken } from '../auth';
+import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken, isTokenRevoked } from '../auth';
 import { asyncHandler, badRequest, notFound, unauthorized, HttpError } from '../util';
-import { query } from '../db';
+import { query, getOrgId } from '../db';
 
 const router = Router();
 
@@ -19,29 +19,38 @@ const AVATAR_DIR = path.join(env.dataDir, 'avatars');
 const LOGO_DIR = path.join(env.dataDir, 'logos');
 const SELFIE_DIR = path.join(env.dataDir, 'selfies');
 
-for (const dir of [AVATAR_DIR, LOGO_DIR, SELFIE_DIR]) {
-  fs.mkdirSync(dir, { recursive: true });
+// Create the storage tree at boot with sane permissions: selfie captures are
+// private (0700), avatars/logos are public-ish (0750). Existing directories are
+// tightened by ensureDataDirs() in index.ts (git checkouts ship them 0755).
+for (const [dir, mode] of [
+  [env.dataDir, 0o750],
+  [AVATAR_DIR, 0o750],
+  [LOGO_DIR, 0o750],
+  [SELFIE_DIR, 0o700],
+] as Array<[string, number]>) {
+  fs.mkdirSync(dir, { recursive: true, mode });
 }
 
 const storage = multer.diskStorage({
   destination: (req, _file, cb) => {
     if (req.path.startsWith('/avatar')) {
-      const profileId = String(req.body?.profileId ?? req.query.profileId ?? 'tmp');
-      // Authorize BEFORE any disk write: only self or ADMIN/HR may upload
-      // into a profile's avatar folder (the handler re-checks the DB path).
-      const isPrivileged = req.user && ADMIN_OR_HR.includes(req.user.role);
-      if (req.user && profileId !== req.user.id && !isPrivileged) {
-        cb(Object.assign(new HttpError(404, 'Avatar not found'), {}), '');
+      // authorizeAvatarUpload has already validated the target profile; only
+      // write to its folder once that check passed (no orphan files for
+      // missing/foreign profileIds).
+      const profileId = String((req as any).avatarProfileId ?? '');
+      if (!UUID_RE.test(profileId)) {
+        cb(new HttpError(400, 'profileId is required'), '');
         return;
       }
       const dir = path.join(AVATAR_DIR, profileId);
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o750 });
       cb(null, dir);
     } else if (req.path.startsWith('/logo')) {
       cb(null, LOGO_DIR);
     } else if (req.path.startsWith('/selfie/')) {
       const dir = path.join(SELFIE_DIR, String(req.params.recordId));
-      fs.mkdirSync(dir, { recursive: true });
+      // Private captures: only the app user may traverse into this folder.
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       cb(null, dir);
     } else {
       cb(new Error('Unknown upload kind'), '');
@@ -57,6 +66,71 @@ const storage = multer.diskStorage({
 });
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ── upload content validation ───────────────────────────────────────────────
+// The extension + MIME whitelist is not enough on its own: a renamed text or
+// executable file would pass it. After multer has stored the upload, the first
+// bytes are checked against the PNG/JPEG/WebP signatures; an invalid file is
+// deleted (and its now-empty per-record folder removed) BEFORE the request is
+// rejected, so nothing invalid is ever persisted or served.
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const JPEG_SIGNATURE = Buffer.from([0xff, 0xd8, 0xff]);
+
+function looksLikePng(header: Buffer): boolean {
+  return (
+    header.length >= PNG_SIGNATURE.length &&
+    header.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+  );
+}
+
+function looksLikeJpeg(header: Buffer): boolean {
+  return (
+    header.length >= JPEG_SIGNATURE.length &&
+    header.subarray(0, JPEG_SIGNATURE.length).equals(JPEG_SIGNATURE)
+  );
+}
+
+function looksLikeWebp(header: Buffer): boolean {
+  return (
+    header.length >= 12 &&
+    header.toString('ascii', 0, 4) === 'RIFF' &&
+    header.toString('ascii', 8, 12) === 'WEBP'
+  );
+}
+
+/** Delete a rejected upload and any per-record folder it created. */
+async function removeUploadedFile(file: Express.Multer.File): Promise<void> {
+  await fs.promises.unlink(file.path).catch(() => { /* already gone */ });
+  const parent = path.dirname(file.path);
+  // Only per-profile / per-record folders are ours to remove; the top-level
+  // logos/avatars dirs must survive (multer does not create them).
+  if (path.dirname(parent) === AVATAR_DIR || path.dirname(parent) === SELFIE_DIR) {
+    await fs.promises.rmdir(parent).catch(() => { /* not empty */ });
+  }
+}
+
+/** Reject (400) anything whose bytes are not a real PNG, JPEG or WebP image. */
+async function assertImageContent(file: Express.Multer.File | undefined): Promise<void> {
+  if (!file) throw badRequest('file is required');
+  let header = Buffer.alloc(0);
+  try {
+    const handle = await fs.promises.open(file.path, 'r');
+    try {
+      const buffer = Buffer.alloc(12);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      header = buffer.subarray(0, bytesRead);
+    } finally {
+      await handle.close();
+    }
+  } catch {
+    await removeUploadedFile(file);
+    throw badRequest('Uploaded file could not be read');
+  }
+  if (!looksLikePng(header) && !looksLikeJpeg(header) && !looksLikeWebp(header)) {
+    await removeUploadedFile(file);
+    throw badRequest('Uploaded file is not a valid PNG, JPEG or WebP image');
+  }
+}
 
 /**
  * POST /api/uploads/selfie/:recordId authorization — runs BEFORE multer so
@@ -97,6 +171,35 @@ const upload = multer({
   },
 });
 
+
+/**
+ * POST /api/uploads/avatar pre-flight — runs BEFORE multer so not a single
+ * byte is written for a missing/foreign profileId (previously the file landed
+ * on disk and a 200 was returned for a profile that did not exist).
+ */
+async function authorizeAvatarUpload(req: any, _res: any, next: any) {
+  try {
+    const raw = req.query?.profileId ?? req.body?.profileId;
+    const profileId = typeof raw === 'string'
+      ? raw.trim()
+      : Array.isArray(raw) ? String(raw[0] ?? '').trim() : '';
+    if (!profileId) throw badRequest('profileId is required');
+    if (!UUID_RE.test(profileId)) throw notFound('Avatar not found');
+    const isPrivileged = !!req.user && ADMIN_OR_HR.includes(req.user.role);
+    if (!isPrivileged && profileId !== req.user?.id) throw notFound('Avatar not found');
+    const orgId = await getOrgId();
+    const { rows } = await query(
+      'select id from profiles where id = $1 and organization_id = $2 limit 1',
+      [profileId, orgId],
+    );
+    if (!rows[0]) throw notFound('Avatar not found');
+    req.avatarProfileId = profileId;
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
 // ── public files (avatars, logos) are served statically by index.ts at
 //    /files/avatars and /files/logos — they are not routed here.
 
@@ -104,16 +207,30 @@ const upload = multer({
  * POST /api/uploads/avatar?profileId=... — multipart image.
  * Users may only upload their own avatar; ADMIN/HR may upload for anyone.
  */
-router.post('/avatar', requireAuth, upload.single('file'), asyncHandler(async (req, res) => {
-  if (!req.file) throw badRequest('file is required');
-  const profileId = String(req.body?.profileId ?? req.query.profileId ?? '');
-  if (!profileId) throw badRequest('profileId is required');
-  const isPrivileged = ADMIN_OR_HR.includes(req.user!.role);
-  if (!isPrivileged && profileId !== req.user!.id) {
+router.post('/avatar', requireAuth, authorizeAvatarUpload, upload.single('file'), asyncHandler(async (req, res) => {
+  const profileId = String((req as any).avatarProfileId ?? '');
+  await assertImageContent(req.file);
+  const uploaded = req.file!;
+  if (!profileId) {
+    await removeUploadedFile(uploaded);
     throw notFound('Avatar not found');
   }
-  const relPath = `avatars/${profileId}/${req.file.filename}`;
-  await query('update profiles set avatar = $1 where id = $2', [relPath, profileId]);
+  // Remove the freshly written file (and the now-empty folder) if the row
+  // disappeared between the pre-flight check and here — never leave orphans.
+  const cleanupOrphan = async () => {
+    await fs.promises.unlink(uploaded.path).catch(() => { /* already gone */ });
+    await fs.promises.rmdir(path.dirname(uploaded.path)).catch(() => { /* not empty */ });
+  };
+  const relPath = 'avatars/' + profileId + '/' + uploaded.filename;
+  const orgId = await getOrgId();
+  const { rowCount } = await query(
+    'update profiles set avatar = $1 where id = $2 and organization_id = $3',
+    [relPath, profileId, orgId],
+  );
+  if (rowCount === 0) {
+    await cleanupOrphan();
+    throw notFound('Avatar not found');
+  }
   res.json({ path: relPath });
 }));
 
@@ -122,10 +239,21 @@ router.post('/avatar', requireAuth, upload.single('file'), asyncHandler(async (r
  * Returns the storage path for the org logo.
  */
 router.post('/logo', requireAuth, requireRole(...ADMIN_OR_HR), upload.single('file'), asyncHandler(async (req, res) => {
-  if (!req.file) throw badRequest('file is required');
-  const relPath = `logos/${req.file.filename}`;
+  await assertImageContent(req.file);
+  const file = req.file!;
+  const relPath = `logos/${file.filename}`;
   const orgId = (await query('select id from organizations order by created limit 1')).rows[0]?.id;
-  if (orgId) await query('update organizations set logo = $1 where id = $2', [relPath, orgId]);
+  if (!orgId) {
+    await removeUploadedFile(file);
+    throw new HttpError(500, 'Organization is not configured');
+  }
+  try {
+    await query('update organizations set logo = $1 where id = $2', [relPath, orgId]);
+  } catch (err) {
+    // Never leave an orphan file behind when the row update fails.
+    await removeUploadedFile(file);
+    throw err;
+  }
   res.json({ path: relPath });
 }));
 
@@ -133,9 +261,21 @@ router.post('/logo', requireAuth, requireRole(...ADMIN_OR_HR), upload.single('fi
  * POST /api/uploads/selfie/:recordId — multipart image for an attendance row.
  */
 router.post('/selfie/:recordId', requireAuth, authorizeSelfieUpload, upload.single('file'), asyncHandler(async (req, res) => {
-  if (!req.file) throw badRequest('file is required');
-  const relPath = `selfies/${req.params.recordId}/${req.file.filename}`;
-  await query('update attendance set selfie = $1 where id = $2', [relPath, req.params.recordId]);
+  await assertImageContent(req.file);
+  const file = req.file!;
+  const relPath = `selfies/${req.params.recordId}/${file.filename}`;
+  let updated = 0;
+  try {
+    const result = await query('update attendance set selfie = $1 where id = $2', [relPath, req.params.recordId]);
+    updated = result.rowCount ?? 0;
+  } catch (err) {
+    await removeUploadedFile(file);
+    throw err;
+  }
+  if (updated === 0) {
+    await removeUploadedFile(file);
+    throw notFound('Selfie not found');
+  }
   res.json({ path: relPath });
 }));
 
@@ -172,13 +312,16 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
   const recordId = req.params.recordId;
   const header = req.headers.authorization;
   const queryToken = req.query.token as string | undefined;
-  const bearerUserId = (() => {
-    if (!header?.startsWith('Bearer ')) return null;
+  let bearerUserId: string | null = null;
+  if (header?.startsWith('Bearer ')) {
     try {
       const payload = verifyToken(header.slice(7));
-      return payload.type === 'access' ? payload.sub : null;
-    } catch { return null; }
-  })();
+      // A logged-out (revoked) access token must not keep fetching private files.
+      if (payload.type === 'access' && !(await isTokenRevoked(payload.jti))) {
+        bearerUserId = payload.sub;
+      }
+    } catch { /* fall through to the scoped file token */ }
+  }
   let isPrivileged = false;
   let userId: string | null = null;
   let employeeId: string | null = null;

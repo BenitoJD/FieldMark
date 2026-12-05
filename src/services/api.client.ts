@@ -101,7 +101,40 @@ export const apiClient = {
   },
 
   getAuthRole(): string | undefined {
+    // The in-memory cache can go stale or empty (e.g. after a failed /me call
+    // mid-session), which once routed privileged saves to the self-service
+    // endpoint. The JWT is the source of truth and lives for the whole
+    // session — decode it first and fall back to the cache.
+    try {
+      const raw = localStorage.getItem('gw-auth-tokens');
+      if (raw) {
+        const token = JSON.parse(raw)?.accessToken;
+        if (typeof token === 'string' && token.split('.').length === 3) {
+          const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+          if (payload?.role) return payload.role;
+        }
+      }
+    } catch {
+      // malformed token/storage — fall through to the cache
+    }
     return (this as any)._cachedRole;
+  },
+
+  /** Auth-user id (JWT `sub`) — lets callers guard "self only" actions. */
+  getAuthUserId(): string | undefined {
+    try {
+      const raw = localStorage.getItem('gw-auth-tokens');
+      if (raw) {
+        const token = JSON.parse(raw)?.accessToken;
+        if (typeof token === 'string' && token.split('.').length === 3) {
+          const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+          return payload?.sub;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return undefined;
   },
 
   // Helpers

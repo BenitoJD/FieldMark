@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { appConfirm } from '../utils/appConfirm';
 import { Bell, Send, Trash2, Search, Loader2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { AppNotification, NotificationType } from '../types';
@@ -82,7 +83,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
   }, [loadNotifications]);
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this notification?')) return;
+    if (!(await appConfirm({ title: 'Delete Notification', message: 'Delete this notification?', confirmText: 'Delete', danger: true }))) return;
     try {
       await hrService.deleteNotification(id);
       setNotifications(prev => prev.filter(n => n.id !== id));
@@ -92,7 +93,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
   };
 
   const handleDeleteAll = async () => {
-    if (!confirm('Are you sure you want to delete ALL notifications?\n\nThis will permanently remove all notifications (read and unread) for the entire organization.\n\nThis action cannot be undone.')) return;
+    if (!(await appConfirm({ title: 'Delete All Notifications', message: 'Are you sure you want to delete ALL notifications?\n\nThis will permanently remove all notifications (read and unread) for the entire organization.\n\nThis action cannot be undone.', confirmText: 'Delete All', danger: true }))) return;
     setIsDeletingAll(true);
     try {
       const deleted = await hrService.deleteAllNotifications();
@@ -151,6 +152,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
+              aria-label="Search notifications"
               placeholder="Search notifications..."
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -158,6 +160,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
             />
           </div>
           <select
+            aria-label="Filter by notification type"
             value={typeFilter}
             onChange={e => setTypeFilter(e.target.value)}
             className="text-xs border border-slate-200 rounded-xl px-3 py-2 focus:outline-none"

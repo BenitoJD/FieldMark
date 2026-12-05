@@ -1,9 +1,10 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Plus, Trash2 } from 'lucide-react';
 import { LeavePolicy, Employee, CustomLeaveType } from '../../types';
 import { DEFAULT_LEAVE_TYPES } from '../../constants';
 import { hrService } from '../../services/hrService';
+import { useToast } from '../../context/ToastContext';
 
 interface Props {
   policy: LeavePolicy;
@@ -14,7 +15,22 @@ interface Props {
 }
 
 export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, onAddOverride, onDeleteOverride }) => {
+  const { showToast } = useToast();
   const [leaveTypes, setLeaveTypes] = useState<CustomLeaveType[]>(DEFAULT_LEAVE_TYPES);
+  const savedToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (savedToastTimer.current) clearTimeout(savedToastTimer.current);
+  }, []);
+
+  // Autosave fires on every keystroke; debounce the confirmation toast so the
+  // user sees a single "saved" message once they stop typing.
+  const scheduleSavedToast = () => {
+    if (savedToastTimer.current) clearTimeout(savedToastTimer.current);
+    savedToastTimer.current = setTimeout(() => {
+      showToast('Leave policy defaults saved.', 'success');
+    }, 900);
+  };
 
   useEffect(() => {
     hrService.getLeaveTypes().then(setLeaveTypes).catch((err) => {
@@ -24,9 +40,14 @@ export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, 
 
   const balanceTypes = leaveTypes.filter(t => t.hasBalance);
 
-  const handleDefaultChange = (key: string, value: number) => {
+  const handleDefaultChange = async (key: string, value: number) => {
     const next = { ...policy, defaults: { ...policy.defaults, [key]: value } };
-    onUpdatePolicy(next);
+    try {
+      await onUpdatePolicy(next);
+      scheduleSavedToast();
+    } catch {
+      showToast('Failed to save leave policy defaults.', 'error');
+    }
   };
 
   return (
@@ -38,7 +59,7 @@ export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, 
                  {balanceTypes.map(lt => (
                    <div key={lt.id} className="space-y-2">
                      <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">{lt.name.replace(' Leave', '')}</label>
-                     <input type="number" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xl text-center outline-none focus:ring-4 focus:ring-primary-light" value={policy.defaults[lt.id] || 0} onChange={e => handleDefaultChange(lt.id, Number(e.target.value))} />
+                     <input type="number" aria-label={`Default ${lt.name} days per year`} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xl text-center outline-none focus:ring-4 focus:ring-primary-light" value={policy.defaults[lt.id] || 0} onChange={e => handleDefaultChange(lt.id, Number(e.target.value))} />
                    </div>
                  ))}
               </div>
@@ -61,7 +82,7 @@ export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, 
                           <p className="font-bold text-slate-900">{empName}</p>
                           <p className="text-[10px] text-slate-500 font-mono mt-1">{summary}</p>
                        </div>
-                       <button onClick={() => onDeleteOverride(empId)} className="p-2 text-slate-300 hover:text-rose-500 transition-colors"><Trash2 size={16}/></button>
+                       <button onClick={() => onDeleteOverride(empId)} className="p-2 text-slate-300 hover:text-rose-500 transition-colors" aria-label={`Remove custom leave policy for ${empName}`} title="Remove custom policy"><Trash2 size={16}/></button>
                     </div>
                  );
               })}

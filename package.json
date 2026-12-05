@@ -6,23 +6,20 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "sitemap": "node scripts/generate-sitemap.mjs",
-    "feed": "node scripts/generate-feed.mjs",
-    "llms": "node scripts/generate-llms.mjs",
     "test": "vitest",
     "test:run": "vitest run",
     "preview": "vite preview",
     "optimize-icons": "node scripts/optimize-icons.mjs",
-    "migrate:export": "node scripts/migrate-from-pb/01-export.mjs",
-    "migrate:import": "node scripts/migrate-from-pb/02-import.mjs",
-    "migrate:verify": "node scripts/migrate-from-pb/03-verify.mjs",
-    "migrate:files": "node scripts/migrate-from-pb/04-files.mjs",
-    "migrate:incremental": "node scripts/migrate-from-pb/05-incremental-attendance.mjs"
+    "secrets": "bash scripts/generate-secrets.sh",
+    "prod:restore-drill": "bash scripts/production/restore-drill.sh",
+    "prod:remove-demo-accounts": "node scripts/production/remove-demo-accounts.mjs",
+    "prod:rotate-admin-password": "node scripts/production/rotate-admin-password.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/camera": "^8.2.7",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/geolocation": "^8.2.6",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.7",

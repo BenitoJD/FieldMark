@@ -32,7 +32,7 @@ export const OrgShifts: React.FC<Props> = ({
             <Clock size={20} />
             <h3 className="text-sm font-semibold uppercase tracking-wider">Shift Definitions</h3>
           </div>
-          <button onClick={onAddShift} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all">
+          <button onClick={onAddShift} aria-label="Add shift" title="Add shift" className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all">
             <Plus size={18} />
           </button>
         </div>
@@ -82,8 +82,8 @@ export const OrgShifts: React.FC<Props> = ({
                   <span className="text-[9px] font-bold">{getAssignedCount(shift.id)} assigned</span>
                 </div>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <button onClick={() => onEditShift(i)} className="p-1.5 text-slate-400 hover:text-primary"><Edit size={14}/></button>
-                  <button onClick={() => onDeleteShift(i)} className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
+                  <button onClick={() => onEditShift(i)} aria-label={`Edit shift ${shift.name}`} title="Edit shift" className="p-1.5 text-slate-400 hover:text-primary"><Edit size={14}/></button>
+                  <button onClick={() => onDeleteShift(i)} aria-label={`Delete shift ${shift.name}`} title="Delete shift" className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
                 </div>
               </div>
             </div>
@@ -103,7 +103,7 @@ export const OrgShifts: React.FC<Props> = ({
             <CalendarClock size={20} />
             <h3 className="text-sm font-semibold uppercase tracking-wider">Temporary Shift Overrides</h3>
           </div>
-          <button onClick={onAddOverride} className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all">
+          <button onClick={onAddOverride} aria-label="Add temporary shift override" title="Add shift override" className="p-2 bg-white/10 rounded-lg hover:bg-white/20 transition-all">
             <Plus size={18} />
           </button>
         </div>
@@ -118,7 +118,7 @@ export const OrgShifts: React.FC<Props> = ({
                   {ov.reason && <span className="ml-2 text-slate-300">— {ov.reason}</span>}
                 </p>
               </div>
-              <button onClick={() => onDeleteOverride(i)} className="p-2 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
+              <button onClick={() => onDeleteOverride(i)} aria-label={`Delete shift override for ${getEmployeeName(ov.employeeId)}`} title="Delete shift override" className="p-2 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-all flex-shrink-0">
                 <Trash2 size={16} />
               </button>
             </div>

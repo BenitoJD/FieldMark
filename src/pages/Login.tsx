@@ -15,7 +15,8 @@ declare global {
   }
 }
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { appConfirm } from '../utils/appConfirm';
 import { Mail, Lock, ArrowRight, AlertCircle, RefreshCw, Eye, EyeOff, Download, X, Share, MoreVertical, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { useToast } from '../context/ToastContext';
@@ -57,6 +58,10 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   const [error, setError] = useState(initError || '');
   const [isLoading, setIsLoading] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
+  // Ref (not state) guard: a programmatic double submit fires both handlers in
+  // the same tick, before React re-renders the disabled button, so the state
+  // flag alone does not prevent two POST /api/auth/login requests.
+  const loginInFlightRef = useRef(false);
 
   // Install Help State
   const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -121,7 +126,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   // Steps run in best-effort order; any individual failure must not block the
   // final reload.
   const handleSystemReset = async () => {
-    if (!confirm("Reset App Cache? This will sign you out and reload the app.")) return;
+    if (!(await appConfirm({ title: "Reset App Cache", message: "Reset App Cache? This will sign you out and reload the app.", confirmText: "Reset" }))) return;
     try {
       // 1. Wipe Workbox / runtime caches (the SW unregister below does NOT
       //    clear these — they live independently in CacheStorage).
@@ -259,10 +264,13 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Single-flight: ignore a second submit while the first request is pending.
+    if (loginInFlightRef.current) return;
     if (!isConfigured) {
       setError(`CRITICAL: Backend is not configured.`);
       return;
     }
+    loginInFlightRef.current = true;
     setIsLoading(true);
     setError('');
 
@@ -311,6 +319,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
     } catch (err: any) {
       setError(`System Error: ${err.message}`);
     } finally {
+      loginInFlightRef.current = false;
       setIsLoading(false);
     }
   };
@@ -388,17 +397,20 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
                     />
                     <button 
                       type="button" 
-                      onClick={() => setShowPassword(!showPassword)} 
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-pressed={showPassword}
+                      title={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-300 hover:text-primary transition-colors z-10 p-1"
                     >
-                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      <span aria-hidden="true">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</span>
                     </button>
                   </div>
                 </div>
               </div>
 
               {error && (
-                <div className="p-3.5 bg-rose-50 text-rose-600 rounded-xl border border-rose-100 animate-in shake space-y-2">
+                <div role="alert" aria-live="assertive" className="p-3.5 bg-rose-50 text-rose-600 rounded-xl border border-rose-100 animate-in shake space-y-2">
                   <div className="flex flex-col md:flex-row items-start md:items-center gap-3 text-[10px] font-semibold uppercase tracking-wider">
                     <div className="flex items-center gap-3">
                       <AlertCircle size={14} className="flex-shrink-0" />
@@ -483,7 +495,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
                  <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-tight flex items-center gap-2">
                    <Download size={16} className="text-primary"/> Install Guide
                  </h3>
-                 <button onClick={() => setShowInstallHelp(false)} className="p-2 bg-slate-100 rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-900 transition-colors"><X size={16}/></button>
+                 <button type="button" onClick={() => setShowInstallHelp(false)} aria-label="Close install guide" className="p-2 bg-slate-100 rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-900 transition-colors"><X size={16} aria-hidden="true"/></button>
               </div>
               
               {isIOS ? (

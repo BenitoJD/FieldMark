@@ -1,5 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
+import { appConfirm } from '../utils/appConfirm';
 import {
   Loader2, Save, X, RefreshCw, MapPin, Search
 } from 'lucide-react';
@@ -167,11 +168,12 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
         await updateShiftOverrides(next);
       }
       setShowModal(false);
+      showToast(editIndex !== null ? 'Changes saved successfully.' : 'Created successfully.', 'success');
     } catch (err) { showToast('Operation failed.', 'error'); }
   };
 
   const handleDelete = async (type: typeof modalType, index: number) => {
-    if (!confirm(`Confirm deletion?`)) return;
+    if (!(await appConfirm({ title: 'Confirm Deletion', message: 'Delete this item? This action cannot be undone.', confirmText: 'Delete', danger: true }))) return;
     try {
       if (type === 'DEPT') {
         const next = departments.filter((_, idx) => idx !== index);
@@ -196,14 +198,16 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
         const next = shiftOverrides.filter((_, idx) => idx !== index);
         await updateShiftOverrides(next);
       }
+      showToast('Deleted successfully.', 'success');
     } catch (err) { showToast('Delete failed.', 'error'); }
   };
 
   const deleteOverride = async (empId: string) => {
-    if (!confirm('Remove this custom policy?')) return;
+    if (!(await appConfirm({ title: 'Remove Custom Policy', message: 'Remove this custom policy? The employee returns to the global leave quotas.', confirmText: 'Remove', danger: true }))) return;
     const next = { ...leavePolicy };
     delete next.overrides[empId];
     await updateLeavePolicy(next);
+    showToast('Custom policy removed.', 'success');
   };
 
   const updateWorkflowRole = async (dept: string, role: LeaveWorkflow['approverRole']) => {
@@ -237,10 +241,16 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
           <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Structure</p>
           <div className="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
             {(['STRUCTURE', 'TEAMS', 'PLACEMENT', 'SHIFTS'] as OrgTab[]).map(tab => (
-              <button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 md:flex-1 min-w-[90px] py-3 px-2 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center gap-1 ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                {tab.replace('_', ' ')}
-                {activeTab === tab && <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />}
-              </button>
+              <div key={tab} className="relative flex-1 min-w-[90px] flex">
+                <button onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className={`w-full py-3 px-2 pr-8 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                  {tab.replace('_', ' ')}
+                </button>
+                {activeTab === tab && (
+                  <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                    <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -249,10 +259,16 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
           <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Policies</p>
           <div className="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
             {(['WORKFLOW', 'LEAVES', 'HOLIDAYS', 'NOTIFICATIONS', 'SYSTEM'] as OrgTab[]).map(tab => (
-              <button key={tab} onClick={() => setActiveTab(tab)} className={`flex-1 md:flex-1 min-w-[100px] py-3 px-2 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center gap-1 ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                {tab.replace('_', ' ')}
-                {activeTab === tab && <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />}
-              </button>
+              <div key={tab} className="relative flex-1 min-w-[100px] flex">
+                <button onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className={`w-full py-3 px-2 pr-8 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
+                  {tab.replace('_', ' ')}
+                </button>
+                {activeTab === tab && (
+                  <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                    <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />
+                  </span>
+                )}
+              </div>
             ))}
           </div>
         </div>

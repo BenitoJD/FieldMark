@@ -3,7 +3,7 @@
   "id": "gracewood-industry",
   "name": "Grace Wood Industry",
   "short_name": "GraceWood",
-  "description": "Smart Open-Source HR Management System",
+  "description": "Grace Wood Industry internal HR system",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

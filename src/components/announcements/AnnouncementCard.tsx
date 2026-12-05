@@ -71,6 +71,8 @@ export const AnnouncementCard: React.FC<Props> = ({
                 <button
                   onClick={() => onEdit(announcement)}
                   className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary-light rounded-lg transition-colors"
+                  aria-label={`Edit announcement ${announcement.title}`}
+                  title="Edit announcement"
                 >
                   <Pencil size={14} />
                 </button>
@@ -79,6 +81,8 @@ export const AnnouncementCard: React.FC<Props> = ({
                 <button
                   onClick={() => onDelete(announcement.id)}
                   className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  aria-label={`Delete announcement ${announcement.title}`}
+                  title="Delete announcement"
                 >
                   <Trash2 size={14} />
                 </button>

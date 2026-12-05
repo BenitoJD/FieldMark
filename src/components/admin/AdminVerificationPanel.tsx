@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { verificationService } from '../../services/verification.service';
+import { employeeService } from '../../services/employee.service';
+import { appConfirm } from '../../utils/appConfirm';
 
 interface UnverifiedUser {
   id: string;
@@ -15,6 +17,7 @@ export const AdminVerificationPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [featureAvailable, setFeatureAvailable] = useState(true);
 
   useEffect(() => {
@@ -74,6 +77,35 @@ export const AdminVerificationPanel: React.FC = () => {
     setVerifyingId(null);
   };
 
+  /**
+   * Reject a pending account: unverified users cannot sign in, and the admin
+   * API has no "reject" verb — the existing DELETE /api/employees/:id cascade
+   * is the correct way to remove the never-activated account entirely.
+   */
+  const handleRejectUser = async (user: UnverifiedUser) => {
+    const confirmed = await appConfirm({
+      title: 'Reject Pending Account',
+      message: `Reject and permanently remove the unverified account for ${user.email}? ` +
+        'The user will not be able to sign in and the profile cannot be recovered. ' +
+        'This cannot be undone.',
+      confirmText: 'Reject & Remove',
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    setRejectingId(user.id);
+    setMessage('Removing unverified account...');
+    try {
+      await employeeService.deleteEmployee(user.id);
+      await loadUnverifiedUsers();
+      setMessage(`✅ ${user.email} rejected and removed`);
+    } catch (err: any) {
+      setMessage(`❌ Error: ${err?.message || 'Failed to remove account'}`);
+    } finally {
+      setRejectingId(null);
+    }
+  };
+
   const formatDate = (dateStr: string) => {
     return new Date(dateStr).toLocaleDateString('en-US', {
       year: 'numeric',
@@ -90,7 +122,7 @@ export const AdminVerificationPanel: React.FC = () => {
   }
 
   return (
-    <div style={styles.container}>
+    <div style={styles.container} className="admin-verify-panel">
       <div style={styles.header}>
         <h2>👤 Pending User Verification</h2>
         <p>Manually verify users who haven't clicked their email link</p>
@@ -160,18 +192,36 @@ export const AdminVerificationPanel: React.FC = () => {
                     {formatDate(user.created)}
                   </td>
                   <td style={styles.td}>
-                    <button
-                      onClick={() => handleVerifyUser(user.id, user.email)}
-                      disabled={verifyingId === user.id}
-                      style={{
-                        ...styles.button,
-                        ...styles.buttonSmall,
-                        ...styles.buttonSuccess,
-                        opacity: verifyingId === user.id ? 0.6 : 1
-                      }}
-                    >
-                      {verifyingId === user.id ? '⏳' : '✓'} Verify
-                    </button>
+                    <div style={styles.actionRow}>
+                      <button
+                        onClick={() => handleVerifyUser(user.id, user.email)}
+                        disabled={verifyingId === user.id || rejectingId === user.id}
+                        aria-label={`Verify account for ${user.email}`}
+                        title="Verify account"
+                        style={{
+                          ...styles.button,
+                          ...styles.buttonSmall,
+                          ...styles.buttonSuccess,
+                          opacity: verifyingId === user.id ? 0.6 : 1
+                        }}
+                      >
+                        {verifyingId === user.id ? '⏳' : '✓'} Verify
+                      </button>
+                      <button
+                        onClick={() => handleRejectUser(user)}
+                        disabled={verifyingId === user.id || rejectingId === user.id}
+                        aria-label={`Reject and remove unverified account for ${user.email}`}
+                        title="Reject & remove account"
+                        style={{
+                          ...styles.button,
+                          ...styles.buttonSmall,
+                          ...styles.buttonDanger,
+                          opacity: rejectingId === user.id ? 0.6 : 1
+                        }}
+                      >
+                        {rejectingId === user.id ? '⏳' : '✕'} Reject
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -180,7 +230,7 @@ export const AdminVerificationPanel: React.FC = () => {
         </div>
       )}
 
-      <div style={styles.infoBox}>
+      <div style={styles.infoBox} className="admin-verify-panel-info">
         <h4>ℹ️ About Manual Verification</h4>
         <ul style={styles.infoList}>
           <li>Admins create accounts directly — they are active immediately; no email is involved</li>
@@ -230,7 +280,7 @@ const styles = {
   } as React.CSSProperties,
 
   buttonPrimary: {
-    backgroundColor: '#667eea',
+    backgroundColor: '#4c51bf',
     color: 'white'
   } as React.CSSProperties,
 
@@ -238,6 +288,19 @@ const styles = {
     backgroundColor: '#28a745',
     color: 'white',
     padding: '6px 12px'
+  } as React.CSSProperties,
+
+  buttonDanger: {
+    backgroundColor: '#dc3545',
+    color: 'white',
+    padding: '6px 12px'
+  } as React.CSSProperties,
+
+  actionRow: {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center',
+    flexWrap: 'wrap'
   } as React.CSSProperties,
 
   buttonSmall: {

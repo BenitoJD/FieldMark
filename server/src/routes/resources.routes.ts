@@ -17,6 +17,13 @@ interface ResourceDef {
   readable?: string[];
   /** Roles allowed to write. Read is any authenticated user. */
   writeRoles?: string[];
+  /**
+   * Roles allowed to CREATE rows (defaults to writeRoles). Creates can be more
+   * permissive than update/delete as long as createGuard enforces ownership.
+   */
+  createRoles?: string[];
+  /** Per-request ownership/state validation before an insert. */
+  createGuard?: (user: AuthUser, body: Record<string, unknown>) => Promise<void> | void;
   /** Row-level read rule overrides the default org scoping. */
   readScope?: (user: AuthUser) => Promise<string>;
   /** Row-level write rule: return SQL predicate fragment + params. */
@@ -62,8 +69,9 @@ function makeResourceRouter(def: ResourceDef): Router {
   }));
 
   // CREATE
-  router.post('/', requireRole(...(def.writeRoles ?? ADMIN_OR_HR)), asyncHandler(async (req, res) => {
+  router.post('/', requireRole(...(def.createRoles ?? def.writeRoles ?? ADMIN_OR_HR)), asyncHandler(async (req, res) => {
     const orgId = await getOrgId();
+    if (def.createGuard) await def.createGuard(req.user!, req.body ?? {});
     for (const f of def.requiredFields ?? []) {
       if (req.body?.[f] === undefined || req.body?.[f] === null || req.body?.[f] === '') {
         throw badRequest(`${f} is required`);
@@ -173,12 +181,23 @@ export const teamsRouter = makeResourceRouter({
 
 export const announcementsRouter = makeResourceRouter({
   table: 'announcements',
+  // items is jsonb: a JS array must be JSON.stringify-ed before pg sees it
+  // (otherwise pg serialises it as a text[] literal → 22P02 invalid input).
+  jsonbFields: ['items'],
   writable: ['author_id', 'author_name', 'title', 'content', 'items', 'priority', 'target_roles', 'expires_at'],
   orderBy: 'created desc',
 });
 
 export const reviewCyclesRouter = makeResourceRouter({
   table: 'review_cycles',
+  // Cast DATE columns to text so clients get 'YYYY-MM-DD' instead of a
+  // timezone-shifted timestamptz ISO string (which the mobile card rendered raw).
+  readable: ['id', 'name', 'cycle_type', 'status',
+             "to_char(start_date, 'YYYY-MM-DD') as start_date",
+             "to_char(end_date, 'YYYY-MM-DD') as end_date",
+             "to_char(review_start_date, 'YYYY-MM-DD') as review_start_date",
+             "to_char(review_end_date, 'YYYY-MM-DD') as review_end_date",
+             'is_active', 'created', 'updated'],
   writable: ['name', 'cycle_type', 'start_date', 'end_date', 'review_start_date', 'review_end_date', 'is_active', 'status'],
   requiredFields: ['name'],
   orderBy: 'created desc',
@@ -187,6 +206,44 @@ export const reviewCyclesRouter = makeResourceRouter({
 export const reviewsRouter = makeResourceRouter({
   table: 'performance_reviews',
   jsonbFields: ['self_ratings', 'manager_ratings', 'competency', 'active_competencies', 'leave_summary_json'],
+  // Employees may START their own review while a cycle is open (previously the
+  // UI's "Begin Self-Assessment" button hit a 403 because only ADMIN/HR could
+  // create rows, so the flow silently failed unless HR pre-created a draft).
+  createRoles: [...ADMIN_OR_HR, 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'],
+  createGuard: async (user, body) => {
+    if (ADMIN_OR_HR.includes(user.role)) return;
+    const mine = [String(user.id), String(user.employeeId ?? '')].filter(Boolean);
+    const target = String(body.employee_id ?? '');
+    const isSelf = mine.includes(target);
+    if (user.role === 'EMPLOYEE') {
+      if (!isSelf) throw forbidden('You can only start your own review');
+      const cycleId = String(body.cycle_id ?? '');
+      if (!cycleId) throw badRequest('cycle_id is required to start a review');
+      const orgId = await getOrgId();
+      const { rows } = await query(
+        "select id from review_cycles where id = $1::uuid and organization_id = $2 and status = 'OPEN' and is_active = true limit 1",
+        [cycleId, orgId],
+      );
+      if (!rows[0]) throw badRequest('Reviews can only be started while the review cycle is open');
+      body.status = 'DRAFT';
+      // The client matches reviews by profile UUID (user.id); legacy GW codes
+      // are still accepted by read/patch scoping but must not be the stored key.
+      body.employee_id = user.id;
+      body.employee_name = body.employee_name ?? user.name;
+      if (!body.line_manager_id && user.lineManagerId) body.line_manager_id = user.lineManagerId;
+      return;
+    }
+    // Managerial roles: their own review or a direct report's — never an
+    // unrelated employee's.
+    if (isSelf) { body.status = 'DRAFT'; return; }
+    const orgId = await getOrgId();
+    const { rows } = await query(
+      'select id from profiles where organization_id = $1 and (employee_id = $2 or id::text = $2) and line_manager_id = $3 limit 1',
+      [orgId, target, user.id],
+    );
+    if (!rows[0]) throw forbidden('You can only start reviews for your direct reports');
+    body.status = 'DRAFT';
+  },
   // Reviews are keyed by profile UUID in the frontend AND legacy GW codes in
   // the DB — scoping must accept both identities.
   readScope: async (user) => {

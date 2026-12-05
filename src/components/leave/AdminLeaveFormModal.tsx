@@ -118,7 +118,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
             <HeaderIcon size={20} />
             <h3 className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h3>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><X size={24} /></button>
+          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave form" title="Close"><X size={24} /></button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
@@ -172,24 +172,24 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Start Date</label>
-              <input type="date" required className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={startDate} onChange={e => setStartDate(e.target.value)} />
+              <input type="date" required aria-label="Start date" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={startDate} onChange={e => setStartDate(e.target.value)} />
             </div>
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">End Date</label>
-              <input type="date" required className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={endDate} onChange={e => setEndDate(e.target.value)} />
+              <input type="date" required aria-label="End date" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={endDate} onChange={e => setEndDate(e.target.value)} />
             </div>
           </div>
 
           {/* Total Days (auto-calculated, editable override) */}
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Total Days</label>
-            <input type="number" min={0} step={0.5} required className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={totalDays} onChange={e => setTotalDays(Number(e.target.value))} />
+            <input type="number" min={0} step={0.5} required aria-label="Total days" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={totalDays} onChange={e => setTotalDays(Number(e.target.value))} />
           </div>
 
           {/* Reason */}
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Reason</label>
-            <textarea placeholder="Leave reason..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[80px] outline-none focus:ring-4 focus:ring-primary-light transition-all" value={reason} onChange={e => setReason(e.target.value)} />
+            <textarea aria-label="Leave reason" placeholder="Leave reason..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[80px] outline-none focus:ring-4 focus:ring-primary-light transition-all" value={reason} onChange={e => setReason(e.target.value)} />
           </div>
 
           {/* Status */}
@@ -209,7 +209,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
           {/* Remarks */}
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Admin Remarks</label>
-            <textarea placeholder="Optional admin notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[60px] outline-none focus:ring-4 focus:ring-primary-light transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
+            <textarea aria-label="Admin notes" placeholder="Optional admin notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[60px] outline-none focus:ring-4 focus:ring-primary-light transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
           </div>
 
           {/* Submit */}

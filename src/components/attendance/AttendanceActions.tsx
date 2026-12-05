@@ -68,6 +68,7 @@ export const AttendanceActions: React.FC<Props> = ({
         </p>
         <input
           type="text"
+          aria-label={`${displayLabel} remarks`}
           placeholder={remarksPlaceholder}
           className={`w-full px-6 py-3.5 bg-white border rounded-2xl text-slate-700 text-xs font-bold placeholder:text-slate-300 outline-none shadow-sm transition-all ${remarksRequired && !remarks ? 'border-emerald-200 bg-emerald-50/10' : 'border-slate-100'}`}
           value={remarks}

@@ -4,8 +4,15 @@ import { hrService } from '../../services/hrService';
 import { Holiday, AppConfig, LeaveWorkflow, Employee, Team, LeavePolicy, ShiftOverride, OrgNotificationConfig } from '../../types';
 import { DEFAULT_CONFIG, DEFAULT_NOTIFICATION_CONFIG } from '../../constants';
 import { teamProfileUpdates } from '../../utils/reportingLine';
+import { apiClient } from '../../services/api.client';
+
+const DIRECTORY_ROLES = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'];
 
 export const useOrganization = () => {
+  // EMPLOYEE accounts cannot read GET /api/employees (403); the Organization
+  // page is admin-facing, but a deep link must not fire doomed directory calls.
+  const authRole = (apiClient.getAuthRole() || '').toUpperCase();
+  const canListEmployees = DIRECTORY_ROLES.includes(authRole);
   const [departments, setDepartments] = useState<string[]>([]);
   const [designations, setDesignations] = useState<string[]>([]);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
@@ -25,7 +32,9 @@ export const useOrganization = () => {
     try {
       const [depts, desigs, hols, wfs, emps, appConfig, teamsList, lPolicy, shiftOverridesList, notifConfig] = await Promise.allSettled([
         hrService.getDepartments(), hrService.getDesignations(), hrService.getHolidays(),
-        hrService.getWorkflows(), hrService.getEmployees(), hrService.getConfig(),
+        hrService.getWorkflows(),
+        canListEmployees ? hrService.getEmployees() : Promise.resolve([] as Employee[]),
+        hrService.getConfig(),
         hrService.getTeams(), hrService.getLeavePolicy(), hrService.getShiftOverrides(),
         hrService.getNotificationConfig()
       ]);
@@ -44,8 +53,8 @@ export const useOrganization = () => {
       if (lPolicy.status === 'fulfilled') setLeavePolicy(lPolicy.value);
       if (shiftOverridesList.status === 'fulfilled') setShiftOverrides(shiftOverridesList.value);
       if (notifConfig.status === 'fulfilled') setNotificationConfig(notifConfig.value);
-    } catch (err) { 
-      console.error("Critical loading error:", err); 
+    } catch (err: any) { 
+      if (err?.status !== 403) console.error("Critical loading error:", err); 
     } finally { 
       setIsLoading(false); 
     }
@@ -105,8 +114,11 @@ export const useOrganization = () => {
             await Promise.all(changes.map(c => hrService.updateProfile(c.id, c.updates)));
 
 
-            // Reload specific data
-            const [uTeams, uEmps] = await Promise.all([hrService.getTeams(), hrService.getEmployees()]);
+            // Reload specific data (directory read only for allowed roles)
+            const [uTeams, uEmps] = await Promise.all([
+              hrService.getTeams(),
+              canListEmployees ? hrService.getEmployees() : Promise.resolve([] as Employee[]),
+            ]);
             setTeams(uTeams);
             setEmployees(uEmps);
         }
@@ -125,7 +137,7 @@ export const useOrganization = () => {
       await Promise.all(changes.map(c => hrService.updateProfile(c.id, c.updates)));
 
       const uTeams = await hrService.getTeams();
-      const uEmps = await hrService.getEmployees();
+      const uEmps = canListEmployees ? await hrService.getEmployees() : [];
       setTeams(uTeams);
       setEmployees(uEmps);
       setIsSaving(false);

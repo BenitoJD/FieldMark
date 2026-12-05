@@ -59,7 +59,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
            <div className="flex items-center gap-2"><h3 className="text-xl font-semibold text-slate-900">{roleLabel} Approval Hub</h3><HelpButton helpPointId="leave.manager" size={16} /></div>
            <p className="text-xs font-bold text-slate-400 mt-1">Pending approvals from your direct reports</p>
         </div>
-        <button onClick={onRefresh} className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors"><RefreshCw size={20} /></button>
+        <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors"><RefreshCw size={20} /></button>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-100 p-8 shadow-sm">
@@ -130,7 +130,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
               <div className="flex items-center gap-3"><UserCheck size={20}/><h3 className="text-lg font-semibold uppercase tracking-tight">Evaluate Request</h3></div>
-              <button onClick={() => setShowReview(null)}><X size={24} /></button>
+              <button onClick={() => setShowReview(null)} aria-label="Close review request" title="Close"><X size={24} /></button>
             </div>
             <div className="p-8 space-y-6">
               <div className="bg-slate-50 p-6 rounded-xl border border-slate-100 space-y-2">
@@ -140,7 +140,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
               
               <div className="space-y-2">
                  <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Managerial Remarks</p>
-                 <textarea placeholder="Add context for HR or reason for rejection..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-slate-100 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
+                 <textarea aria-label="Review remarks" placeholder="Add context for HR or reason for rejection..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-slate-100 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
               </div>
 
               <div className="flex gap-4 pt-2">

@@ -78,6 +78,10 @@ const HelpButton: React.FC<HelpButtonProps> = ({ helpPointId, className = '', si
 
   useEffect(() => {
     let cancelled = false;
+    // Reset immediately on helpPointId change: without this the button kept the
+    // previous slug when the new point had no custom link (e.g. the Organization
+    // header ? stayed on the Structure guide after switching tabs).
+    setSlug(DEFAULT_GUIDE_LINKS[helpPointId] || null);
     const loadLinks = async () => {
       try {
         if (cachedGuideLinks) {

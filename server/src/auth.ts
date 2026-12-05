@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from './env';
 import { query } from './db';
@@ -26,13 +27,18 @@ export interface JwtPayload {
   role: string;
   org: string | null;
   type: 'access' | 'refresh';
+  /** Token id — the revocation key (random UUID; one per issued token). */
+  jti?: string;
+  iat?: number;
+  /** Expiry (seconds since epoch) — used to bound revocation rows. */
+  exp?: number;
 }
 
 export function signAccessToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, role: user.role, org: user.organizationId, type: 'access' },
     env.jwtSecret,
-    { expiresIn: env.jwtAccessTtl } as jwt.SignOptions,
+    { expiresIn: env.jwtAccessTtl, jwtid: randomUUID() } as jwt.SignOptions,
   );
 }
 
@@ -40,7 +46,7 @@ export function signRefreshToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, role: user.role, org: user.organizationId, type: 'refresh' },
     env.jwtSecret,
-    { expiresIn: env.jwtRefreshTtl } as jwt.SignOptions,
+    { expiresIn: env.jwtRefreshTtl, jwtid: randomUUID() } as jwt.SignOptions,
   );
 }
 
@@ -59,6 +65,72 @@ export function verifyFileToken(token: string, recordId: string): boolean {
     return payload?.type === 'file' && payload?.rec === recordId;
   } catch {
     return false;
+  }
+}
+
+// ── Token revocation (jti deny-list) ───────────────────────────────────────
+// Every access/refresh token carries a random `jti`. Revoking a token stores
+// its id in `revoked_tokens` (durable and shared between API instances) and in
+// a bounded in-memory cache so a repeated use of a revoked token is rejected
+// without a second database round-trip. Only REVOKED ids are cached; a cache
+// miss falls through to the database, so revocation from another instance is
+// honoured too. Rows expire with the token (cleanupRevokedTokens prunes them).
+const revokedCache = new Map<string, number>(); // jti -> expiry (epoch ms)
+const REVOKED_CACHE_MAX = 10000;
+
+function cacheRevoked(jti: string, expiresAtMs: number): void {
+  revokedCache.set(jti, expiresAtMs);
+  if (revokedCache.size <= REVOKED_CACHE_MAX) return;
+  const now = Date.now();
+  for (const [key, exp] of revokedCache) {
+    if (exp <= now) revokedCache.delete(key);
+  }
+}
+
+/** Revoke the token described by a verified payload (logout / refresh rotation). */
+export async function revokeToken(payload: Pick<JwtPayload, 'jti' | 'type' | 'sub' | 'exp'>): Promise<void> {
+  if (!payload?.jti) return; // legacy token without jti cannot be revoked
+  const expiresAtMs = payload.exp ? payload.exp * 1000 : Date.now() + 24 * 60 * 60 * 1000;
+  await query(
+    `insert into revoked_tokens (jti, token_type, user_id, expires_at)
+     values ($1, $2, $3, to_timestamp($4 / 1000.0))
+     on conflict (jti) do nothing`,
+    [payload.jti, payload.type ?? 'access', payload.sub ?? null, expiresAtMs],
+  );
+  cacheRevoked(payload.jti, expiresAtMs);
+}
+
+/** True when the token id has been revoked. Missing jti (legacy token) = not revoked. */
+export async function isTokenRevoked(jti: string | undefined): Promise<boolean> {
+  if (!jti) return false;
+  const cached = revokedCache.get(jti);
+  if (cached !== undefined) {
+    if (cached > Date.now()) return true;
+    revokedCache.delete(jti);
+    return false;
+  }
+  const { rows } = await query<{ expires_at: Date }>(
+    'select expires_at from revoked_tokens where jti = $1 limit 1',
+    [jti],
+  );
+  const row = rows[0];
+  if (!row) return false;
+  const expiresAtMs = new Date(row.expires_at).getTime();
+  if (Number.isFinite(expiresAtMs) && expiresAtMs <= Date.now()) return false;
+  cacheRevoked(jti, Number.isFinite(expiresAtMs) ? expiresAtMs : Date.now() + 60_000);
+  return true;
+}
+
+/** Drop expired revocation rows/cache entries (called at boot and hourly). */
+export async function cleanupRevokedTokens(): Promise<void> {
+  try {
+    await query('delete from revoked_tokens where expires_at < now()');
+    const now = Date.now();
+    for (const [key, exp] of revokedCache) {
+      if (exp <= now) revokedCache.delete(key);
+    }
+  } catch (err) {
+    console.warn('[auth] revoked-token cleanup failed:', err);
   }
 }
 
@@ -95,6 +167,8 @@ declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      /** Verified payload of the presented access token (for logout revocation). */
+      tokenPayload?: JwtPayload;
     }
   }
 }
@@ -105,6 +179,8 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     if (!header?.startsWith('Bearer ')) throw unauthorized('Missing bearer token');
     const payload = verifyToken(header.slice(7));
     if (payload.type !== 'access') throw unauthorized('Not an access token');
+    // Revoked (logged-out / rotated) tokens are refused even if still unexpired.
+    if (await isTokenRevoked(payload.jti)) throw unauthorized('Token has been revoked');
 
     const user = await loadUser(payload.sub);
     if (!user) throw unauthorized('Account no longer exists');
@@ -112,6 +188,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
     if (!user.verified) throw forbidden('Account is not verified');
 
     req.user = user;
+    req.tokenPayload = payload;
     next();
   } catch (err) {
     next(err);

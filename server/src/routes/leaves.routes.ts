@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, orgTodayKey } from '../util';
 
 const router = Router();
 router.use(requireAuth);
@@ -9,6 +9,72 @@ router.use(requireAuth);
 const READABLE = `id, organization_id, employee_id, employee_name, line_manager_id, to_char(applied_date, 'YYYY-MM-DD') as applied_date,
                   to_char(start_date, 'YYYY-MM-DD') as start_date, to_char(end_date, 'YYYY-MM-DD') as end_date, total_days, type, reason, status, manager_remarks,
                   approver_remarks, decided_by, decided_by_name, decided_at, created, updated`;
+
+/**
+ * In-app leave notifications. LEAVE rows are gated on the org
+ * notification_config.enabledTypes (mirrors the attendance late-notification
+ * convention); delivery is best-effort — a notification failure must never
+ * fail the leave request itself.
+ */
+async function leaveNotificationsEnabled(orgId: string): Promise<boolean> {
+  try {
+    const { rows } = await query(
+      `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
+      [orgId],
+    );
+    const config = rows[0]?.value ? JSON.parse(rows[0].value) : null;
+    const enabled: string[] = Array.isArray(config?.enabledTypes) ? config.enabledTypes : [];
+    return enabled.length === 0 || enabled.includes('LEAVE');
+  } catch {
+    return true;
+  }
+}
+
+async function notifyLeave(
+  orgId: string,
+  userId: string | null | undefined,
+  title: string,
+  message: string,
+  leaveId: string,
+): Promise<void> {
+  if (!userId) return;
+  try {
+    if (!(await leaveNotificationsEnabled(orgId))) return;
+    await query(
+      `insert into notifications (organization_id, user_id, type, title, message, priority, reference_type, reference_id)
+       values ($1, $2, 'LEAVE', $3, $4, 'NORMAL', 'leave', $5)`,
+      [orgId, userId, title, message, String(leaveId)],
+    );
+  } catch (err) {
+    console.warn('[leaves] notification failed:', err);
+  }
+}
+
+/** Notify the approver(s) when a request enters the approval chain. */
+async function notifyLeaveApprovers(
+  orgId: string,
+  actorId: string,
+  subject: { id: string; name: string; lineManagerId: string | null },
+  status: string,
+  leave: any,
+  type: string,
+): Promise<void> {
+  const summary = `${subject.name || 'An employee'} applied for ${type} leave from ${leave.start_date} to ${leave.end_date} (${leave.total_days} day(s)).`;
+  if (status === 'PENDING_MANAGER' && subject.lineManagerId) {
+    await notifyLeave(orgId, subject.lineManagerId, 'Leave request awaiting your review', summary, leave.id);
+    return;
+  }
+  if (status === 'PENDING_HR') {
+    const { rows } = await query(
+      `select id from profiles where organization_id = $1 and status = 'ACTIVE'
+         and role in ('ADMIN', 'HR') and id <> $2`,
+      [orgId, actorId],
+    );
+    for (const approver of rows) {
+      await notifyLeave(orgId, approver.id, 'Leave request awaiting HR verification', summary, leave.id);
+    }
+  }
+}
 
 /**
  * GET /api/leaves
@@ -135,6 +201,9 @@ router.post('/', asyncHandler(async (req, res) => {
   const stamps = ['APPROVED', 'REJECTED'].includes(status)
     ? { decided_by: user.id, decided_by_name: user.name ?? '', decided_at: new Date().toISOString() }
     : {};
+  // applied_date defaults to TODAY in the organization's timezone (a UTC date
+  // would be a day behind for late-night / early-morning submissions).
+  const appliedDate = b.applied_date ?? await orgTodayKey(orgId);
   const { rows } = await query(
     `insert into leaves
        (organization_id, employee_id, employee_name, line_manager_id, applied_date,
@@ -143,12 +212,27 @@ router.post('/', asyncHandler(async (req, res) => {
      returning ${READABLE}`,
     [
       orgId, subject.id, subject.name, subject.lineManagerId ?? null,
-      b.applied_date ?? new Date().toISOString().slice(0, 10),
+      appliedDate,
       b.start_date, b.end_date, b.total_days ?? computedDays, b.type,
       b.reason ?? null, status, stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
     ],
   );
-  res.status(201).json({ data: rows[0] });
+  const created = rows[0];
+  // In-app notifications: the approver is told a request is waiting; an
+  // ADMIN/HR filing a pre-decided request notifies the requester.
+  if (['PENDING_MANAGER', 'PENDING_HR'].includes(status)) {
+    await notifyLeaveApprovers(orgId, user.id, subject, status, created, String(b.type));
+  } else if (['APPROVED', 'REJECTED'].includes(status) && subject.id !== user.id) {
+    await notifyLeave(
+      orgId,
+      subject.id,
+      'Leave request ' + String(status).toLowerCase(),
+      'Your ' + String(b.type) + ' leave from ' + created.start_date + ' to ' + created.end_date +
+        ' was ' + String(status).toLowerCase() + ' by ' + (user.name ?? 'your approver') + '.',
+      created.id,
+    );
+  }
+  res.status(201).json({ data: created });
 }));
 
 /**
@@ -204,10 +288,15 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     throw badRequest('You cannot decide on your own leave request');
   }
 
+  const isLineManagerOfRequest =
+    isManagerial && leave.status === 'PENDING_MANAGER' && leave.line_manager_id === user.id;
+
   const allowed =
     isSelfCancel ||
-    (nextStatus === 'PENDING_HR' && isManagerial && leave.status === 'PENDING_MANAGER'
-      && leave.line_manager_id === user.id) ||
+    // Manager stage: the request's line manager may approve-and-forward…
+    (nextStatus === 'PENDING_HR' && isLineManagerOfRequest) ||
+    // …or reject outright (the UI always rendered a Reject button here).
+    (nextStatus === 'REJECTED' && isLineManagerOfRequest) ||
     (['APPROVED', 'REJECTED'].includes(nextStatus) && isHrAdmin &&
       ['PENDING_HR', 'PENDING_MANAGER'].includes(leave.status)) ||
     (isHrAdmin && ['PENDING_MANAGER', 'PENDING_HR'].includes(nextStatus));
@@ -219,8 +308,14 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     stamps.decided_by = user.id;
     stamps.decided_by_name = user.name;
     stamps.decided_at = new Date().toISOString();
-    if (nextStatus === 'APPROVED') stamps.approver_remarks = b.approver_remarks ?? null;
-    else stamps.manager_remarks = b.manager_remarks ?? b.remarks ?? null;
+    // The frontend sends the decision text as approver_remarks (and mirrors it
+    // into manager_remarks on rejection so either view shows it). Persist both.
+    stamps.approver_remarks = b.approver_remarks ?? b.manager_remarks ?? b.remarks ?? null;
+    if (nextStatus === 'REJECTED') {
+      stamps.manager_remarks = b.manager_remarks ?? b.approver_remarks ?? b.remarks ?? null;
+    } else if (b.manager_remarks !== undefined) {
+      stamps.manager_remarks = b.manager_remarks;
+    }
   } else {
     stamps.manager_remarks = b.manager_remarks ?? null;
   }
@@ -231,7 +326,27 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     `update leaves set ${setSql} where id = $1 and organization_id = $2 returning ${READABLE}`,
     [req.params.id, orgId, ...keys.map(k => stamps[k])],
   );
-  res.json({ data: rows[0] });
+  const updated = rows[0];
+
+  // In-app notification for the requester when their request is decided
+  // (APPROVED/REJECTED), whichever stage made the decision.
+  if (['APPROVED', 'REJECTED'].includes(nextStatus) && leave.employee_id !== user.id) {
+    const decision = nextStatus === 'APPROVED' ? 'approved' : 'rejected';
+    const remarks = String(
+      (nextStatus === 'REJECTED' ? stamps.manager_remarks : stamps.approver_remarks) ?? '',
+    ).trim();
+    await notifyLeave(
+      orgId,
+      leave.employee_id,
+      'Leave request ' + decision,
+      'Your ' + leave.type + ' leave from ' + leave.start_date + ' to ' + leave.end_date +
+        ' was ' + decision + ' by ' + (user.name ?? 'your approver') + '.' +
+        (remarks ? ' Remarks: ' + remarks : ''),
+      leave.id,
+    );
+  }
+
+  res.json({ data: updated });
 }));
 
 /**

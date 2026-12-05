@@ -1,178 +1,77 @@
 #!/usr/bin/env bash
-# ============================================================
-# OpenHR — Secrets Generator
-# Run this ONCE before "docker compose up" to generate a secure
-# .env file from .env.docker.
+# ─────────────────────────────────────────────────────────────────────────────
+# Fill a .env file with strong random secrets for Grace Wood Industry HR.
 #
-# Usage:
-#   bash scripts/generate-secrets.sh
+#   bash scripts/generate-secrets.sh            # fill placeholders / missing keys
+#   bash scripts/generate-secrets.sh --force    # rotate ALL secrets (invalidates
+#                                               # existing logins and DB creds!)
+#   ENV_FILE=/opt/fieldmark/.env bash scripts/generate-secrets.sh
 #
-# Requires: openssl (for random bytes) and node (for JWT signing).
-# Both are standard on any system with Node.js installed.
-# ============================================================
-
+# Creates .env from .env.example when it does not exist. Values are written to
+# the file only — they are deliberately NOT printed to the terminal/logs.
+# ═════════════════════════════════════════════════════════════════════════────
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-ENV_DOCKER="${PROJECT_DIR}/.env.docker"
-ENV_FILE="${PROJECT_DIR}/.env"
+FORCE=0
+[[ "${1:-}" == "--force" ]] && FORCE=1
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BOLD='\033[1m'
-NC='\033[0m'
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ENV_FILE=${ENV_FILE:-$ROOT/.env}
 
-echo -e "${GREEN}${BOLD}OpenHR — Secrets Generator${NC}"
-echo ""
+command -v openssl >/dev/null 2>&1 || { echo "openssl is required" >&2; exit 1; }
 
-# ---- Check prerequisites ----
-if ! command -v node &>/dev/null; then
-    echo -e "${RED}Error: Node.js is required but not found.${NC}"
-    echo "Install Node.js 18+ from https://nodejs.org"
-    exit 1
+if [[ ! -f "$ENV_FILE" ]]; then
+  [[ -f "$ROOT/.env.example" ]] || { echo ".env.example not found in $ROOT" >&2; exit 1; }
+  cp "$ROOT/.env.example" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+  echo "created $ENV_FILE from .env.example"
+fi
+chmod 600 "$ENV_FILE"
+
+# set_kv <key> <value>: replace the key in place, or append when absent.
+set_kv() {
+  local key=$1 value=$2 tmp
+  tmp=$(mktemp)
+  if grep -q "^$key=" "$ENV_FILE"; then
+    awk -v k="$key" -v v="$value" -F= 'BEGIN{OFS="="} $1==k {print k "=" v; next} {print}' "$ENV_FILE" > "$tmp"
+  else
+    cp "$ENV_FILE" "$tmp"
+    printf '%s=%s\n' "$key" "$value" >> "$tmp"
+  fi
+  mv "$tmp" "$ENV_FILE"
+  chmod 600 "$ENV_FILE"
+}
+
+# Needed only when the current value is missing or a documented placeholder.
+needs_secret() {
+  local key=$1 current
+  current=$(grep -E "^$key=" "$ENV_FILE" | head -n1 | cut -d= -f2- || true)
+  [[ "$FORCE" == "1" ]] && return 0
+  [[ -z "$current" ]] && return 0
+  [[ "$current" == *"replace-with"* || "$current" == *"change-me"* || "$current" == *"example"* ]] && return 0
+  return 1
+}
+
+changed=0
+if needs_secret JWT_SECRET; then
+  set_kv JWT_SECRET "$(openssl rand -hex 32)"; changed=$((changed + 1)); echo "  generated JWT_SECRET"
+fi
+if needs_secret POSTGRES_PASSWORD; then
+  set_kv POSTGRES_PASSWORD "$(openssl rand -hex 24)"; changed=$((changed + 1)); echo "  generated POSTGRES_PASSWORD"
+fi
+if needs_secret SEED_ADMIN_PASSWORD; then
+  set_kv SEED_ADMIN_PASSWORD "$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
+  changed=$((changed + 1))
+  echo "  generated SEED_ADMIN_PASSWORD"
 fi
 
-if ! command -v openssl &>/dev/null; then
-    echo -e "${RED}Error: openssl is required but not found.${NC}"
-    exit 1
+echo
+if [[ "$changed" -eq 0 ]]; then
+  echo "No placeholder secrets found in $ENV_FILE — nothing changed."
+  echo "Use --force to rotate anyway (invalidates sessions and database access)."
+else
+  echo "Wrote $changed secret(s) to $ENV_FILE (not printed)."
 fi
-
-# ---- Check for existing .env ----
-if [ -f "$ENV_FILE" ]; then
-    echo -e "${YELLOW}WARNING: .env already exists at ${ENV_FILE}${NC}"
-    echo "Overwriting will replace your current secrets."
-    read -r -p "Overwrite? [y/N] " reply
-    if [ "$reply" != "y" ] && [ "$reply" != "Y" ]; then
-        echo "Aborted. Existing .env preserved."
-        exit 0
-    fi
-fi
-
-# ---- Generate secrets ----
-echo "Generating secrets..."
-
-POSTGRES_PASSWORD=$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)
-JWT_SECRET=$(openssl rand -base64 64 | tr -d '\r\n')
-CRON_SECRET=$(openssl rand -base64 32 | tr -d '/+=' | cut -c1-32)
-DEMO_USER_PASSWORD=$(openssl rand -base64 16 | tr -d '/+=' | cut -c1-12)
-
-# ---- Derive JWT keys from JWT_SECRET ----
-# Supabase uses HS256 JWTs. We create valid tokens that Supabase services
-# will accept for the 'anon' and 'service_role' roles.
-echo "Deriving ANON_KEY and SERVICE_ROLE_KEY from JWT_SECRET..."
-
-ANON_KEY=$(node -e "
-const crypto = require('crypto');
-
-function base64url(buf) {
-    return buf.toString('base64')
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=/g, '');
-}
-
-const secret = process.argv[1];
-const now = Math.floor(Date.now() / 1000);
-const tenYears = now + (10 * 365 * 24 * 60 * 60);
-
-function sign(payload) {
-    const header = base64url(Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})));
-    const body = base64url(Buffer.from(JSON.stringify(payload)));
-    const data = header + '.' + body;
-    const sig = base64url(crypto.createHmac('sha256', secret).update(data).digest());
-    return data + '.' + sig;
-}
-
-console.log(sign({role:'anon', iss:'supabase', iat:now, exp:tenYears}));
-" "$JWT_SECRET")
-
-SERVICE_ROLE_KEY=$(node -e "
-const crypto = require('crypto');
-
-function base64url(buf) {
-    return buf.toString('base64')
-        .replace(/\+/g, '-')
-        .replace(/\//g, '_')
-        .replace(/=/g, '');
-}
-
-const secret = process.argv[1];
-const now = Math.floor(Date.now() / 1000);
-const tenYears = now + (10 * 365 * 24 * 60 * 60);
-
-function sign(payload) {
-    const header = base64url(Buffer.from(JSON.stringify({alg:'HS256',typ:'JWT'})));
-    const body = base64url(Buffer.from(JSON.stringify(payload)));
-    const data = header + '.' + body;
-    const sig = base64url(crypto.createHmac('sha256', secret).update(data).digest());
-    return data + '.' + sig;
-}
-
-console.log(sign({role:'service_role', iss:'supabase', iat:now, exp:tenYears}));
-" "$JWT_SECRET")
-
-# ---- Write .env file ----
-echo "Writing .env..."
-
-cat > "$ENV_FILE" <<ENVEOF
-# ============================================================
-# OpenHR — Generated Environment Variables
-# Generated: $(date -u +"%Y-%m-%dT%H:%M:%SZ")
-# Source:    .env.docker
-#
-# Keep this file SECRET — it contains credentials.
-# Add .env to your .gitignore.
-# ============================================================
-
-# --- PostgreSQL ---
-POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-
-# --- JWT Signing Secret ---
-JWT_SECRET=${JWT_SECRET}
-
-# --- Supabase API Keys ---
-ANON_KEY=${ANON_KEY}
-SERVICE_ROLE_KEY=${SERVICE_ROLE_KEY}
-
-# --- Cron Job Secret ---
-CRON_SECRET=${CRON_SECRET}
-
-# --- Supabase Studio ---
-DASHBOARD_USERNAME=admin
-DASHBOARD_PASSWORD=admin
-
-# --- Frontend (build-time env vars for Vite) ---
-VITE_SUPABASE_URL=http://localhost:8000
-VITE_SUPABASE_ANON_KEY=${ANON_KEY}
-
-# --- Optional: Web Push Notifications ---
-VITE_VAPID_PUBLIC_KEY=
-
-# --- Optional: Email (Resend) ---
-RESEND_API_KEY=
-
-# --- Optional: Demo User Password ---
-DEMO_USER_PASSWORD=${DEMO_USER_PASSWORD}
-ENVEOF
-
-# ---- Print summary ----
-echo ""
-echo -e "${GREEN}${BOLD}Done! .env file created at ${ENV_FILE}${NC}"
-echo ""
-echo -e "  ${BOLD}Generated values:${NC}"
-echo -e "    POSTGRES_PASSWORD:   ${POSTGRES_PASSWORD:0:12}..."
-echo -e "    JWT_SECRET:          ${JWT_SECRET:0:12}..."
-echo -e "    CRON_SECRET:         ${CRON_SECRET:0:12}..."
-echo -e "    DEMO_USER_PASSWORD:  ${DEMO_USER_PASSWORD}"
-echo ""
-echo -e "  ${BOLD}Next steps:${NC}"
-echo -e "    1. Edit .env to set DASHBOARD_USERNAME and DASHBOARD_PASSWORD"
-echo -e "    2. Run: ${GREEN}docker compose up -d${NC}"
-echo -e "    3. Open: ${GREEN}http://localhost:3000${NC}"
-echo ""
-echo -e "  ${YELLOW}Note: VITE_SUPABASE_ANON_KEY has been set to match ANON_KEY.${NC}"
-echo -e "  ${YELLOW}If you change ANON_KEY later, update VITE_SUPABASE_ANON_KEY too${NC}"
-echo -e "  ${YELLOW}and rebuild the frontend: docker compose build --no-cache openhr-frontend${NC}"
-echo ""
+echo "Read the bootstrap admin password with:"
+echo "  sed -n 's/^SEED_ADMIN_PASSWORD=//p' $ENV_FILE"
+echo "Never commit $ENV_FILE."

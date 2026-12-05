@@ -1,13 +1,17 @@
 
+import { todayYMD, toYMD } from '../utils/date';
 import React, { useState, useEffect, useMemo } from 'react';
+import { appConfirm } from '../utils/appConfirm';
 import {
   Clock, MapPin, History, Search, RefreshCw, ChevronRight, ExternalLink,
   Camera, X, SortAsc, SortDesc, Users, Building, Trash2, Save,
-  Calculator, UserX
+  Calculator, UserX, FileSpreadsheet, FileDown
 } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { Attendance, Employee, AppConfig } from '../types';
 import { consolidateAttendance, calculatePunctuality, calculateDuration, isNoLocationRecord } from '../utils/attendanceUtils';
+import { downloadFile } from '../utils/downloadFile';
+import { csvCell } from '../utils/csv';
 import HelpButton from '../components/onboarding/HelpButton';
 import LocationTrail from '../components/attendance/LocationTrail';
 import { useToast } from '../context/ToastContext';
@@ -45,6 +49,8 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
   
   const [isLoading, setIsLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isGeneratingCSV, setIsGeneratingCSV] = useState(false);
+  const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   
   const [searchTerm, setSearchTerm] = useState('');
   const [employeeFilter, setEmployeeFilter] = useState('ALL');
@@ -59,7 +65,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
 
   // Manual Absent State
   const [showAbsentModal, setShowAbsentModal] = useState(false);
-  const [absentForm, setAbsentForm] = useState({ employeeId: '', date: new Date().toISOString().split('T')[0], remarks: 'Absent / No Show' });
+  const [absentForm, setAbsentForm] = useState({ employeeId: '', date: todayYMD(), remarks: 'Absent / No Show' });
 
   const fetchInitialData = async () => {
     setIsLoading(true);
@@ -69,15 +75,19 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
       // this page is not a dashboard and users expect to scroll back.
       const yearAgo = new Date();
       yearAgo.setDate(yearAgo.getDate() - 365);
-      const sinceYearAgo = yearAgo.toISOString().split('T')[0];
+      const sinceYearAgo = toYMD(yearAgo);
       const attendanceScope = isAuditMode
         ? { since: sinceYearAgo, maxRows: 10000 }
         : { since: sinceYearAgo, employeeId: user.id, maxRows: 2000 };
 
+      // EMPLOYEE accounts cannot list the directory (403) — only the audit
+      // view needs employee/department lookups, and only for audit roles.
+      const canReadDirectory = isAuditMode && (isAdmin || isManager);
+
       const [allAttendance, fetchedEmployees, depts, appConfig] = await Promise.all([
         hrService.getAttendance(attendanceScope),
-        hrService.getEmployees(),
-        hrService.getDepartments(),
+        canReadDirectory ? hrService.getEmployees() : Promise.resolve([] as Employee[]),
+        isAdmin && isAuditMode ? hrService.getDepartments() : Promise.resolve([] as string[]),
         hrService.getConfig()
       ]);
 
@@ -102,8 +112,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
       } else {
         setLogs(allAttendance.filter(a => a.employeeId === user.id));
       }
-    } catch (err) {
-      console.error("Failed to fetch logs", err);
+    } catch (err: any) {
+      // 403 = expected authorization outcome for a lower role — stay quiet.
+      if (err?.status !== 403) console.error("Failed to fetch logs", err);
     } finally {
       setIsLoading(false);
     }
@@ -181,7 +192,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
 
   const handleDelete = async (id: string) => {
     if (!isAdmin) return;
-    if (!window.confirm("Are you sure you want to permanently delete this attendance record?")) return;
+    if (!(await appConfirm({ title: 'Delete Record', message: 'Are you sure you want to permanently delete this attendance record? This action cannot be undone.', confirmText: 'Delete', danger: true }))) return;
     setIsProcessing(true);
     try {
       await hrService.deleteAttendance(id);
@@ -260,6 +271,126 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
     });
   }, [logs, searchTerm, employeeFilter, deptFilter, sortOrder, isAuditMode, employees]);
 
+  // ── Audit exports (CSV / PDF) ─────────────────────────────────────────────
+  // Deliberately excludes selfie images: the audit export is a textual record
+  // and selfies are private, auth-token-served images (never inline them).
+  const buildAuditExportRows = () =>
+    filteredAndSortedLogs.map(log => {
+      const emp = employees.find(e => e.id === log.employeeId);
+      const hasLocation = !isNoLocationRecord(log);
+      return {
+        Date: log.date || '',
+        Employee: log.employeeName || emp?.name || 'Unknown User',
+        'Employee ID': emp?.employeeId || '',
+        Department: emp?.department || '',
+        Status: log.status || '',
+        'Check In': log.checkIn || '',
+        'Check Out': log.checkOut || '',
+        Duration_Hrs: calculateDuration(log.checkIn || '', log.checkOut || ''),
+        Location: log.location?.address || '',
+        Latitude: hasLocation ? log.location?.lat ?? '' : '',
+        Longitude: hasLocation ? log.location?.lng ?? '' : '',
+        Remarks: log.remarks || '',
+      };
+    });
+
+  const downloadAuditCSV = async () => {
+    if (!isAuditMode) return;
+    if (filteredAndSortedLogs.length === 0) {
+      showToast('No records to export.', 'warning');
+      return;
+    }
+    setIsGeneratingCSV(true);
+    try {
+      const rows = buildAuditExportRows();
+      const headers = Object.keys(rows[0]);
+      const csvContent = '\uFEFF' + [
+        headers.map(csvCell).join(','),
+        ...rows.map(row => headers.map(h => csvCell((row as any)[h])).join(',')),
+      ].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const filename = `Grace Wood Industry_Attendance_Audit_${todayYMD()}.csv`;
+      const savedPath = await downloadFile(filename, blob, 'text/csv;charset=utf-8;');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'CSV downloaded', 'success');
+    } catch (err) {
+      console.error('Attendance audit CSV export failed:', err);
+      showToast('Failed to export CSV.', 'error');
+    } finally {
+      setIsGeneratingCSV(false);
+    }
+  };
+
+  const downloadAuditPDF = async () => {
+    if (!isAuditMode) return;
+    if (filteredAndSortedLogs.length === 0) {
+      showToast('No records to export.', 'warning');
+      return;
+    }
+    setIsGeneratingPDF(true);
+    try {
+      const jsPDFModule = await import('jspdf');
+      const autoTableModule = await import('jspdf-autotable');
+      const jsPDF = jsPDFModule.default || jsPDFModule.jsPDF;
+      if (autoTableModule.applyPlugin) autoTableModule.applyPlugin(jsPDF);
+
+      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const orgName = config?.companyName || 'Grace Wood Industry';
+      const exportedAt = new Date().toLocaleString();
+      const rows = buildAuditExportRows();
+      const headers = Object.keys(rows[0]);
+      const body = rows.map(row => headers.map(h => String((row as any)[h] ?? '')));
+
+      // --- Header ---
+      doc.setFontSize(16);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(30, 41, 59);
+      doc.text(orgName, 14, 18);
+      doc.setFontSize(12);
+      doc.text('Attendance Audit Records', 14, 26);
+      doc.setFontSize(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        `Records: ${rows.length}   •   Exported: ${exportedAt}${isAdmin ? '' : '   •   Team scope'}`,
+        14, 32,
+      );
+
+      (doc as any).autoTable({
+        startY: 38,
+        head: [headers],
+        body,
+        theme: 'grid',
+        headStyles: { fillColor: [79, 70, 229], textColor: 255, fontStyle: 'bold', fontSize: 7 },
+        bodyStyles: { fontSize: 7, textColor: [30, 41, 59] },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+        margin: { left: 14, right: 14 },
+        styles: { cellPadding: 2, overflow: 'linebreak' },
+      });
+
+      // --- Footer on each page ---
+      const totalPages = (doc as any).internal.getNumberOfPages();
+      for (let i = 1; i <= totalPages; i++) {
+        doc.setPage(i);
+        const pageHeight = doc.internal.pageSize.getHeight();
+        doc.setFontSize(7);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(148, 163, 184);
+        doc.text(`Generated by ${orgName} on ${exportedAt}`, 14, pageHeight - 8);
+        doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
+      }
+
+      const filename = `Grace Wood Industry_Attendance_Audit_${todayYMD()}.pdf`;
+      const savedPath = await downloadFile(filename, doc.output('blob'), 'application/pdf');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
+    } catch (err: any) {
+      console.error('Attendance audit PDF generation failed:', err);
+      showToast('Failed to generate PDF: ' + (err?.message || err), 'error');
+    } finally {
+      setIsGeneratingPDF(false);
+    }
+  };
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -274,17 +405,45 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
             {isAuditMode ? 'Consolidated organization tracking (First-In / Last-Out)' : 'Your consolidated workday records'}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {isAuditMode && (
+            <>
+              <button
+                onClick={downloadAuditCSV}
+                disabled={isGeneratingCSV || filteredAndSortedLogs.length === 0}
+                aria-label="Export attendance audit as CSV"
+                title="Export attendance audit as CSV (selfies excluded)"
+                className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-500 hover:text-primary hover:border-primary/20 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isGeneratingCSV ? <RefreshCw size={20} className="animate-spin" /> : <FileSpreadsheet size={20} />}
+                <span className="text-xs font-bold uppercase hidden md:inline">CSV</span>
+              </button>
+              <button
+                onClick={downloadAuditPDF}
+                disabled={isGeneratingPDF || filteredAndSortedLogs.length === 0}
+                aria-label="Export attendance audit as PDF"
+                title="Export attendance audit as PDF (selfies excluded)"
+                className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-500 hover:text-primary hover:border-primary/20 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isGeneratingPDF ? <RefreshCw size={20} className="animate-spin" /> : <FileDown size={20} />}
+                <span className="text-xs font-bold uppercase hidden md:inline">PDF</span>
+              </button>
+            </>
+          )}
           {isAdmin && isAuditMode && (
             <button 
               onClick={() => setShowAbsentModal(true)}
+              aria-label="Mark absent"
+              title="Mark absent"
               className="p-3 bg-rose-50 border border-rose-100 rounded-2xl shadow-sm text-rose-600 hover:bg-rose-100 transition-all flex items-center gap-2"
             >
-              <UserX size={20} /> <span className="text-xs font-bold uppercase hidden md:inline">Mark Absent</span>
+              <UserX size={20} aria-hidden="true" /> <span className="text-xs font-bold uppercase hidden md:inline">Mark Absent</span>
             </button>
           )}
           <button 
             onClick={fetchInitialData}
+            aria-label="Refresh attendance records"
+            title="Refresh attendance records"
             className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-all"
           >
             <RefreshCw size={20} className={isLoading ? 'animate-spin' : ''} />
@@ -300,6 +459,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
             <input 
               type="text" 
               placeholder="Search by name, date or status..."
+              aria-label="Search attendance records by name, date or status"
               className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none focus:ring-4 focus:ring-primary-light"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -311,6 +471,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               <div className="relative flex-1">
                 <Users className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                 <select 
+                  aria-label={isAdmin ? 'Filter by employee' : 'Filter by managed staff member'}
                   className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none"
                   value={employeeFilter}
                   onChange={(e) => setEmployeeFilter(e.target.value)}
@@ -325,6 +486,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 <div className="relative flex-1">
                   <Building className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                   <select 
+                    aria-label="Filter by department"
                     className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none"
                     value={deptFilter}
                     onChange={(e) => setDeptFilter(e.target.value)}
@@ -341,6 +503,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
 
           <button 
             onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+            aria-label={sortOrder === 'desc' ? 'Showing latest first — switch to oldest first' : 'Showing oldest first — switch to latest first'}
             className="px-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] flex items-center justify-center gap-3 text-slate-500 hover:text-primary hover:bg-white transition-all whitespace-nowrap"
           >
             {sortOrder === 'desc' ? <SortDesc size={20} /> : <SortAsc size={20} />}
@@ -367,7 +530,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               <div className="flex items-center gap-5">
                 <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0">
                   {log.selfie ? (
-                    <img src={log.selfie} loading="lazy" className="w-full h-full object-cover scale-x-[-1]" />
+                    <img src={log.selfie} loading="lazy" alt={`Selfie for the attendance record of ${new Date(log.date).toLocaleDateString('en-GB')}`} className="w-full h-full object-cover scale-x-[-1]" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-slate-200"><Camera size={24} /></div>
                   )}
@@ -437,14 +600,14 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 </h3>
                 {isAuditMode && isAdmin && <p className="text-white/40 text-[10px] font-semibold uppercase tracking-widest">Manual Correction Mode</p>}
               </div>
-              <button onClick={() => setSelectedLog(null)} className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
+              <button onClick={() => setSelectedLog(null)} aria-label="Close record details" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
             </div>
             
             <div className="p-8 md:p-10 space-y-8 max-h-[80vh] overflow-y-auto no-scrollbar">
               <div className="flex flex-col md:flex-row gap-8 items-center">
                 <div className="w-48 h-60 rounded-xl overflow-hidden border-4 border-slate-100 shadow-xl bg-slate-50 flex-shrink-0 relative group">
                   {selectedLog.selfie ? (
-                    <img src={selectedLog.selfie} className="w-full h-full object-cover scale-x-[-1]" />
+                    <img src={selectedLog.selfie} alt="Attendance check-in selfie" className="w-full h-full object-cover scale-x-[-1]" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-slate-200 bg-slate-100"><Camera size={48} /></div>
                   )}
@@ -478,6 +641,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                              <label className="text-[8px] font-semibold text-primary uppercase tracking-widest">Shift Start</label>
                              <input
                                type="time"
+                               aria-label="Calculation shift start time"
                                className="w-full min-w-0 px-2 py-1.5 bg-white border border-primary-light rounded-lg text-xs font-bold text-slate-900"
                                value={tempShift.start}
                                onChange={e => setTempShift({...tempShift, start: e.target.value})}
@@ -487,6 +651,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                              <label className="text-[8px] font-semibold text-primary uppercase tracking-widest">Shift End</label>
                              <input
                                type="time"
+                               aria-label="Calculation shift end time"
                                className="w-full min-w-0 px-2 py-1.5 bg-white border border-primary-light rounded-lg text-xs font-bold text-slate-900"
                                value={tempShift.end}
                                onChange={e => setTempShift({...tempShift, end: e.target.value})}
@@ -496,6 +661,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                              <label className="text-[8px] font-semibold text-primary uppercase tracking-widest">Grace</label>
                              <input
                                type="number"
+                               aria-label="Calculation late grace period in minutes"
                                className="w-full min-w-0 px-2 py-1.5 bg-white border border-primary-light rounded-lg text-xs font-bold text-slate-900"
                                value={tempShift.grace}
                                onChange={e => setTempShift({...tempShift, grace: parseInt(e.target.value) || 0})}
@@ -519,6 +685,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">Log Date</label>
                       <input 
                         type="date" 
+                        aria-label="Log date"
                         readOnly={!isAdmin}
                         className={`w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-semibold ${!isAdmin && 'opacity-70 cursor-not-allowed'}`}
                         value={editState.date}
@@ -529,6 +696,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">Status</label>
                       {isAdmin ? (
                         <select 
+                          aria-label="Attendance status"
                           className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-xs font-semibold"
                           value={editState.status}
                           onChange={e => setEditState({...editState, status: e.target.value as any})}
@@ -555,6 +723,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                     <input 
                       type="time" 
                       step="1"
+                      aria-label="Actual check-in time"
                       readOnly={!isAdmin}
                       className={`w-full px-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm ${!isAdmin ? 'opacity-70 cursor-not-allowed' : 'focus:ring-4 focus:ring-primary-light transition-all'}`}
                       value={editState.checkIn || ''} 
@@ -566,6 +735,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                     <input 
                       type="time" 
                       step="1"
+                      aria-label="Actual check-out time"
                       readOnly={!isAdmin}
                       className={`w-full px-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm ${!isAdmin ? 'opacity-70 cursor-not-allowed' : 'focus:ring-4 focus:ring-primary-light transition-all'}`}
                       value={editState.checkOut || ''}
@@ -586,7 +756,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       )}
                    </div>
                    {!isNoLocationRecord(selectedLog) && (
-                     <a href={`https://www.google.com/maps?q=${selectedLog.location?.lat},${selectedLog.location?.lng}`} target="_blank" rel="noreferrer" className="p-3 bg-white text-primary rounded-xl shadow-sm border border-slate-50 hover:bg-primary hover:text-white transition-all"><ExternalLink size={18} /></a>
+                     <a href={`https://www.google.com/maps?q=${selectedLog.location?.lat},${selectedLog.location?.lng}`} target="_blank" rel="noreferrer" aria-label="Open check-in location in Google Maps" title="Open in Google Maps" className="p-3 bg-white text-primary rounded-xl shadow-sm border border-slate-50 hover:bg-primary hover:text-white transition-all"><ExternalLink size={18} /></a>
                    )}
                 </div>
               </div>
@@ -595,6 +765,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">Workday Activity Audit Trail</label>
                 <textarea 
                   readOnly={!isAdmin}
+                  aria-label="Workday activity audit trail remarks"
                   placeholder="Notes for this workday..."
                   className={`w-full p-5 bg-slate-50 border border-slate-100 rounded-xl text-sm font-medium min-h-[100px] outline-none ${!isAdmin && 'opacity-70 cursor-not-allowed italic text-slate-500'}`}
                   value={editState.remarks}
@@ -623,23 +794,23 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
           <div className="bg-white rounded-xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in">
              <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
                <h3 className="text-sm font-semibold uppercase tracking-widest">Manual Absent Entry</h3>
-               <button onClick={() => setShowAbsentModal(false)}><X size={20}/></button>
+               <button onClick={() => setShowAbsentModal(false)} aria-label="Close manual absent entry" title="Close"><X size={20}/></button>
              </div>
              <div className="p-8 space-y-6">
                <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase">Employee</label>
-                 <select className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.employeeId} onChange={e => setAbsentForm({...absentForm, employeeId: e.target.value})}>
+                 <select aria-label="Employee for manual absent record" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.employeeId} onChange={e => setAbsentForm({...absentForm, employeeId: e.target.value})}>
                    <option value="">Select Employee</option>
                    {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
                  </select>
                </div>
                <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase">Date of Absence</label>
-                 <input type="date" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.date} onChange={e => setAbsentForm({...absentForm, date: e.target.value})} />
+                 <input type="date" aria-label="Date of absence" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.date} onChange={e => setAbsentForm({...absentForm, date: e.target.value})} />
                </div>
                <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase">Reason / Remarks</label>
-                 <input type="text" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.remarks} onChange={e => setAbsentForm({...absentForm, remarks: e.target.value})} />
+                 <input type="text" aria-label="Absence reason or remarks" className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-bold" value={absentForm.remarks} onChange={e => setAbsentForm({...absentForm, remarks: e.target.value})} />
                </div>
                <button onClick={handleManualAbsent} disabled={isProcessing} className="w-full py-4 bg-rose-600 text-white rounded-xl font-semibold uppercase text-xs tracking-widest shadow-lg hover:bg-rose-700 transition-all">Confirm Absent Record</button>
              </div>

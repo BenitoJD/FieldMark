@@ -22,8 +22,9 @@ const root = path.resolve(__dirname, '../..');
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const indexCss = fs.readFileSync(path.join(root, 'src/index.css'), 'utf8');
 const themeContext = fs.readFileSync(path.join(root, 'src/context/ThemeContext.tsx'), 'utf8');
+const bootJs = fs.readFileSync(path.join(root, 'public/boot.js'), 'utf8');
 
-const BRAND = { primary: '#4a6fa5', hover: '#3b5d8c', light: '#d4e4f7' };
+const BRAND = { primary: '#3f5f8f', hover: '#33507c', light: '#d4e4f7' };
 
 describe('brand colour is defined once, in CSS', () => {
   it('sets the brand custom properties on :root', () => {
@@ -78,16 +79,23 @@ describe('dark mode does not flash between two states on refresh', () => {
     expect(block).toContain("classList.toggle('dark'");
   });
 
+  it('loads the pre-paint boot script externally (CSP-friendly)', () => {
+    // The boot logic used to be an inline <script>; it now lives in
+    // public/boot.js so production can ship a strict script-src 'self' CSP.
+    expect(indexHtml).toContain('<script src="/boot.js"></script>');
+    expect(indexHtml).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+  });
+
   it('keeps the pre-paint boot script that sets the class', () => {
-    expect(indexHtml).toContain('Dark mode preload');
-    expect(indexHtml).toContain("localStorage.getItem('openhr-dark-mode')");
+    expect(bootJs).toContain('Dark mode preload');
+    expect(bootJs).toContain("localStorage.getItem('openhr-dark-mode')");
   });
 
   it('reads and writes the same localStorage key as the boot script', () => {
     // A mismatch here means the boot script and React disagree on every load.
     const keyInContext = /const DARK_MODE_KEY = '([^']+)'/.exec(themeContext)?.[1];
     expect(keyInContext).toBe('openhr-dark-mode');
-    expect(indexHtml).toContain(`localStorage.getItem('${keyInContext}')`);
+    expect(bootJs).toContain(`localStorage.getItem('${keyInContext}')`);
   });
 
   it('keeps the system preference live rather than sampling it once', () => {

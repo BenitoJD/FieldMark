@@ -1,14 +1,14 @@
-
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { SearchProvider } from './context/SearchContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import MainLayout from './layouts/MainLayout';
 import SearchDialog from './components/search/SearchDialog';
 import { PWAUpdateBanner } from './components/PWAUpdateBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ConnectionBanner } from './components/common/ConnectionBanner';
 import { lazyWithReload } from './utils/lazyWithReload';
 
 // Eager: the page every launch shows first.
@@ -31,7 +31,8 @@ const PerformanceReview = lazyWithReload(() => import('./pages/PerformanceReview
 const Announcements = lazyWithReload(() => import('./pages/Announcements'));
 const AdminNotifications = lazyWithReload(() => import('./pages/AdminNotifications'));
 
-import { getCurrentRoute, navigateToRoute, replaceRoute } from './utils/deeplink';
+import { getCurrentRoute, navigateToRoute, replaceRoute, DeepLinkRoute } from './utils/deeplink';
+import { ConfirmHost } from './components/common/ConfirmHost';
 
 const suspenseFallback = (
   <div className="h-screen w-full flex items-center justify-center bg-slate-50">
@@ -39,8 +40,29 @@ const suspenseFallback = (
   </div>
 );
 
+/**
+ * Role gates for authenticated routes. The sidebar hides these items, but the
+ * hash router previously rendered them for any role when deep-linked — the
+ * pages are now guarded centrally so a MANAGER/EMPLOYEE cannot load admin
+ * consoles (the API already enforced this server-side; this is the UI half).
+ */
+const ROLE_GATED_ROUTES: Record<string, string[]> = {
+  'attendance-audit': ['ADMIN', 'HR', 'MANAGER'],
+  'admin-notifications': ['ADMIN', 'HR'],
+  organization: ['ADMIN', 'HR'],
+  reports: ['ADMIN', 'HR'],
+  settings: ['ADMIN', 'HR'],
+};
+
+const isRouteAllowed = (path: string, role?: string): boolean => {
+  const allowed = ROLE_GATED_ROUTES[path];
+  if (!allowed) return true;
+  return !!role && allowed.includes(role);
+};
+
 const AppContent: React.FC = () => {
   const { user, isLoading, login } = useAuth();
+  const { showToast } = useToast();
   const [currentPath, setCurrentPath] = useState('dashboard');
   const [navParams, setNavParams] = useState<any>(null);
   const [showPasswordReset, setShowPasswordReset] = useState(false);
@@ -68,52 +90,74 @@ const AppContent: React.FC = () => {
     }
   }, []);
 
-  // Deep link: listen for hash changes (back/forward, direct URL navigation, bookmarks)
+  /** Resolve + role-check a parsed deep-link route, then apply it. */
+  const applyRoute = useCallback((route: DeepLinkRoute) => {
+    const hash = window.location.hash.replace(/^#/, '').replace(/\/+$/, '');
+    let path = route.path;
+    let params = route.params;
+    if (path === 'attendance' && !params) {
+      // Hash pattern matched a shortcut — derive autoStart from the hash.
+      if (hash === '/attendance/quick-office') params = { autoStart: 'OFFICE' };
+      else if (hash === '/attendance/quick-factory') params = { autoStart: 'FACTORY' };
+      else if (hash === '/attendance/finish') params = { autoStart: 'FINISH' };
+    }
+    if (!isRouteAllowed(path, user?.role)) {
+      showToast('You do not have access to that page.', 'warning');
+      path = 'dashboard';
+      params = null;
+      replaceRoute('dashboard', null);
+    }
+    setCurrentPath(path);
+    setNavParams(params);
+  }, [user?.role, showToast]);
+
+  // Deep link: listen for hash changes (back/forward, direct URL navigation, bookmarks).
   useEffect(() => {
     const handleDeepLinkHashChange = () => {
+      if (!user) return;
       const route = getCurrentRoute();
-      if (route && user) {
-        // Map special attendance shortcut params that come from hash patterns
-        // rather than from reverse-map params
-        const hash = window.location.hash.replace(/^#/, '').replace(/\/+$/, '');
-        let resolvedParams = route.params;
-        if (route.path === 'attendance' && !resolvedParams) {
-          // Hash pattern matched a shortcut — derive autoStart from the hash
-          if (hash === '/attendance/quick-office') resolvedParams = { autoStart: 'OFFICE' };
-          else if (hash === '/attendance/quick-factory') resolvedParams = { autoStart: 'FACTORY' };
-          else if (hash === '/attendance/finish') resolvedParams = { autoStart: 'FINISH' };
+      if (route) {
+        applyRoute(route);
+      } else {
+        // Unknown/legacy hash (e.g. old shared links): fall back to the dashboard
+        // instead of silently leaving the previous page mounted.
+        const hash = window.location.hash;
+        if (hash && hash !== '#' && hash !== '#/') {
+          setCurrentPath('dashboard');
+          setNavParams(null);
+          replaceRoute('dashboard', null);
         }
-        setCurrentPath(route.path);
-        setNavParams(resolvedParams);
       }
     };
     window.addEventListener('hashchange', handleDeepLinkHashChange);
     return () => window.removeEventListener('hashchange', handleDeepLinkHashChange);
-  }, [user]);
+  }, [user, applyRoute]);
 
-  // On auth: read initial hash for deep linking (bookmark, shared link)
+  // On auth: read initial hash for deep linking (bookmark, shared link).
   useEffect(() => {
     if (user && !isLoading) {
       const route = getCurrentRoute();
       if (route) {
-        // Resolve attendance shortcut params from hash
-        const hash = window.location.hash.replace(/^#/, '').replace(/\/+$/, '');
-        let resolvedParams = route.params;
-        if (route.path === 'attendance' && !resolvedParams) {
-          if (hash === '/attendance/quick-office') resolvedParams = { autoStart: 'OFFICE' };
-          else if (hash === '/attendance/quick-factory') resolvedParams = { autoStart: 'FACTORY' };
-          else if (hash === '/attendance/finish') resolvedParams = { autoStart: 'FINISH' };
-        }
-        setCurrentPath(route.path);
-        setNavParams(resolvedParams);
+        applyRoute(route);
       } else if (!window.location.hash || window.location.hash === '#' || window.location.hash === '#/') {
         // No deep link in URL — sync URL to default state (dashboard)
         replaceRoute('dashboard', null);
+      } else {
+        // Unknown hash on first load — normalise to dashboard.
+        replaceRoute('dashboard', null);
+        setCurrentPath('dashboard');
       }
     }
-  }, [user, isLoading]);
+  }, [user, isLoading, applyRoute]);
 
-  const handleNavigate = (path: string, params?: any) => {
+  const handleNavigate = useCallback((path: string, params?: any) => {
+    if (!isRouteAllowed(path, user?.role)) {
+      showToast('You do not have access to that page.', 'warning');
+      setCurrentPath('dashboard');
+      setNavParams(null);
+      navigateToRoute('dashboard', null);
+      return;
+    }
     if (path === 'attendance-quick-office') {
       setCurrentPath('attendance');
       setNavParams({ autoStart: 'OFFICE' });
@@ -131,7 +175,7 @@ const AppContent: React.FC = () => {
       setNavParams(params || null);
       navigateToRoute(path, params || null);
     }
-  };
+  }, [user?.role, showToast]);
 
   if (showPasswordReset && !user) {
     return <ResetPassword onFinished={() => setShowPasswordReset(false)} />;
@@ -157,13 +201,11 @@ const AppContent: React.FC = () => {
       case 'employees': return <EmployeeDirectory user={user} selectedEmployeeId={navParams?.selectedEmployeeId} />;
       case 'attendance':
         return (
-          <ErrorBoundary>
-            <Attendance
-              user={user}
-              autoStart={navParams?.autoStart}
-              onFinish={() => handleNavigate('dashboard')}
-            />
-          </ErrorBoundary>
+          <Attendance
+            user={user}
+            autoStart={navParams?.autoStart}
+            onFinish={() => handleNavigate('dashboard')}
+          />
         );
       case 'attendance-logs': return <AttendanceLogs user={user} viewMode="MY" filterEmployeeId={navParams?.filterEmployeeId} />;
       case 'attendance-audit': return <AttendanceLogs user={user} viewMode="AUDIT" />;
@@ -178,13 +220,19 @@ const AppContent: React.FC = () => {
     }
   };
 
+  const page = (
+    <ErrorBoundary key={currentPath} area={currentPath === 'dashboard' ? 'page' : currentPath.replace(/-/g, ' ')}>
+      <Suspense fallback={suspenseFallback}>{renderContent()}</Suspense>
+    </ErrorBoundary>
+  );
+
   if (currentPath === 'attendance') {
-    return <Suspense fallback={suspenseFallback}>{renderContent()}</Suspense>;
+    return page;
   }
 
   return (
     <MainLayout currentPath={currentPath} onNavigate={handleNavigate}>
-      <Suspense fallback={suspenseFallback}>{renderContent()}</Suspense>
+      {page}
     </MainLayout>
   );
 };
@@ -195,11 +243,15 @@ const App: React.FC = () => {
       <ThemeProvider>
         <ToastProvider>
           <SearchProvider>
-            <Suspense fallback={suspenseFallback}>
-              <AppContent />
-            </Suspense>
+            <ErrorBoundary area="app">
+              <Suspense fallback={suspenseFallback}>
+                <AppContent />
+              </Suspense>
+            </ErrorBoundary>
             <SearchDialog />
             <PWAUpdateBanner />
+            <ConfirmHost />
+            <ConnectionBanner />
           </SearchProvider>
         </ToastProvider>
       </ThemeProvider>

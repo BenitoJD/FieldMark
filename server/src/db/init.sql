@@ -363,3 +363,21 @@ create table if not exists location_pings (
 );
 create index if not exists idx_pings_org_emp_time on location_pings(organization_id, employee_id, captured_at desc);
 create index if not exists idx_pings_attendance on location_pings(attendance_id);
+
+-- ============================================================
+-- REVOKED TOKENS (JWT jti deny-list; rows expire with the token)
+-- ============================================================
+-- Access/refresh tokens carry a random jti. Logout and refresh-token
+-- rotation insert the presented token's jti here; requireAuth and
+-- /auth/refresh reject any token whose jti is present and unexpired.
+-- The API keeps a bounded in-memory cache of the same ids; this table is
+-- the durable, cross-instance source of truth. Expired rows are pruned at
+-- boot and hourly (cleanupRevokedTokens).
+create table if not exists revoked_tokens (
+  jti         text primary key,
+  token_type  text not null default 'access',
+  user_id     uuid,
+  expires_at  timestamptz not null,
+  created     timestamptz not null default now()
+);
+create index if not exists idx_revoked_tokens_expires on revoked_tokens(expires_at);

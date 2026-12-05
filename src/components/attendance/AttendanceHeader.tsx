@@ -13,6 +13,8 @@ export const AttendanceHeader: React.FC<Props> = ({ currentTime, onBack }) => {
     <div className="px-6 pt-10 pb-2 flex flex-col items-center relative">
       <button
         onClick={onBack}
+        aria-label="Back"
+        title="Back"
         className="absolute left-6 top-8 w-10 h-10 flex items-center justify-center bg-white shadow-lg text-slate-400 rounded-xl active:scale-90 border border-slate-100"
       >
         <ArrowLeft size={20} />

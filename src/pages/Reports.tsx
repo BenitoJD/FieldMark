@@ -10,6 +10,7 @@ import { organizationService } from '../services/organization.service';
 import { User, Employee, Attendance, LeaveRequest, AppConfig, Holiday, Shift, EmployeeAttendanceSummary } from '../types';
 import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries, findEmployee, toLocalYMD } from '../utils/attendanceUtils';
 import { csvCell } from '../utils/csv';
+import { downloadFile } from '../utils/downloadFile';
 import HelpButton from '../components/onboarding/HelpButton';
 import { useToast } from '../context/ToastContext';
 
@@ -31,6 +32,9 @@ interface ReportsProps {
 
 const Reports: React.FC<ReportsProps> = ({ user }) => {
   const { showToast } = useToast();
+  // Reports read the whole-org directory + attendance: ADMIN/HR only. A
+  // deep link from a lower role must not fire the admin-only calls (403).
+  const canViewReports = user.role === 'ADMIN' || user.role === 'HR';
   const [reportType, setReportType] = useState('ATTENDANCE');
   const [periodPreset, setPeriodPreset] = useState<string>('THIS_MONTH');
   
@@ -77,6 +81,10 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   ];
 
   useEffect(() => {
+    if (!canViewReports) {
+      setIsLoading(false);
+      return;
+    }
     const loadData = async () => {
       setIsLoading(true);
       try {
@@ -111,14 +119,14 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
           const branding = await organizationService.getOrgBranding();
           setOrgInfo(branding);
         } catch (e) { console.warn("Failed to fetch org info for PDF header"); }
-      } catch (err) {
-        console.error("Report data load failed", err);
+      } catch (err: any) {
+        if (err?.status !== 403) console.error("Report data load failed", err);
       } finally {
         setIsLoading(false);
       }
     };
     loadData();
-  }, [user.id]);
+  }, [user.id, canViewReports]);
 
   const toggleDept = (dept: string) => {
     setSelectedDepts(prev =>
@@ -454,7 +462,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
       }
 
-      doc.save(`Grace Wood Industry_${reportType}_Export.pdf`);
+      const savedPath = await downloadFile(`Grace Wood Industry_${reportType}_Export.pdf`, doc.output('blob'), 'application/pdf');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
     } catch (err: any) {
       console.error("PDF generation failed:", err);
       showToast("Failed to generate PDF: " + (err?.message || err), "error");
@@ -604,7 +613,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
       }
 
-      doc.save(`Grace Wood Industry_Employee_Summary_${startDate}_to_${endDate}.pdf`);
+      const savedPath = await downloadFile(`Grace Wood Industry_Employee_Summary_${startDate}_to_${endDate}.pdf`, doc.output('blob'), 'application/pdf');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
     } catch (err: any) {
       console.error("Summary PDF generation failed:", err);
       showToast("Failed to generate PDF: " + (err?.message || err), "error");
@@ -612,6 +622,18 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       setIsGeneratingPDF(false);
     }
   };
+
+  if (!canViewReports) {
+    return (
+      <div className="max-w-2xl mx-auto mt-16 bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center space-y-4">
+        <AlertCircle size={48} className="mx-auto text-amber-400" />
+        <h1 className="text-2xl font-bold text-slate-900">Reports are restricted</h1>
+        <p className="text-sm text-slate-500">
+          Audit &amp; Reports is available to administrators and HR. Ask your administrator if you need a report.
+        </p>
+      </div>
+    );
+  }
 
   if (isLoading) return <div className="flex flex-col items-center justify-center h-64 text-slate-400"><RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mb-4" /><p className="text-xs font-semibold uppercase tracking-widest text-slate-400">Initializing Reporting Engine...</p></div>;
 
@@ -658,8 +680,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
               </div>
               {periodPreset === 'CUSTOM' && (
                 <div className="flex gap-2 pt-2">
-                  <div className="flex-1 min-w-0 space-y-1"><label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">From</label><input type="date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={startDate} onChange={handleDateChange(setStartDate)} /></div>
-                  <div className="flex-1 min-w-0 space-y-1"><label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">To</label><input type="date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={endDate} onChange={handleDateChange(setEndDate)} /></div>
+                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-start-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">From</label><input id="reports-start-date" type="date" aria-label="Report period start date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={startDate} onChange={handleDateChange(setStartDate)} /></div>
+                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-end-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">To</label><input id="reports-end-date" type="date" aria-label="Report period end date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={endDate} onChange={handleDateChange(setEndDate)} /></div>
                 </div>
               )}
             </div>
@@ -688,8 +710,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
             {/* Employee Scoping */}
             <div className="space-y-1">
-              <label className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">Employee Scoping</label>
-              <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xs outline-none" value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)}>
+              <label htmlFor="reports-employee-filter" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">Employee Scoping</label>
+              <select id="reports-employee-filter" aria-label="Employee scoping filter" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xs outline-none" value={employeeFilter} onChange={e => setEmployeeFilter(e.target.value)}>
                 <option value="All Employees">All Active Employees</option>
                 {employees.filter(e => { if (selectedDepts.length === 0) return true; return selectedDepts.includes(e.department || ''); }).map(e => <option key={e.id} value={e.id}>{e.name} ({e.employeeId})</option>)}
               </select>
@@ -757,11 +779,17 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             {/* Report Type */}
             <div className="space-y-3">
               <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">Report Type</p>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 {['ATTENDANCE', 'ABSENT', 'LATE', 'LEAVE'].map((id) => (
-                  <button key={id} onClick={() => setReportType(id)} className={`flex items-center gap-2 p-4 rounded-xl border transition-all ${reportType === id ? 'bg-slate-900 text-white border-slate-900 shadow-lg' : 'bg-white border-slate-100 hover:bg-slate-50'}`}>
-                    <div className={`p-2 rounded-lg ${reportType === id ? 'bg-white/10' : 'bg-indigo-500 text-white'}`}><FileText size={14} /></div>
-                    <span className="font-semibold text-[10px] uppercase tracking-tight">{id}</span>
+                  <button
+                    key={id}
+                    onClick={() => setReportType(id)}
+                    aria-pressed={reportType === id}
+                    title={id}
+                    className={`flex min-w-0 items-center justify-center gap-2 whitespace-nowrap px-3 py-3.5 rounded-xl border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${reportType === id ? 'bg-primary text-white border-primary shadow-lg' : 'bg-white border-slate-100 hover:bg-slate-50'}`}
+                  >
+                    <div className={`p-1.5 rounded-lg flex-shrink-0 ${reportType === id ? 'bg-white/20' : 'bg-indigo-500 text-white'}`}><FileText size={14} /></div>
+                    <span className="font-semibold text-[10px] uppercase tracking-tight truncate">{id}</span>
                   </button>
                 ))}
               </div>
@@ -776,7 +804,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
               </summary>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-50">
                 {columnOptions.map((col) => (
-                  <button key={col.key} onClick={() => setEnabledColumns(p => ({...p, [col.key]: !p[col.key]}))} className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${enabledColumns[col.key] ? 'bg-primary/5 border-primary/20' : 'bg-slate-50 border-slate-100 opacity-60'}`}>
+                  <button key={col.key} onClick={() => setEnabledColumns(p => ({...p, [col.key]: !p[col.key]}))} aria-label={`Toggle ${col.label} column in the export`} aria-pressed={!!enabledColumns[col.key]} className={`flex items-center justify-between p-4 rounded-2xl border transition-all ${enabledColumns[col.key] ? 'bg-primary/5 border-primary/20' : 'bg-slate-50 border-slate-100 opacity-60'}`}>
                     <div className="flex items-center gap-3">
                       <div className={`p-2 rounded-lg ${enabledColumns[col.key] ? 'bg-primary text-white' : 'bg-slate-200 text-slate-400'}`}><col.icon size={14} /></div>
                       <span className="text-[10px] font-semibold uppercase tracking-tight">{col.label}</span>
@@ -791,7 +819,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             <div className="pt-4 border-t border-slate-50 space-y-3">
               <div className="flex gap-3">
                 <button onClick={downloadCSV} disabled={isGenerating || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Export</button>
-                <button onClick={downloadPDF} disabled={isGeneratingPDF || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
+                <button onClick={downloadPDF} disabled={isGeneratingPDF || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-white text-slate-900 border border-slate-200 rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-md hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
               </div>
             </div>
           </div>
@@ -799,7 +827,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         </div>
 
         {/* ===== LIVE PREVIEW SIDEBAR (always summary) ===== */}
-        <div className="bg-[#0f172a] rounded-2xl p-8 text-white shadow-xl space-y-8 flex flex-col sticky top-24 h-fit animate-in zoom-in duration-700">
+        <div className="report-preview-dark bg-[#0f172a] rounded-2xl p-8 text-white shadow-xl space-y-8 flex flex-col sticky top-24 h-fit animate-in zoom-in duration-700">
            <div className="flex-1 space-y-8">
              <div className="flex items-center justify-between"><h3 className="text-xl font-semibold flex items-center gap-3"><Search className="text-indigo-400" /> Live Preview</h3><div className="p-2 bg-white/10 rounded-xl"><RefreshCw size={16} className="text-slate-400" /></div></div>
              <div className="p-8 bg-white/5 rounded-xl border border-white/10 text-center space-y-6">

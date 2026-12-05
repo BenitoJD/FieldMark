@@ -76,7 +76,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
           <h2 className="text-lg font-semibold text-slate-900">
             {editingAnnouncement ? 'Edit Announcement' : 'New Announcement'}
           </h2>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">
+          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors" aria-label="Close announcement form" title="Close">
             <X size={18} />
           </button>
         </div>
@@ -88,6 +88,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Title</label>
             <input
               type="text"
+              aria-label="Announcement title"
               value={title}
               onChange={e => setTitle(e.target.value)}
               maxLength={200}
@@ -103,6 +104,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
             <textarea
               value={content}
               onChange={e => setContent(e.target.value)}
+              aria-label="Announcement content"
               required
               rows={4}
               className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all resize-none"
@@ -169,6 +171,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
             </label>
             <input
               type="date"
+              aria-label="Expiry date"
               value={expiresAt}
               onChange={e => setExpiresAt(e.target.value)}
               className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"

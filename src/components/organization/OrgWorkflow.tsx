@@ -2,14 +2,25 @@
 import React from 'react';
 import { ShieldCheck, ArrowRight, User, UserCheck, Building } from 'lucide-react';
 import { LeaveWorkflow } from '../../types';
+import { useToast } from '../../context/ToastContext';
 
 interface Props {
   departments: string[];
   workflows: LeaveWorkflow[];
-  onUpdateRole: (dept: string, role: LeaveWorkflow['approverRole']) => void;
+  onUpdateRole: (dept: string, role: LeaveWorkflow['approverRole']) => void | Promise<void>;
 }
 
 export const OrgWorkflow: React.FC<Props> = ({ departments, workflows, onUpdateRole }) => {
+  const { showToast } = useToast();
+
+  const handleRoleChange = async (dept: string, role: LeaveWorkflow['approverRole']) => {
+    try {
+      await onUpdateRole(dept, role);
+      showToast(`${dept} approval route updated.`, 'success');
+    } catch {
+      showToast('Failed to update the approval route.', 'error');
+    }
+  };
   
   const renderVisualFlow = (role: string) => {
     if (role === 'LINE_MANAGER') {
@@ -61,9 +72,10 @@ export const OrgWorkflow: React.FC<Props> = ({ departments, workflows, onUpdateR
                       <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-1">Approval Route</p>
                     </div>
                     <select 
+                      aria-label={`${dept} leave approval route`}
                       className="px-4 py-2 bg-white border border-slate-200 rounded-xl text-[10px] font-semibold uppercase tracking-tight outline-none focus:ring-2 focus:ring-primary-light shadow-sm cursor-pointer hover:border-primary transition-colors"
                       value={role}
-                      onChange={(e) => onUpdateRole(dept, e.target.value as any)}
+                      onChange={(e) => handleRoleChange(dept, e.target.value as any)}
                     >
                         <option value="LINE_MANAGER">Standard (Manager First)</option>
                         <option value="HR">Skip Manager (HR Only)</option>

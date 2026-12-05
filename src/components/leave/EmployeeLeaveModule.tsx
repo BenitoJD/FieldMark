@@ -1,12 +1,18 @@
 
+import { toYMD } from '../../utils/date';
 import React, { useState, useEffect } from 'react';
-import { Plus, Send, RefreshCw, X, AlertCircle, Info, Download } from 'lucide-react';
+import { Plus, Send, RefreshCw, X, XCircle, AlertCircle, Info, Download } from 'lucide-react';
 import { employeeService } from '../../services/employeeService';
 import { hrService } from '../../services/hrService';
 import { organizationService } from '../../services/organization.service';
 import { LeaveBalance, LeaveRequest, Holiday, AppConfig, Shift, CustomLeaveType } from '../../types';
 import { DEFAULT_LEAVE_TYPES } from '../../constants';
 import { leaveDecisionDetail, leaveDecisionLabel } from '../../utils/leaveApprovers';
+import { downloadFile } from '../../utils/downloadFile';
+import { api } from '../../services/api';
+import { leaveService } from '../../services/leave.service';
+import { appConfirm } from '../../utils/appConfirm';
+import { useToast } from '../../context/ToastContext';
 
 
 const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: number; h: number }> =>
@@ -45,7 +51,9 @@ const resolveWorkingDays = (config: AppConfig, employeeShift: Shift | null): str
 };
 
 const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefresh, initialOpen, openLeaveId, readOnly = false }) => {
+  const { showToast } = useToast();
   const [showForm, setShowForm] = useState(false);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({ type: 'ANNUAL', start: '', end: '', reason: '' });
@@ -119,7 +127,7 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
     const iterator = new Date(cur);
     while (iterator <= stop) {
       const dayName = iterator.toLocaleDateString('en-US', { weekday: 'long' });
-      const dateStr = iterator.toISOString().split('T')[0];
+      const dateStr = toYMD(iterator);
       const isWorkDay = workingDays.includes(dayName);
       const isPublicHoliday = holidays.some(h => h.date === dateStr);
 
@@ -276,7 +284,7 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
       doc.setFont('helvetica', 'bold');
       doc.text(managerName, pageWidth - 70, sigY + 10);
 
-      doc.save(`Leave_Application_${req.type}_${req.startDate}.pdf`);
+      await downloadFile(`Leave_Application_${req.type}_${req.startDate}.pdf`, doc.output('blob'), 'application/pdf');
     } catch (err) {
       console.error('Failed to generate leave PDF', err);
     } finally {
@@ -313,11 +321,40 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
       }, user);
       setShowForm(false);
       setFormData({ type: leaveTypes[0]?.id || 'ANNUAL', start: '', end: '', reason: '' });
+      showToast('Leave request submitted for approval.', 'success');
       onRefresh();
     } catch (err: any) {
       setError(err.message || "Submission failed");
+      showToast(err.message || 'Failed to submit leave request.', 'error');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  /**
+   * Self-withdraw: employees may cancel their own not-yet-decided request
+   * (API: PATCH /api/leaves/:id { status: 'CANCELLED' }).
+   */
+  const handleCancelRequest = async (req: LeaveRequest) => {
+    const ok = await appConfirm({
+      title: 'Cancel Leave Request',
+      message: `Withdraw your ${req.type} leave request for ${req.startDate} — ${req.endDate}? This cannot be undone.`,
+      confirmText: 'Cancel Request',
+      cancelText: 'Keep Request',
+      danger: true,
+    });
+    if (!ok) return;
+    setCancellingId(req.id);
+    try {
+      await api.patch(`/api/leaves/${req.id}`, { status: 'CANCELLED' });
+      // Drop the cached list so onRefresh() actually re-reads the new status.
+      leaveService.clearCache();
+      showToast('Leave request cancelled.', 'success');
+      onRefresh();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to cancel the leave request.', 'error');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -354,20 +391,34 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
       <div className="bg-white rounded-xl border border-slate-100 p-8">
         <h4 className="font-semibold text-slate-900 mb-6 uppercase tracking-widest text-xs text-slate-400">My Application History</h4>
         <div className="space-y-3">
-          {history.map(req => (
+          {history.map(req => {
+            const st = String(req.status).toUpperCase();
+            const canCancel = !readOnly && (st === 'PENDING_MANAGER' || st === 'PENDING_HR');
+            return (
             <div key={req.id} id={`leave-req-${req.id}`} className="p-5 rounded-3xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white hover:shadow-md transition-all group">
               <div className="flex items-center gap-4">
-                 <div className={`w-2 h-12 rounded-full flex-shrink-0 ${req.status === 'APPROVED' ? 'bg-emerald-500' : req.status === 'REJECTED' ? 'bg-rose-500' : 'bg-amber-500'}`}></div>
+                 <div className={`w-2 h-12 rounded-full flex-shrink-0 ${st === 'APPROVED' ? 'bg-emerald-500' : st === 'REJECTED' ? 'bg-rose-500' : st === 'CANCELLED' ? 'bg-slate-400' : 'bg-amber-500'}`}></div>
                  <div>
                     <h4 className="font-semibold text-slate-800 text-sm uppercase leading-tight">{req.type} Leave</h4>
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">{req.startDate} — {req.endDate}</p>
                     {req.decidedByName && leaveDecisionLabel(req) && <p className="text-[10px] font-bold text-slate-500 mt-0.5">{leaveDecisionLabel(req)}</p>}
                  </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {canCancel && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleCancelRequest(req); }}
+                    disabled={cancellingId === req.id}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-semibold uppercase tracking-wider text-rose-600 bg-rose-50 hover:bg-rose-100 transition-all disabled:opacity-50"
+                    aria-label={`Cancel leave request for ${req.startDate}`}
+                  >
+                    {cancellingId === req.id ? <RefreshCw size={12} className="animate-spin" /> : <XCircle size={12} />}
+                    Cancel Request
+                  </button>
+                )}
                 <div className="flex flex-col items-end gap-1">
-                  <span className={`px-3 py-1 rounded-lg text-[9px] font-semibold uppercase whitespace-nowrap ${req.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : req.status === 'REJECTED' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'}`}>
-                    {req.status.replace('_', ' ')}
+                  <span className={`px-3 py-1 rounded-lg text-[9px] font-semibold uppercase whitespace-nowrap ${st === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : st === 'REJECTED' ? 'bg-rose-100 text-rose-700' : st === 'CANCELLED' ? 'bg-slate-200 text-slate-600' : 'bg-amber-100 text-amber-700'}`}>
+                    {st.replace('_', ' ')}
                   </span>
                   <p className="text-[10px] font-bold text-slate-400">{req.totalDays} Day{req.totalDays !== 1 ? 's' : ''}</p>
                 </div>
@@ -375,13 +426,15 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
                   onClick={(e) => { e.stopPropagation(); generateLeavePdf(req); }}
                   disabled={generatingPdfId === req.id}
                   className="p-2 rounded-xl text-slate-400 hover:text-primary hover:bg-primary/10 transition-all disabled:opacity-50"
+                  aria-label={`Download leave application PDF for ${req.startDate}`}
                   title="Download PDF"
                 >
                   {generatingPdfId === req.id ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
           {history.length === 0 && <p className="text-center text-slate-400 text-xs font-semibold uppercase tracking-widest py-8">No applications found.</p>}
         </div>
       </div>
@@ -391,14 +444,14 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
           <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
               <h3 className="text-lg font-semibold uppercase tracking-tight">New Leave Request</h3>
-              <button onClick={() => setShowForm(false)}><X size={24} /></button>
+              <button onClick={() => setShowForm(false)} aria-label="Close leave request form" title="Close"><X size={24} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-8 space-y-6">
               {error && <div className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2"><AlertCircle size={16}/>{error}</div>}
               
               <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Leave Type</label>
-                 <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
+                 <select aria-label="Leave type" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none" value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}>
                     {leaveTypes.filter(t => t.hasBalance).map(t => (
                       <option key={t.id} value={t.id}>{t.name}</option>
                     ))}
@@ -408,11 +461,11 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1 min-w-0">
                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Start Date</label>
-                   <input type="date" required className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.start} onChange={e => setFormData({...formData, start: e.target.value})} />
+                   <input type="date" required aria-label="Start date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.start} onChange={e => setFormData({...formData, start: e.target.value})} />
                 </div>
                 <div className="space-y-1 min-w-0">
                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">End Date</label>
-                   <input type="date" required className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.end} onChange={e => setFormData({...formData, end: e.target.value})} />
+                   <input type="date" required aria-label="End date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.end} onChange={e => setFormData({...formData, end: e.target.value})} />
                 </div>
               </div>
 
@@ -428,7 +481,7 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
 
               <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Reason</label>
-                 <textarea required placeholder="Explain reason..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[100px] outline-none" value={formData.reason} onChange={e => setFormData({...formData, reason: e.target.value})} />
+                 <textarea required aria-label="Reason for leave" placeholder="Explain reason..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[100px] outline-none" value={formData.reason} onChange={e => setFormData({...formData, reason: e.target.value})} />
               </div>
 
               <button type="submit" disabled={isProcessing || calculatedDays > getAvailableBalance(formData.type)} className="w-full py-5 bg-primary text-white rounded-xl font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-primary-hover transition-all">

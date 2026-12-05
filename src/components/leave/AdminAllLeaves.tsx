@@ -81,6 +81,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
         <Search size={16} className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" />
         <input
           type="text"
+          aria-label="Search leave requests"
           placeholder="Search by name, type, or status..."
           className="w-full pl-12 pr-5 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
           value={searchTerm}
@@ -230,6 +231,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
               <div className="space-y-2">
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Admin Remarks (Optional)</p>
                 <textarea
+                  aria-label="Approval or rejection notes"
                   placeholder="Add approval or rejection notes..."
                   className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[80px] outline-none focus:ring-4 focus:ring-emerald-50 transition-all"
                   value={approveRemarks}

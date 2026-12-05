@@ -58,6 +58,7 @@ export const CameraFeed: React.FC<Props> = ({
           ) : showFallbackButton ? (
             <button
               onClick={onTakePhoto}
+              aria-label="Take a photo with the camera"
               className="flex flex-col items-center gap-3 pointer-events-auto"
             >
               <div className="w-16 h-16 rounded-full bg-white/10 flex items-center justify-center">
@@ -82,10 +83,10 @@ export const CameraFeed: React.FC<Props> = ({
       {/* Mobile Controls */}
       {isMobile && hasLiveStream && (
         <>
-          <button onClick={toggleTorch} className={`absolute top-4 left-4 w-9 h-9 backdrop-blur-md rounded-xl flex items-center justify-center pointer-events-auto ${isTorchOn ? 'bg-amber-400 text-white' : 'bg-black/30 text-white'}`}>
+          <button onClick={toggleTorch} aria-label={isTorchOn ? 'Turn camera torch off' : 'Turn camera torch on'} title="Toggle torch" className={`absolute top-4 left-4 w-9 h-9 backdrop-blur-md rounded-xl flex items-center justify-center pointer-events-auto ${isTorchOn ? 'bg-amber-400 text-white' : 'bg-black/30 text-white'}`}>
             <Flashlight size={16} />
           </button>
-          <button onClick={toggleCamera} className="absolute top-4 right-4 w-9 h-9 bg-black/30 backdrop-blur-md rounded-xl flex items-center justify-center text-white active:scale-90 pointer-events-auto">
+          <button onClick={toggleCamera} aria-label="Switch camera" title="Switch camera" className="absolute top-4 right-4 w-9 h-9 bg-black/30 backdrop-blur-md rounded-xl flex items-center justify-center text-white active:scale-90 pointer-events-auto">
             <SwitchCamera size={16} />
           </button>
         </>

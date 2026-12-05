@@ -21,6 +21,7 @@
  *     client fallback from a server cron close or a manual user close.
  */
 
+import { todayYMD } from '../../utils/date';
 import { Attendance } from '../../types';
 import { api, getSelfieUrl } from '../api';
 import { apiClient } from '../api.client';
@@ -55,9 +56,8 @@ function mapAttendance(r: any): Attendance {
   };
 }
 
-function todayYMD(): string {
-  return new Date().toISOString().split('T')[0];
-}
+// Calendar-date key (organization timezone) — see utils/date.
+
 
 /**
  * Resolve the auto-close time this employee's session should be stamped with.

@@ -81,7 +81,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
               <Plus size={16} /> Create Leave
             </button>
           )}
-          <button onClick={onRefresh} className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors">
+          <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors">
             <RefreshCw size={20} />
           </button>
         </div>
@@ -214,7 +214,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
           <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
             <div className={`p-8 ${showVerify.status === 'PENDING_MANAGER' ? 'bg-orange-500' : 'bg-emerald-600'} text-white flex justify-between items-center`}>
               <div className="flex items-center gap-3"><ShieldCheck size={20}/><h3 className="text-lg font-semibold uppercase tracking-tight">{showVerify.status === 'PENDING_MANAGER' ? 'Admin Override' : 'Final Verification'}</h3></div>
-              <button onClick={() => setShowVerify(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><X size={24} /></button>
+              <button onClick={() => setShowVerify(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave verification" title="Close"><X size={24} /></button>
             </div>
             <div className="p-8 space-y-6">
               <div className="p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
@@ -265,7 +265,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
 
               <div className="space-y-2">
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Admin Remarks (Optional)</p>
-                <textarea placeholder="Document any adjustments or compliance notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-emerald-50 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
+                <textarea aria-label="HR compliance notes" placeholder="Document any adjustments or compliance notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-emerald-50 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
               </div>
 
               <div className="flex gap-4 pt-2">

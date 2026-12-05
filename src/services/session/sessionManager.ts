@@ -27,6 +27,9 @@ import {
 const REFRESH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const VISIBILITY_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
 const RETRY_DELAYS_MS = [500, 1500, 3000]; // 3 retries with backoff
+// Server-side token revocation must never make sign-out slow or fail: bound
+// the round-trip (offline / hung network) and always clear local tokens after.
+const LOGOUT_TIMEOUT_MS = 2500;
 
 // --- Internal state --------------------------------------------------------
 
@@ -83,18 +86,57 @@ async function loadMe(): Promise<User | null> {
 }
 
 /**
+ * Best-effort server-side revocation. Sends the refresh token (not just the
+ * short-lived access token) so POST /api/auth/logout can revoke the whole
+ * session; the refresh token is useless to the app anyway once local tokens
+ * are cleared. Bounded by LOGOUT_TIMEOUT_MS and never throws — an offline
+ * device, a hung network or an older server must not block local sign-out.
+ */
+async function revokeServerSession(): Promise<void> {
+  const tokens = getTokens();
+  if (!tokens) return;
+  try {
+    await Promise.race([
+      apiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: { refreshToken: tokens.refreshToken },
+        noAuthRetry: true,
+      }).catch(() => { /* 401/404 on pre-revocation servers, offline — best effort */ }),
+      sleep(LOGOUT_TIMEOUT_MS),
+    ]);
+  } catch {
+    /* revocation is best-effort — local sign-out proceeds regardless */
+  }
+}
+
+/**
  * Shared logout implementation used both internally (on TOKEN_INVALID) and by
  * the public `forceLogout` API.
  */
 async function performForceLogout(reason: LogoutReason): Promise<void> {
   try {
-    if (getTokens()) {
-      await apiFetch('/api/auth/logout', { method: 'POST', noAuthRetry: true }).catch(() => { /* best effort */ });
-    }
+    await revokeServerSession();
   } finally {
     clearTokens();
     setUser(null);
     setStatus({ kind: 'forcedLogout', reason, at: Date.now() });
+    // Privacy: purge cached API responses / user files so a shared device does
+    // not keep PII after sign-out. App-shell and static assets stay cached.
+    void clearPrivateCaches();
+  }
+}
+
+async function clearPrivateCaches(): Promise<void> {
+  try {
+    if (typeof caches === 'undefined') return;
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith('api-rest') || key.startsWith('files-'))
+        .map((key) => caches.delete(key)),
+    );
+  } catch {
+    /* Cache Storage unavailable — non-fatal */
   }
 }
 

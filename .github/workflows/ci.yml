@@ -1,6 +1,7 @@
 name: CI
 
-# Quality gate: typechecks + full test suite on every change.
+# Quality gate on every change: typechecks, full test suite, and a production
+# build of both halves of the app — the same commands the Docker image runs.
 # (Releases to the VPS are handled by release.yml on main.)
 on:
   push:
@@ -12,16 +13,24 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   test:
+    name: Typecheck & test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
+          # Both lockfiles: root (SPA) and server (API).
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
 
       - name: Install frontend dependencies
         run: npm ci
@@ -39,3 +48,70 @@ jobs:
 
       - name: Tests
         run: npx vitest run
+
+  build:
+    name: Production build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install server dependencies
+        run: npm ci
+        working-directory: server
+
+      # Same production build the Dockerfile's web-build stage runs. Catches
+      # bundling/PWA/Tailwind regressions that typechecking does not.
+      - name: Build SPA (production)
+        run: npm run build
+
+      - name: Verify SPA output
+        run: |
+          test -f dist/index.html
+          test -f dist/sw.js
+          echo "SPA build OK: $(du -sh dist | cut -f1)"
+
+      # Same build the Dockerfile's server-build stage runs (tsc -> CommonJS).
+      - name: Build server (tsc)
+        run: npm run build
+        working-directory: server
+
+      - name: Verify server output
+        run: |
+          test -f server/dist/index.js
+          # init.sql is a runtime asset copied by the Dockerfile (tsc does not
+          # copy non-TS files); assert the source asset still exists so the
+          # image copy cannot silently break.
+          test -f server/src/db/init.sql
+          echo "server build OK: $(du -sh server/dist | cut -f1)"
+
+      # Informational only: dependency advisories must never fail a PR build
+      # (there is no lockfile auto-fix in CI and transient advisories would
+      # make the pipeline flaky). Revisit in the weekly review instead.
+      - name: Dependency audit (informational)
+        run: |
+          echo "── npm audit (root, production deps) ──"
+          npm audit --omit=dev --audit-level=high || true
+          echo "── npm audit (server, production deps) ──"
+          (cd server && npm audit --omit=dev --audit-level=high || true)
+
+      - name: Upload production bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-build
+          path: |
+            dist/
+            server/dist/
+          retention-days: 7
+          if-no-files-found: error

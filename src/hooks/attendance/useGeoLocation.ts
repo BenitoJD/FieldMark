@@ -6,10 +6,13 @@ import { OfficeLocation } from '../../types';
 import { LocationFailure } from '../../utils/attendanceUtils';
 import { collectLocationDiagnostics } from '../../utils/locationDiagnostics';
 
-const REVERSE_GEOCODE_TIMEOUT_MS = 5000;
-
 /**
  * Geolocation hook for attendance check-in/check-out (PWA / browser only).
+ *
+ * Location labels are resolved entirely on-device: inside a configured office
+ * geofence the label is the office name, otherwise a privacy-safe
+ * "lat, lng (±accuracy m)" string. No third-party reverse-geocoding service is
+ * contacted (privacy, and the check-in must work offline).
  *
  * - Requires HTTPS (or localhost for dev).
  * - PWAs installed via "Add to Home Screen" run in a separate browser context;
@@ -86,44 +89,19 @@ export const useGeoLocation = () => {
     return null;
   };
 
-  const reverseGeocode = async (lat: number, lng: number): Promise<string> => {
-    // The address is only a label. A slow lookup must not hold up the check-in.
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), REVERSE_GEOCODE_TIMEOUT_MS);
-    try {
-      const response = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=16&addressdetails=1`,
-        { headers: { 'Accept-Language': 'en' }, signal: controller.signal }
-      );
-      if (!response.ok) throw new Error('Geocode failed');
-      const data = await response.json();
-
-      if (data.address) {
-        const addr = data.address;
-        const parts: string[] = [];
-        if (addr.road || addr.pedestrian) parts.push(addr.road || addr.pedestrian);
-        if (addr.neighbourhood || addr.suburb) parts.push(addr.neighbourhood || addr.suburb);
-        if (addr.city || addr.town || addr.village) parts.push(addr.city || addr.town || addr.village);
-        if (parts.length > 0) return parts.join(', ');
-      }
-
-      if (data.display_name) {
-        const parts = data.display_name.split(', ').slice(0, 3);
-        return parts.join(', ');
-      }
-
-      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-    } catch {
-      return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  };
-
-  const resolveAddress = async (lat: number, lng: number, fences: OfficeLocation[]): Promise<string> => {
+  /**
+   * Human-readable location label, resolved WITHOUT any network call:
+   *   - inside a configured office geofence -> the office name,
+   *   - otherwise -> "23.8103, 90.4125 (±25 m)" (coordinates + GPS accuracy).
+   * The label is stored as the attendance record's location text.
+   */
+  const resolveAddress = (lat: number, lng: number, accuracy: number, fences: OfficeLocation[]): string => {
     const officeName = matchOffice(lat, lng, fences);
     if (officeName) return officeName;
-    return await reverseGeocode(lat, lng);
+
+    const coords = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    const accuracyM = Number.isFinite(accuracy) && accuracy > 0 ? Math.round(accuracy) : null;
+    return accuracyM === null ? coords : `${coords} (±${accuracyM} m)`;
   };
 
   const getPosition = (options: PositionOptions): Promise<GeolocationPosition> =>
@@ -169,12 +147,19 @@ export const useGeoLocation = () => {
 
       const lat = pos.coords.latitude;
       const lng = pos.coords.longitude;
-      const address = await resolveAddress(lat, lng, geoFences);
+      const address = resolveAddress(lat, lng, pos.coords.accuracy, geoFences);
       setLocation({ lat, lng, address });
     } catch (err: any) {
-      console.error('Geolocation detection failed:', err);
+      const failureKind = getLocationFailure(err);
+      // A user declining the permission prompt is an expected path, not an app
+      // error — keep it out of the error-level console stream.
+      if (failureKind === 'denied' || failureKind === 'unsupported') {
+        console.warn('Geolocation unavailable:', getLocationErrorMessage(err));
+      } else {
+        console.error('Geolocation detection failed:', err);
+      }
       setError(getLocationErrorMessage(err));
-      setFailure(getLocationFailure(err));
+      setFailure(failureKind);
       setDiagnostics(await collectLocationDiagnostics(err));
     } finally {
       setIsLocating(false);
@@ -192,11 +177,12 @@ export const useGeoLocation = () => {
       pos => {
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
-        resolveAddress(lat, lng, geoFences).then(address => {
-          setLocation({ lat, lng, address });
-        });
+        setLocation({ lat, lng, address: resolveAddress(lat, lng, pos.coords.accuracy, geoFences) });
       },
-      () => setError('Location watch error.'),
+      () => {
+        console.warn('Geolocation watch error');
+        setError('Location watch error.');
+      },
       { enableHighAccuracy: true }
     );
   }, [geoFences]);

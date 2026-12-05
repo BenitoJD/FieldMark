@@ -1,4 +1,5 @@
 
+import { todayYMD } from '../../utils/date';
 import { useState, useEffect, useCallback } from 'react';
 import { hrService } from '../../services/hrService';
 import { ReviewCycle, PerformanceReview, OrgReviewConfig } from '../../types';
@@ -61,7 +62,7 @@ export const usePerformanceReview = (user: any) => {
       console.log('[usePerformanceReview] Fetched:', { cyclesCount: cycles.length, reviewsCount: reviews.length });
 
       // Auto-transition cycles based on dates
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayYMD();
       for (const cycle of cycles) {
         const reviewStart = (cycle.reviewStartDate || '').split(' ')[0];
         const reviewEnd = (cycle.reviewEndDate || '').split(' ')[0];

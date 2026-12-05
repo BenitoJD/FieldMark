@@ -88,6 +88,7 @@ export interface User {
   lineManagerId?: string;
   teamName?: string;
   lineManagerName?: string;
+  shiftName?: string;
 }
 
 export interface Employee extends User {
@@ -321,10 +322,14 @@ export type EmailDigestFrequency = 'IMMEDIATE' | 'DAILY' | 'WEEKLY' | 'OFF';
 
 export interface OrgNotificationConfig {
   enabledTypes: NotificationType[];
-  emailDigestFrequency: EmailDigestFrequency;
-  quietHoursEnabled: boolean;
-  quietHoursStart: string;   // HH:mm
-  quietHoursEnd: string;     // HH:mm
+  /**
+   * Canonical shape stored in settings.notification_config — the UI must write
+   * exactly these keys (previously it wrote emailDigestFrequency/quietHours*
+   * keys that the server never read, so the settings were dead).
+   */
+  digestFrequency: EmailDigestFrequency;
+  /** null = quiet hours disabled. Times are HH:mm in the org timezone. */
+  quietHours: { start: string; end: string } | null;
 }
 
 export interface UserNotificationPreferences {
@@ -342,7 +347,8 @@ export type HROverallRating = string;
 export interface CustomCompetency {
   id: string;
   name: string;
-  description: string;
+  /** Optional: seeded/default competencies have no description — render defensively. */
+  description?: string;
   behaviors: string[];
 }
 

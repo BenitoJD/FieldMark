@@ -1,6 +1,15 @@
 
+import { todayYMD, currentTimeHM } from '../../utils/date';
 import { useState, useEffect, useCallback } from 'react';
 import { hrService } from '../../services/hrService';
+import {
+  attendanceService,
+  CHECKIN_SYNC_EVENT,
+  CheckInSyncEventDetail,
+  getPendingCheckInCount,
+  getDeadLetterCheckInCount,
+  isQueuedPunchError,
+} from '../../services/attendance.service';
 import { Attendance, AppConfig, Shift } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { mergeCheckOutRemarks } from '../../utils/attendanceUtils';
@@ -13,6 +22,15 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
   const [employeeShift, setEmployeeShift] = useState<Shift | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [status, setStatus] = useState<'idle' | 'loading' | 'success'>('idle');
+  // Offline queue visibility: punches waiting to be replayed and punches the
+  // drain loop gave up on (surfaced so the employee can ask HR for help).
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(() => getPendingCheckInCount());
+  const [deadLetterCount, setDeadLetterCount] = useState<number>(() => getDeadLetterCheckInCount());
+
+  const refreshQueueState = useCallback(() => {
+    setPendingSyncCount(getPendingCheckInCount());
+    setDeadLetterCount(getDeadLetterCheckInCount());
+  }, []);
 
   // Clock Timer
   useEffect(() => {
@@ -27,12 +45,7 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
       // this runs in the background and doesn't block the UI.
       hrService.retryPendingSelfies?.().catch(() => { /* handled inside */ });
 
-      // Drain the core check-in sync queue (offline/5xx check-ins that
-      // never created a record). See Others/CHECKIN_SYNC_QUEUE_RECORD.md.
-      // Fire-and-forget — failures are reclassified + rescheduled inside.
-      hrService.drainCheckInQueue?.().catch(() => { /* handled inside */ });
-
-      const today = new Date().toISOString().split('T')[0];
+      const today = todayYMD();
       const [reconciled, config, shift] = await Promise.all([
         hrService.getActiveAttendanceWithReconciliation(user.id),
         hrService.getConfig(),
@@ -59,18 +72,85 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         );
       }
     } catch (e) {
-      console.error('Data sync failed', e);
+      // Being offline is an expected condition here, not an app error: the
+      // queued punches below replay when connectivity returns.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        console.warn('Attendance data sync deferred — device is offline');
+      } else {
+        console.error('Data sync failed', e);
+      }
     }
   }, [user.id, user.shiftId, showToast]);
+
+  // ── Offline check-in queue lifecycle ───────────────────────────────────
+  // Drain on mount and whenever connectivity returns, and surface feedback:
+  //   • success toast + data refresh when queued punches are replayed,
+  //   • one-off info toast if punches are already waiting while offline,
+  //   • warning if the drain loop dead-lettered a punch (needs manual help).
+  // MainLayout also drains app-wide; drainCheckInQueue() is single-flight so
+  // a concurrent drain is shared, never replayed twice (no duplicate rows).
+  useEffect(() => {
+    let cancelled = false;
+
+    const handleSyncEvent = (event: Event) => {
+      if (cancelled) return;
+      const detail = (event as CustomEvent<CheckInSyncEventDetail>).detail;
+      refreshQueueState();
+      if (detail?.drained > 0) {
+        showToast(
+          `${detail.drained} saved attendance ${detail.drained === 1 ? 'punch' : 'punches'} synced.`,
+          'success',
+        );
+        void refreshData();
+      }
+    };
+
+    const handleOnline = () => {
+      refreshQueueState();
+      void attendanceService.drainCheckInQueue().catch(() => { /* handled inside */ });
+      // Connectivity returned: re-read today's attendance/config as well.
+      void refreshData();
+    };
+
+    window.addEventListener(CHECKIN_SYNC_EVENT, handleSyncEvent as EventListener);
+    window.addEventListener('online', handleOnline);
+
+    const waiting = getPendingCheckInCount();
+    if (waiting > 0) {
+      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      showToast(
+        offline
+          ? `${waiting} attendance ${waiting === 1 ? 'punch is' : 'punches are'} saved offline — will sync when you are back online.`
+          : `${waiting} attendance ${waiting === 1 ? 'punch is' : 'punches are'} waiting to sync…`,
+        'info',
+      );
+    }
+    if (getDeadLetterCheckInCount() > 0) {
+      showToast(
+        'A saved attendance punch could not be synced. Please contact HR so they can verify your attendance.',
+        'error',
+      );
+    }
+
+    void attendanceService.drainCheckInQueue().catch(() => { /* handled inside */ });
+    refreshQueueState();
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener(CHECKIN_SYNC_EVENT, handleSyncEvent as EventListener);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [refreshData, refreshQueueState, showToast]);
 
   useEffect(() => {
     const init = async () => {
       setIsLoading(true);
       await refreshData();
+      refreshQueueState();
       setIsLoading(false);
     };
     init();
-  }, [refreshData]);
+  }, [refreshData, refreshQueueState]);
 
   const submitPunch = async (
     dutyType: 'OFFICE' | 'FACTORY',
@@ -80,8 +160,8 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
   ) => {
     setStatus('loading');
     try {
-      const punchTime = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
-      const today = new Date().toISOString().split('T')[0];
+      const punchTime = currentTimeHM();
+      const today = todayYMD();
 
       if (activeRecord && !activeRecord.checkOut) {
         // Clock Out
@@ -132,7 +212,25 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         if (onFinish) onFinish();
       }, 1500);
 
-    } catch (err) {
+    } catch (err: any) {
+      // A punch that failed on the network may still be safely persisted in
+      // the offline queue — that is a success from the employee's point of
+      // view, not the red "failed to submit" error.
+      if (isQueuedPunchError(err)) {
+        refreshQueueState();
+        setStatus('success');
+        showToast(
+          (err as any).queuedOffline
+            ? 'Saved offline — will sync when back online.'
+            : 'Server unavailable — your punch was saved and will sync automatically.',
+          'success',
+        );
+        setTimeout(() => {
+          if (onFinish) onFinish();
+        }, 1500);
+        return;
+      }
+
       console.error(err);
       setStatus('idle');
       showToast("Failed to submit attendance. Please try again.", "error");
@@ -145,6 +243,10 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
     appConfig,
     isLoading,
     status,
-    submitPunch
+    submitPunch,
+    /** Punches waiting in the offline queue (PENDING + IN_FLIGHT). */
+    pendingSyncCount,
+    /** Queued punches the drain loop gave up on (DEAD_LETTER). */
+    deadLetterCount,
   };
 };

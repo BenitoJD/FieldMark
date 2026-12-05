@@ -17,6 +17,7 @@ import {
   Bell,
 } from 'lucide-react';
 import HelpButton from './onboarding/HelpButton';
+import { avatarSrc } from '../utils/avatar';
 
 interface SidebarProps {
   currentPath: string;
@@ -50,9 +51,9 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
       <div className="p-10 pb-8 flex flex-col items-center text-center">
         <div className="relative mb-4">
           <img
-            src={user?.avatar || `https://ui-avatars.com/api/?name=${user?.name || 'User'}&background=random`}
+            src={avatarSrc(user?.avatar, user?.name)}
             className="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-slate-50 object-cover"
-            alt="Profile"
+            alt={(user?.name || 'User') + ' avatar'}
           />
           <div className="absolute bottom-1 right-1 w-5 h-5 bg-primary border-4 border-white rounded-full"></div>
         </div>
@@ -64,27 +65,26 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
       {/* Navigation + Sign Out (all scrollable) */}
       <nav className="flex-1 px-4 space-y-1 overflow-y-auto no-scrollbar">
         {filteredItems.map((item) => (
-          <div key={item.id} className="space-y-1">
+          <div key={item.id} className="relative group">
             <button
               onClick={() => onNavigate(item.id)}
-              className={`w-full flex items-center justify-between px-6 py-4 rounded-2xl transition-all duration-300 relative group ${
+              aria-current={currentPath === item.id ? 'page' : undefined}
+              className={`w-full flex items-center gap-4 px-6 py-4 pr-16 rounded-2xl transition-all duration-300 relative ${
                 currentPath === item.id
                   ? 'bg-primary-light/50 text-primary'
                   : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
               }`}
             >
-              <div className="flex items-center gap-4">
-                {currentPath === item.id && (
-                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-8 bg-primary rounded-r-full"></div>
-                )}
-                <item.icon size={22} className={currentPath === item.id ? 'text-primary' : 'text-slate-400'} />
-                <span className="font-bold text-sm tracking-tight">{item.label}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <HelpButton helpPointId={`sidebar.${item.id}`} size={14} variant="sidebar" />
-                <ChevronRight size={16} className={`transition-all duration-300 ${currentPath === item.id ? 'text-primary opacity-100 translate-x-0' : 'text-slate-200 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0'}`} />
-              </div>
+              {currentPath === item.id && (
+                <div aria-hidden="true" className="absolute left-0 top-1/2 -translate-y-1/2 w-1.5 h-8 bg-primary rounded-r-full"></div>
+              )}
+              <item.icon size={22} aria-hidden="true" className={currentPath === item.id ? 'text-primary' : 'text-slate-400'} />
+              <span className="font-bold text-sm tracking-tight truncate">{item.label}</span>
             </button>
+            <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              <HelpButton helpPointId={`sidebar.${item.id}`} size={14} variant="sidebar" />
+              <ChevronRight aria-hidden="true" size={16} className={`transition-all duration-300 ${currentPath === item.id ? 'text-primary opacity-100 translate-x-0' : 'text-slate-200 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0'}`} />
+            </div>
           </div>
         ))}
 

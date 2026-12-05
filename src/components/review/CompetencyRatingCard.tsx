@@ -4,7 +4,8 @@ import { DEFAULT_RATING_SCALE } from '../../constants';
 
 interface Props {
   competencyName: string;
-  description: string;
+  /** Optional: some custom competencies are saved without a description. */
+  description?: string | null;
   behaviors: string[];
   rating: number;
   comment: string;
@@ -40,7 +41,7 @@ const CompetencyRatingCard: React.FC<Props> = ({
             </span>
           )}
         </div>
-        <p className="text-xs text-slate-500">{description}</p>
+        {description ? <p className="text-xs text-slate-500">{description}</p> : null}
         <div className="flex flex-wrap gap-1.5 mt-2">
           {behaviors.map((b, i) => (
             <span key={i} className="text-[10px] bg-slate-50 text-slate-500 px-2 py-0.5 rounded-full">
@@ -60,6 +61,8 @@ const CompetencyRatingCard: React.FC<Props> = ({
               type="button"
               disabled={readOnly}
               onClick={() => onRatingChange?.(s.value)}
+              aria-label={`${competencyName}: rate ${s.value} of ${scale.length} (${s.label})`}
+              aria-pressed={rating === s.value}
               className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${
                 rating === s.value
                   ? `${s.color} text-white shadow-sm`
@@ -91,6 +94,7 @@ const CompetencyRatingCard: React.FC<Props> = ({
           <textarea
             value={comment}
             onChange={e => onCommentChange?.(e.target.value)}
+            aria-label={`Comment for ${competencyName}`}
             placeholder="Add your observations..."
             className="w-full text-sm border border-slate-200 rounded-xl p-3 resize-none focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
             rows={2}

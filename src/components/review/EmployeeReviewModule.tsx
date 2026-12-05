@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Send, FileText, ChevronDown, ChevronUp, Loader2, CheckCircle2, Calendar, Download, RefreshCw } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { organizationService } from '../../services/organization.service';
@@ -8,6 +8,8 @@ import CompetencyRatingCard from './CompetencyRatingCard';
 import AttendanceLeaveCard from './AttendanceLeaveCard';
 import ReviewStatusBadge from './ReviewStatusBadge';
 import HelpButton from '../onboarding/HelpButton';
+import { normalizeReviewConfig } from './reviewConfig';
+import { useToast } from '../../context/ToastContext';
 
 
 const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: number; h: number }> =>
@@ -34,13 +36,15 @@ interface Props {
 }
 
 const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycle, myReview, pastReviews, onRefresh, readOnly = false, reviewConfig, cycles }) => {
+  const { showToast } = useToast();
   const [isProcessing, setIsProcessing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
 
-  const competencies = reviewConfig.competencies;
-  const ratingScale = reviewConfig.ratingScale.labels;
+  const safeConfig = useMemo(() => normalizeReviewConfig(reviewConfig), [reviewConfig]);
+  const competencies = safeConfig.competencies;
+  const ratingScale = safeConfig.ratingScale.labels;
 
   const [ratings, setRatings] = useState<Record<string, { rating: number; comment: string }>>(() => {
     const initial: any = {};
@@ -77,20 +81,21 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
     if (!activeCycle || readOnly) return;
     setIsProcessing(true);
     try {
-      const employees = await hrService.getEmployees();
-      const me = employees.find((e: any) => e.id === user.id);
-      const manager = me?.lineManagerId ? employees.find((e: any) => e.id === me.lineManagerId) : null;
-
+      // The server derives the line manager from the profile and only allows an
+      // employee to start their own review while the cycle is open — no need to
+      // list the directory (which is ADMIN/HR-only and used to fail silently).
       await hrService.createReview(
         activeCycle.id,
         user.id,
         user.name,
-        me?.lineManagerId || manager?.id,
-        manager?.name,
+        user.lineManagerId,
+        user.lineManagerName,
       );
+      showToast('Self-assessment started.', 'success');
       onRefresh();
-    } catch (e) {
+    } catch (e: any) {
       console.error('Failed to create review:', e);
+      showToast(e?.message || 'Could not start your self-assessment. Please try again.', 'error');
     } finally {
       setIsProcessing(false);
     }

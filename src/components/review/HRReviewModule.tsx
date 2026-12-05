@@ -1,5 +1,6 @@
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { appConfirm } from '../../utils/appConfirm';
 import {
   Settings, Plus, Trash2, Edit3, Loader2, X, CheckCircle2, ChevronDown, ChevronUp,
   Calendar, BarChart3, Sliders,
@@ -13,6 +14,7 @@ import ReviewStatusBadge from './ReviewStatusBadge';
 import HelpButton from '../onboarding/HelpButton';
 import AttendanceLeaveCard from './AttendanceLeaveCard';
 import AdminReviewFormModal from './AdminReviewFormModal';
+import { normalizeReviewConfig } from './reviewConfig';
 
 interface Employee {
   id: string;
@@ -53,9 +55,12 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [editingReview, setEditingReview] = useState<PerformanceReview | null>(null);
 
-  const competencies = reviewConfig.competencies;
-  const ratingScale = reviewConfig.ratingScale;
-  const overallRatings = reviewConfig.overallRatings;
+  // Defensive: the settings row can hold an older shape (ratingScale as a
+  // bare array, no overallRatings) — normalize before indexing into it.
+  const safeConfig = useMemo(() => normalizeReviewConfig(reviewConfig), [reviewConfig]);
+  const competencies = safeConfig.competencies;
+  const ratingScale = safeConfig.ratingScale;
+  const overallRatings = safeConfig.overallRatings;
 
   // Cycle form state
   const [cycleForm, setCycleForm] = useState({
@@ -74,7 +79,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   const [overallRating, setOverallRating] = useState<string>('');
 
   // Review Settings state
-  const [editConfig, setEditConfig] = useState<OrgReviewConfig>(reviewConfig);
+  const [editConfig, setEditConfig] = useState<OrgReviewConfig>(() => normalizeReviewConfig(reviewConfig));
   const [editingCompetencyIdx, setEditingCompetencyIdx] = useState<number | null>(null);
   const [showCompForm, setShowCompForm] = useState(false);
   const [compForm, setCompForm] = useState<CustomCompetency>({ id: '', name: '', description: '', behaviors: [] });
@@ -143,7 +148,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   };
 
   const handleDeleteCycle = async (id: string) => {
-    if (!confirm('Delete this review cycle? This cannot be undone.')) return;
+    if (!(await appConfirm({ title: 'Delete Review Cycle', message: 'Delete this review cycle? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
     setIsProcessing(true);
     try {
       await hrService.deleteReviewCycle(id);
@@ -172,7 +177,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   };
 
   const handleDeleteReview = async (id: string) => {
-    if (!confirm('Delete this performance review? This cannot be undone.')) return;
+    if (!(await appConfirm({ title: 'Delete Review', message: 'Delete this performance review? This cannot be undone.', confirmText: 'Delete', danger: true }))) return;
     setIsProcessing(true);
     try {
       await hrService.deleteReview(id);
@@ -198,7 +203,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   // ─── Review Settings Handlers ──────────────────────────────────
 
   const openSettings = () => {
-    setEditConfig(JSON.parse(JSON.stringify(reviewConfig)));
+    setEditConfig(normalizeReviewConfig(reviewConfig));
     setShowSettings(true);
     setEditingCompetencyIdx(null);
     setShowCompForm(false);
@@ -377,7 +382,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <div>
                   <p className="font-medium text-sm text-slate-900">{cycle.name}</p>
                   <p className="text-xs text-slate-400">
-                    {cycle.startDate?.split(' ')[0]} — {cycle.endDate?.split(' ')[0]}
+                    {(cycle.startDate || '').split(/[ T]/)[0]} — {(cycle.endDate || '').split(/[ T]/)[0]}
                     {cycle.isActive && <span className="ml-2 text-green-600 font-semibold">Active</span>}
                   </p>
                 </div>
@@ -390,10 +395,20 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                   }`}>{cycle.status}</span>
                   {!readOnly && (
                     <>
-                      <button onClick={() => openEditCycle(cycle)} className="p-1.5 text-slate-400 hover:text-primary">
+                      <button
+                        onClick={() => openEditCycle(cycle)}
+                        className="p-1.5 text-slate-400 hover:text-primary"
+                        aria-label={`Edit review cycle ${cycle.name}`}
+                        title="Edit review cycle"
+                      >
                         <Edit3 size={14} />
                       </button>
-                      <button onClick={() => handleDeleteCycle(cycle.id)} className="p-1.5 text-slate-400 hover:text-red-500">
+                      <button
+                        onClick={() => handleDeleteCycle(cycle.id)}
+                        className="p-1.5 text-slate-400 hover:text-red-500"
+                        aria-label={`Delete review cycle ${cycle.name}`}
+                        title="Delete review cycle"
+                      >
                         <Trash2 size={14} />
                       </button>
                     </>
@@ -415,11 +430,14 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
               <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-semibold text-sm text-slate-900">{editingCycle ? 'Edit' : 'New'} Review Cycle</h4>
-                  <button onClick={resetCycleForm} className="text-slate-400 hover:text-slate-600"><X size={16} /></button>
+                  <button onClick={resetCycleForm} className="text-slate-400 hover:text-slate-600" aria-label="Close review cycle form" title="Close">
+                    <X size={16} />
+                  </button>
                 </div>
 
                 <input
                   type="text"
+                  aria-label="Cycle name"
                   placeholder="Cycle name (e.g., Mid-Year 2025)"
                   value={cycleForm.name}
                   onChange={e => setCycleForm(f => ({ ...f, name: e.target.value }))}
@@ -428,6 +446,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
 
                 <div className="grid grid-cols-2 gap-3">
                   <select
+                    aria-label="Cycle type"
                     value={cycleForm.cycleType}
                     onChange={e => setCycleForm(f => ({ ...f, cycleType: e.target.value as ReviewCycleType }))}
                     className="text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -435,6 +454,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                     {CYCLE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
                   </select>
                   <select
+                    aria-label="Cycle status"
                     value={cycleForm.status}
                     onChange={e => setCycleForm(f => ({ ...f, status: e.target.value as ReviewCycleStatus }))}
                     className="text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -446,12 +466,12 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Period Start</label>
-                    <input type="date" value={cycleForm.startDate} onChange={e => setCycleForm(f => ({ ...f, startDate: e.target.value }))}
+                    <input type="date" aria-label="Period start date" value={cycleForm.startDate} onChange={e => setCycleForm(f => ({ ...f, startDate: e.target.value }))}
                       className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Period End</label>
-                    <input type="date" value={cycleForm.endDate} onChange={e => setCycleForm(f => ({ ...f, endDate: e.target.value }))}
+                    <input type="date" aria-label="Period end date" value={cycleForm.endDate} onChange={e => setCycleForm(f => ({ ...f, endDate: e.target.value }))}
                       className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   </div>
                 </div>
@@ -459,12 +479,12 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Review Opens</label>
-                    <input type="date" value={cycleForm.reviewStartDate} onChange={e => setCycleForm(f => ({ ...f, reviewStartDate: e.target.value }))}
+                    <input type="date" aria-label="Review opens date" value={cycleForm.reviewStartDate} onChange={e => setCycleForm(f => ({ ...f, reviewStartDate: e.target.value }))}
                       className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   </div>
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Review Deadline</label>
-                    <input type="date" value={cycleForm.reviewEndDate} onChange={e => setCycleForm(f => ({ ...f, reviewEndDate: e.target.value }))}
+                    <input type="date" aria-label="Review deadline date" value={cycleForm.reviewEndDate} onChange={e => setCycleForm(f => ({ ...f, reviewEndDate: e.target.value }))}
                       className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   </div>
                 </div>
@@ -509,6 +529,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
               </button>
             )}
             <select
+              aria-label="Filter reviews by status"
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
               className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none"
@@ -622,6 +643,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                     <div>
                       <label className="text-xs text-green-700 font-medium mb-1 block">Overall Rating</label>
                       <select
+                        aria-label="Overall rating"
                         value={overallRating}
                         onChange={e => setOverallRating(e.target.value)}
                         className="w-full text-sm border border-green-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-green-200 bg-white"
@@ -638,6 +660,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                       <textarea
                         value={finalRemarks}
                         onChange={e => setFinalRemarks(e.target.value)}
+                        aria-label="Final HR remarks"
                         placeholder="Add final HR remarks..."
                         className="w-full text-sm border border-green-200 rounded-xl p-3 resize-none focus:outline-none focus:ring-2 focus:ring-green-200 bg-white"
                         rows={3}
@@ -709,7 +732,9 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <Sliders size={20} />
                 <h3 className="text-lg font-semibold uppercase tracking-tight">Review Settings</h3>
               </div>
-              <button onClick={() => setShowSettings(false)} className="hover:bg-white/10 p-2 rounded-lg"><X size={24} /></button>
+              <button onClick={() => setShowSettings(false)} className="hover:bg-white/10 p-2 rounded-lg" aria-label="Close review settings" title="Close">
+                <X size={24} />
+              </button>
             </div>
 
             <div className="p-6 space-y-6 overflow-y-auto flex-1">
@@ -721,11 +746,29 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                     <div key={comp.id} className="flex items-center justify-between bg-slate-50 rounded-xl p-3">
                       <div>
                         <p className="font-medium text-sm text-slate-900">{comp.name}</p>
-                        <p className="text-[10px] text-slate-400">{comp.description.slice(0, 80)}{comp.description.length > 80 ? '...' : ''}</p>
+                        <p className="text-[10px] text-slate-400">
+                          {comp.description
+                            ? comp.description.slice(0, 80) + (comp.description.length > 80 ? '...' : '')
+                            : 'No description added'}
+                        </p>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => openCompetencyForm(idx)} className="p-1.5 text-slate-400 hover:text-primary"><Edit3 size={14} /></button>
-                        <button onClick={() => deleteCompetency(idx)} className="p-1.5 text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
+                        <button
+                          onClick={() => openCompetencyForm(idx)}
+                          className="p-1.5 text-slate-400 hover:text-primary"
+                          aria-label={`Edit competency ${comp.name}`}
+                          title="Edit competency"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          onClick={() => deleteCompetency(idx)}
+                          className="p-1.5 text-slate-400 hover:text-red-500"
+                          aria-label={`Delete competency ${comp.name}`}
+                          title="Delete competency"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -735,19 +778,21 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 {showCompForm ? (
                   <div className="mt-3 bg-white border border-slate-200 rounded-xl p-4 space-y-3">
                     <h5 className="font-semibold text-xs text-slate-700">{editingCompetencyIdx !== null ? 'Edit' : 'Add'} Competency</h5>
-                    <input placeholder="Name" className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2" value={compForm.name} onChange={e => setCompForm(p => ({ ...p, name: e.target.value }))} />
-                    <textarea placeholder="Description" className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2" rows={2} value={compForm.description} onChange={e => setCompForm(p => ({ ...p, description: e.target.value }))} />
+                    <input placeholder="Name" aria-label="Competency name" className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2" value={compForm.name} onChange={e => setCompForm(p => ({ ...p, name: e.target.value }))} />
+                    <textarea placeholder="Description" aria-label="Competency description" className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2" rows={2} value={compForm.description || ''} onChange={e => setCompForm(p => ({ ...p, description: e.target.value }))} />
                     <div>
                       <p className="text-xs text-slate-500 mb-1">Behaviors</p>
                       <div className="flex flex-wrap gap-1 mb-2">
                         {compForm.behaviors.map((b, i) => (
                           <span key={i} className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full flex items-center gap-1">
-                            {b} <button onClick={() => removeBehavior(i)} className="text-slate-400 hover:text-red-500"><X size={10} /></button>
+                            {b} <button onClick={() => removeBehavior(i)} className="text-slate-400 hover:text-red-500" aria-label={`Remove behavior ${b}`} title="Remove behavior">
+                              <X size={10} />
+                            </button>
                           </span>
                         ))}
                       </div>
                       <div className="flex gap-2">
-                        <input placeholder="Add behavior..." className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" value={compBehaviorInput} onChange={e => setCompBehaviorInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addBehavior())} />
+                        <input placeholder="Add behavior..." aria-label="Add behavior" className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" value={compBehaviorInput} onChange={e => setCompBehaviorInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addBehavior())} />
                         <button type="button" onClick={addBehavior} className="px-3 py-1.5 bg-slate-100 rounded-lg text-xs font-semibold hover:bg-slate-200">Add</button>
                       </div>
                     </div>
@@ -771,13 +816,13 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <h4 className="font-semibold text-sm text-slate-900 mb-3">Rating Scale (1—{editConfig.ratingScale.max})</h4>
                 <div className="flex items-center gap-3 mb-3">
                   <label className="text-xs text-slate-500">Max Rating:</label>
-                  <input type="number" min={2} max={10} className="w-20 text-sm border border-slate-200 rounded-lg px-3 py-1.5 text-center font-bold" value={editConfig.ratingScale.max} onChange={e => updateRatingScaleMax(Number(e.target.value))} />
+                  <input type="number" min={2} max={10} aria-label="Maximum rating value" className="w-20 text-sm border border-slate-200 rounded-lg px-3 py-1.5 text-center font-bold" value={editConfig.ratingScale.max} onChange={e => updateRatingScaleMax(Number(e.target.value))} />
                 </div>
                 <div className="space-y-2">
                   {editConfig.ratingScale.labels.map((label, idx) => (
                     <div key={label.value} className="flex items-center gap-3">
                       <span className="text-sm font-bold text-slate-600 w-6 text-center">{label.value}</span>
-                      <input className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" value={label.label} onChange={e => updateRatingLabel(idx, e.target.value)} />
+                      <input className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" aria-label={`Label for rating ${label.value}`} value={label.label} onChange={e => updateRatingLabel(idx, e.target.value)} />
                     </div>
                   ))}
                 </div>
@@ -789,8 +834,15 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 <div className="space-y-2">
                   {editConfig.overallRatings.map((rating, idx) => (
                     <div key={idx} className="flex items-center gap-2">
-                      <input className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" value={rating.label} onChange={e => updateOverallRating(idx, 'label', e.target.value)} placeholder="Label" />
-                      <button onClick={() => deleteOverallRating(idx)} className="p-1.5 text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
+                      <input className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" aria-label="Overall rating label" value={rating.label} onChange={e => updateOverallRating(idx, 'label', e.target.value)} placeholder="Label" />
+                      <button
+                        onClick={() => deleteOverallRating(idx)}
+                        className="p-1.5 text-slate-400 hover:text-red-500"
+                        aria-label={`Delete overall rating ${rating.label}`}
+                        title="Delete rating option"
+                      >
+                        <Trash2 size={14} />
+                      </button>
                     </div>
                   ))}
                 </div>

@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Search, X, LayoutDashboard, CalendarDays, Users, Network } from 'lucide-react';
 import { useSearch } from '../../context/SearchContext';
+import { hrService } from '../../services/hrService';
+import { apiClient } from '../../services/api.client';
 
 interface SearchItem {
   type: 'workspace' | 'attendance' | 'people' | 'admin';
@@ -29,13 +31,13 @@ const MAX_PER_CATEGORY = 5;
 // is the app itself, not public content.
 const APP_ITEMS: SearchItem[] = [
   { type: 'workspace', title: 'Dashboard', description: 'Overview and quick actions', hash: '#/dashboard' },
-  { type: 'workspace', title: 'Leave', description: 'Apply for leave, approvals and balances', hash: '#/leave' },
+  { type: 'workspace', title: 'Leave', description: 'Apply for leave, approvals and balances', hash: '#/leaves' },
   { type: 'workspace', title: 'Announcements', description: 'Company announcements', hash: '#/announcements' },
   { type: 'workspace', title: 'My Profile', description: 'Personal details and password', hash: '#/profile' },
   { type: 'attendance', title: 'Check In / Check Out', description: 'Quick attendance punch with selfie and GPS', hash: '#/attendance/quick-office' },
   { type: 'attendance', title: 'My Attendance', description: 'Your check-in history', hash: '#/attendance-logs' },
   { type: 'people', title: 'Team Directory', description: 'Employees, teams and contact details', hash: '#/employees' },
-  { type: 'people', title: 'Performance', description: 'Review cycles and assessments', hash: '#/performance-review' },
+  { type: 'people', title: 'Performance', description: 'Review cycles and assessments', hash: '#/reviews' },
   { type: 'admin', title: 'Attendance Audit', description: 'Organization-wide attendance records', hash: '#/attendance-audit' },
   { type: 'admin', title: 'Notifications', description: 'Send and manage notifications', hash: '#/admin-notifications' },
   { type: 'admin', title: 'Organization', description: 'Departments, teams, shifts, holidays and settings', hash: '#/organization' },
@@ -48,8 +50,34 @@ const SearchDialog: React.FC = () => {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [highlightIndex, setHighlightIndex] = useState(0);
+  const [peopleItems, setPeopleItems] = useState<SearchItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+
+  // People search: directory access is role-scoped server-side (ADMIN/HR see
+  // everyone, MANAGER sees their reports); EMPLOYEE has no directory endpoint,
+  // so they simply search pages and tools.
+  useEffect(() => {
+    if (!isSearchOpen || peopleItems.length > 0) return;
+    let cancelled = false;
+    const role = apiClient.getAuthRole();
+    if (!role || !['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(role)) return;
+    hrService.getEmployees()
+      .then((employees) => {
+        if (cancelled) return;
+        setPeopleItems((employees || [])
+          .filter((e: any) => e && e.name)
+          .slice(0, 500)
+          .map((e: any) => ({
+            type: 'people' as const,
+            title: e.name,
+            description: [e.designation, e.department, e.employeeId].filter(Boolean).join(' • '),
+            hash: '#/employee/' + e.id,
+          })));
+      })
+      .catch(() => { /* no directory access — page/tool search only */ });
+    return () => { cancelled = true; };
+  }, [isSearchOpen, peopleItems.length]);
 
   // Debounce query
   useEffect(() => {
@@ -93,7 +121,7 @@ const SearchDialog: React.FC = () => {
     };
     if (!debouncedQuery.trim()) return result;
     const q = debouncedQuery.toLowerCase();
-    for (const item of APP_ITEMS) {
+    for (const item of [...APP_ITEMS, ...peopleItems]) {
       if (result[item.type].length >= MAX_PER_CATEGORY) continue;
       if (
         item.title.toLowerCase().includes(q) ||
@@ -103,7 +131,7 @@ const SearchDialog: React.FC = () => {
       }
     }
     return result;
-  }, [debouncedQuery]);
+  }, [debouncedQuery, peopleItems]);
 
   const grouped = filteredByType();
   const flatResults: SearchItem[] = [];
@@ -150,7 +178,7 @@ const SearchDialog: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[60] flex justify-center pt-[10vh] md:pt-[20vh] px-4"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center pt-[10vh] md:pt-[20vh] px-4" role="dialog" aria-modal="true" aria-label="Search pages and tools"
       onClick={(e) => { if (e.target === e.currentTarget) setSearchOpen(false); }}
     >
       <div
@@ -165,7 +193,7 @@ const SearchDialog: React.FC = () => {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search pages and tools..."
+            placeholder="Search pages and tools..." aria-label="Search pages and tools"
             className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
           />
           {/* Esc badge (desktop) / X button (mobile) */}

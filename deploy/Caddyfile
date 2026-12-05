@@ -1,6 +1,81 @@
-# Terminates TLS automatically via Let's Encrypt (needs ports 80 + 443 open
-# and DOMAIN set to a hostname that resolves to this server).
+# ═══════════════════════════════════════════════════════════════════════════
+# Grace Wood Industry HR — Caddy 2 (TLS termination + reverse proxy)
+#
+#   Caddy obtains/renews Let's Encrypt certificates automatically; it needs
+#   DNS for DOMAIN pointing here and ports 80 + 443 reachable.
+#   The app itself is NOT published — Caddy proxies to app:8080 on the
+#   private compose network.
+#
+#   Optional: add "email you@example.com" inside the global block below so
+#   Let's Encrypt expiry notices go somewhere useful. Without it Caddy uses an
+#   anonymous ACME account (still trusted, just no email alerts).
+#
+#   This file is part of docs/production/SECURITY.md's hardening story —
+#   see that document before loosening any header or TLS setting.
+# ═══════════════════════════════════════════════════════════════════════════
+{
+	# Caddy's admin API stays on localhost inside the container; keep it off
+	# the network entirely for a single-site deployment.
+	admin off
+}
+
 {$DOMAIN} {
-	encode gzip
-	reverse_proxy app:8080
+	# gzip + zstd for text assets (HTML/CSS/JS/JSON/SVG).
+	encode zstd gzip
+
+	# Request body ceiling. The API accepts multipart uploads up to 10 MB
+	# (selfies/avatars/logos) and JSON up to 2 MB; 12 MB leaves headroom for
+	# multipart framing and rejects junk before it reaches Node.
+	request_body {
+		max_size 12MB
+	}
+
+	# TLS 1.2+ only (Caddy enables 1.2/1.3 and HTTP/2+3 by default; this pins
+	# the minimum explicitly so a future Caddy default cannot weaken it).
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	# ── Security headers ────────────────────────────────────────────────────
+	# The API also sends X-Content-Type-Options / X-Frame-Options /
+	# Referrer-Policy; Caddy sets the authoritative values at the edge.
+	header {
+		# 1 year HSTS. Drop "includeSubDomains" if other subdomains of DOMAIN
+		# are not HTTPS-only (e.g. a corporate site on the same apex domain).
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
+		# Strict CSP. The production SPA loads only same-origin scripts/styles/
+		# fonts/images (self-hosted fonts, externalized boot script, no inline
+		# module scripts). 'unsafe-inline' is required for React inline styles
+		# and the static boot-screen <style> in index.html; blob:/data: cover
+		# client-side previews (selfies, jsPDF exports, service worker).
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; media-src 'self' blob:"
+		# Never advertise the server software / version.
+		-Server
+	}
+
+	# Rotated JSON access log inside the caddy_logs volume. Read it with:
+	#   docker compose -f docker-compose.prod.yml logs caddy
+	#   (or exec into the volume: docker run --rm -v <stack>_caddy_logs:/logs alpine tail -n 200 /logs/access.log)
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 5
+			roll_keep_for 336h
+		}
+		format json
+	}
+
+	# Proxy to the app. The active health check uses /api/health (always
+	# present); /api/ready additionally pings the DB and is used by Docker's
+	# container healthcheck, not here (a DB blip must not 502 the whole site).
+	reverse_proxy app:8080 {
+		health_uri /api/health
+		health_interval 30s
+		health_timeout 5s
+		health_status 200
+	}
 }

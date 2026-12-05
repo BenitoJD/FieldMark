@@ -33,7 +33,7 @@ const AdminLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
     <div className="space-y-8">
       <div className="flex justify-between items-center">
         <h3 className="text-xl font-semibold text-slate-900">HR Verification Portal</h3>
-        <button onClick={onRefresh} className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary"><RefreshCw size={20} /></button>
+        <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary"><RefreshCw size={20} /></button>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-100 p-8">
@@ -59,14 +59,14 @@ const AdminLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
           <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
               <div className="flex items-center gap-3"><ShieldCheck size={20}/><h3 className="text-xl font-semibold uppercase tracking-tight">Final Verification</h3></div>
-              <button onClick={() => setShowVerify(null)}><X size={28} /></button>
+              <button onClick={() => setShowVerify(null)} aria-label="Close final verification" title="Close"><X size={28} /></button>
             </div>
             <div className="p-10 space-y-6">
               <div className="p-6 bg-slate-50 rounded-xl border border-slate-100">
                  <p className="text-[10px] font-semibold text-primary-hover uppercase tracking-widest mb-2">Manager's Evaluation</p>
                  <p className="text-sm font-bold text-slate-700">"{showVerify.managerRemarks || "No remarks provided"}"</p>
               </div>
-              <textarea placeholder="HR/Admin Audit Notes..." className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-3xl text-sm font-bold min-h-[100px] outline-none" value={remarks} onChange={e => setRemarks(e.target.value)} />
+              <textarea aria-label="HR/Admin audit notes" placeholder="HR/Admin Audit Notes..." className="w-full px-6 py-4 bg-slate-50 border border-slate-200 rounded-3xl text-sm font-bold min-h-[100px] outline-none" value={remarks} onChange={e => setRemarks(e.target.value)} />
               <div className="flex gap-4">
                 <button disabled={isProcessing} onClick={() => handleVerify('REJECTED')} className="flex-1 py-5 bg-rose-50 text-rose-600 rounded-[32px] font-semibold uppercase text-[10px]">Decline</button>
                 <button disabled={isProcessing} onClick={() => handleVerify('APPROVED')} className="flex-1 py-5 bg-primary text-white rounded-[32px] font-semibold uppercase text-[10px] shadow-xl flex items-center justify-center gap-2">

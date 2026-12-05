@@ -85,7 +85,9 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
             <HeaderIcon size={20} />
             <h3 className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h3>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><X size={24} /></button>
+          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close review form" title="Close">
+            <X size={24} />
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
@@ -101,6 +103,7 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Employee</label>
               <select
                 required
+                aria-label="Employee"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={employeeId}
                 onChange={e => setEmployeeId(e.target.value)}
@@ -127,6 +130,7 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Review Cycle</label>
               <select
                 required
+                aria-label="Review cycle"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={cycleId}
                 onChange={e => setCycleId(e.target.value)}
@@ -143,6 +147,7 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Line Manager</label>
             <select
+              aria-label="Line manager"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
               value={lineManagerId}
               onChange={e => setLineManagerId(e.target.value)}
@@ -159,6 +164,7 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Status</label>
               <select
+                aria-label="Review status"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={status}
                 onChange={e => setStatus(e.target.value as ReviewStatus)}

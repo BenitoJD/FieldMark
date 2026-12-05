@@ -9,44 +9,15 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#fcfdfe">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" as="style" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"></noscript>
+  <!-- Self-hosted Inter (no third-party font requests; works offline/CSP-strict). -->
+  <link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
 
   <link rel="apple-touch-icon" href="/img/icon-192.png">
   <link rel="icon" type="image/png" href="/img/icon-192.png">
   <link rel="manifest" href="/manifest.json">
 
-<script>
-  // Dark mode preload — prevents white flash on refresh
-  (function() {
-    try {
-      var darkPref = localStorage.getItem('openhr-dark-mode') || 'system';
-      var isDark = darkPref === 'dark' ||
-        (darkPref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-
-      if (isDark) {
-        document.documentElement.classList.add('dark');
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', '#0f172a');
-      }
-    } catch(e) {}
-  })();
-
-  // Capture the browser's PWA install prompt so the login page can fire it
-  // from its own "Install App" button.
-  window.addEventListener('beforeinstallprompt', function(e) {
-    e.preventDefault();
-    window.deferredPWAPrompt = e;
-    window.dispatchEvent(new CustomEvent('pwa-install-available'));
-  });
-
-  window.addEventListener('appinstalled', function() {
-    window.deferredPWAPrompt = null;
-    window.dispatchEvent(new CustomEvent('pwa-installed'));
-  });
-</script>
+<script src="/boot.js"></script>
 </head>
 <body class="bg-[#fcfdfe] text-slate-900">
   <div id="root">

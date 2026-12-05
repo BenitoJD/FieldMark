@@ -131,6 +131,9 @@ export const reviewService = {
       review_end_date: data.reviewEndDate,
       active_competencies: data.activeCompetencies || [],
       is_active: data.isActive || false,
+      // The cycle only becomes usable (employee/manager self-assessment) when
+      // status === 'OPEN', so the UI-selected status MUST be persisted.
+      status: data.status || 'UPCOMING',
     });
     apiClient.notify();
     return mapCycleRecord(record);
@@ -146,6 +149,7 @@ export const reviewService = {
     if (data.reviewEndDate !== undefined)      payload.review_end_date = data.reviewEndDate;
     if (data.activeCompetencies !== undefined) payload.active_competencies = data.activeCompetencies;
     if (data.isActive !== undefined)           payload.is_active = data.isActive;
+    if (data.status !== undefined)             payload.status = data.status;
     const { data: record } = await api.patch<{ data: any }>(`/api/review-cycles/${id}`, payload);
     apiClient.notify();
     return mapCycleRecord(record);

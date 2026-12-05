@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Globe, Moon, MapPin, Building2, Tag } from 'lucide-react';
 import { AppConfig } from '../../types';
 import { COUNTRIES, getFlagEmoji } from '../../data/countries';
@@ -19,6 +19,19 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const savedToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => () => {
+    if (savedToastTimer.current) clearTimeout(savedToastTimer.current);
+  }, []);
+
+  // Config fields autosave on change; debounce a single confirmation toast.
+  const scheduleSavedToast = () => {
+    if (savedToastTimer.current) clearTimeout(savedToastTimer.current);
+    savedToastTimer.current = setTimeout(() => {
+      showToast('System settings saved.', 'success');
+    }, 900);
+  };
   /**
    * The plain REST backend's organizations table has no `show_on_landing`
    * column (the old migration-0024 showcase consent), so the control stays
@@ -47,7 +60,14 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   }, []);
 
   const handleChange = (key: keyof AppConfig, value: any) => {
-    onSave({ ...config, [key]: value });
+    void (async () => {
+      try {
+        await onSave({ ...config, [key]: value });
+        scheduleSavedToast();
+      } catch {
+        showToast('Failed to save system settings.', 'error');
+      }
+    })();
   };
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -116,6 +136,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Organization Name</label>
                <input
                  type="text"
+                 aria-label="Organization name"
                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none"
                  placeholder="Enter organization name"
                  value={orgData.name}
@@ -126,6 +147,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
             <div className="space-y-1">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Country</label>
                <select
+                 aria-label="Organization country"
                  className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-blue-50 transition-all appearance-none"
                  value={orgData.country}
                  onChange={e => setOrgData({ ...orgData, country: e.target.value })}
@@ -144,6 +166,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                  <input
                    type="file"
                    accept="image/*"
+                   aria-label="Organization logo"
                    onChange={handleLogoChange}
                    className="flex-1 px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-blue-50 transition-all file:mr-4 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-bold file:bg-blue-100 file:text-blue-700 hover:file:bg-blue-200"
                  />
@@ -158,6 +181,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                <div className="relative">
                  <MapPin className="absolute left-5 top-5 text-slate-300" size={18} />
                  <textarea
+                   aria-label="Organization address"
                    className="w-full pl-14 pr-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-blue-50 transition-all resize-none"
                    rows={2}
                    placeholder="Organization address"
@@ -175,7 +199,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-1">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Timezone</label>
-               <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-blue-50 transition-all" value={config.timezone} onChange={e => handleChange('timezone', e.target.value)}>
+               <select aria-label="Organization timezone" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold outline-none focus:ring-4 focus:ring-blue-50 transition-all" value={config.timezone} onChange={e => handleChange('timezone', e.target.value)}>
                   {TIMEZONE_OPTIONS.map(group => (
                     <optgroup key={group.group} label={group.group}>
                       {group.zones.map(zone => (
@@ -187,7 +211,7 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
             </div>
             <div className="space-y-1">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Currency</label>
-               <input type="text" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.currency} onChange={e => handleChange('currency', e.target.value)} />
+               <input type="text" aria-label="Currency code" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.currency} onChange={e => handleChange('currency', e.target.value)} />
             </div>
          </div>
 
@@ -197,18 +221,18 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                    <h4 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><Moon size={16} className="text-indigo-500"/> Auto-Absent Automation</h4>
                    <div className="flex items-center justify-between">
                       <span className="text-[10px] font-bold text-slate-500">Enable Feature</span>
-                      <input type="checkbox" className="w-5 h-5 accent-indigo-600 rounded-lg" checked={config.autoAbsentEnabled || false} onChange={e => handleChange('autoAbsentEnabled', e.target.checked)} />
+                      <input type="checkbox" aria-label="Enable auto-absent automation" className="w-5 h-5 accent-indigo-600 rounded-lg" checked={config.autoAbsentEnabled || false} onChange={e => handleChange('autoAbsentEnabled', e.target.checked)} />
                    </div>
                    <div className="space-y-1">
                       <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">Cutoff Time (End of Day)</label>
-                      <input type="time" className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-bold text-sm outline-none" value={config.autoAbsentTime || '23:55'} onChange={e => handleChange('autoAbsentTime', e.target.value)} />
+                      <input type="time" aria-label="Auto-absent cutoff time" className="w-full px-4 py-3 bg-white border border-slate-200 rounded-xl font-bold text-sm outline-none" value={config.autoAbsentTime || '23:55'} onChange={e => handleChange('autoAbsentTime', e.target.value)} />
                       <p className="text-[9px] text-slate-400 mt-1">If no punch found by this time, mark as ABSENT.</p>
                    </div>
                </div>
                <div className="space-y-2 p-6 bg-slate-50 rounded-[2rem] border border-slate-100">
                    <div className="flex items-center justify-between gap-4">
                       <h4 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><MapPin size={16} className="text-rose-500"/> Allow Check-In Without Location</h4>
-                      <input type="checkbox" className="w-5 h-5 accent-indigo-600 rounded-lg shrink-0" checked={config.allowCheckInWithoutLocation !== false} onChange={e => handleChange('allowCheckInWithoutLocation', e.target.checked)} />
+                      <input type="checkbox" aria-label="Allow check-in without location" className="w-5 h-5 accent-indigo-600 rounded-lg shrink-0" checked={config.allowCheckInWithoutLocation !== false} onChange={e => handleChange('allowCheckInWithoutLocation', e.target.checked)} />
                    </div>
                    <p className="text-[9px] text-slate-400">When a phone cannot get a location, the employee can still check in with a selfie and a reason. The record is flagged in Attendance Logs.</p>
                </div>
@@ -223,11 +247,11 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-1">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Duty Type 1 (e.g. Office, HQ, Remote)</label>
-               <input type="text" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.dutyLabel1 || 'Office'} onChange={e => handleChange('dutyLabel1', e.target.value)} placeholder="Office" />
+               <input type="text" aria-label="Duty type 1 label" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.dutyLabel1 || 'Office'} onChange={e => handleChange('dutyLabel1', e.target.value)} placeholder="Office" />
             </div>
             <div className="space-y-1">
                <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Duty Type 2 (e.g. Factory, Field, On-site)</label>
-               <input type="text" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.dutyLabel2 || 'Factory'} onChange={e => handleChange('dutyLabel2', e.target.value)} placeholder="Factory" />
+               <input type="text" aria-label="Duty type 2 label" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold focus:ring-4 focus:ring-blue-50 transition-all outline-none" value={config.dutyLabel2 || 'Factory'} onChange={e => handleChange('dutyLabel2', e.target.value)} placeholder="Factory" />
             </div>
          </div>
       </div>

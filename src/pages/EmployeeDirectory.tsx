@@ -1,5 +1,7 @@
 
+import { todayYMD } from '../utils/date';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { appConfirm } from '../utils/appConfirm';
 import {
   Search,
   UserPlus,
@@ -38,6 +40,8 @@ import HelpButton from '../components/onboarding/HelpButton';
 import { useToast } from '../context/ToastContext';
 import { reportingManagerId, reportsToForTeam } from '../utils/reportingLine';
 import { csvCell } from '../utils/csv';
+import { downloadFile } from '../utils/downloadFile';
+import { avatarSrc } from '../utils/avatar';
 
 
 const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: number; h: number }> =>
@@ -76,7 +80,10 @@ interface EmployeeDirectoryProps {
 const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmployeeId }) => {
   const { showToast } = useToast();
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'HR';
-  const isManager = user?.role === 'MANAGER' || user?.role === 'TEAM_LEAD';
+  const isManager = user?.role === 'MANAGER' || user?.role === 'TEAM_LEAD' || user?.role === 'MANAGEMENT';
+  // EMPLOYEE accounts cannot read GET /api/employees (403) — only roles with
+  // directory access fetch it (the server scopes MANAGER/TEAM_LEAD results).
+  const canListDirectory = isAdmin || isManager;
 
   // Subscription check
   const { canPerformAction } = useSubscription();
@@ -94,6 +101,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   
   const [depts, setDepts] = useState<string[]>([]);
   const [desigs, setDesigs] = useState<string[]>([]);
@@ -116,6 +124,12 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   }, [searchTerm]);
 
   const fetchEmployees = async () => {
+    if (!canListDirectory) {
+      // Employees see "My Teammates" but cannot list the org directory.
+      setEmployees([]);
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await hrService.getEmployees();
@@ -141,9 +155,10 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
         }
       }
       setEmployees(filteredData);
-      console.log('First employee email:', filteredData[0]?.email);
-    } catch (err) {
-      console.error("Error fetching employees:", err);
+    } catch (err: any) {
+      // 403 is an expected authorization outcome for lower roles — quiet.
+      if (err?.status !== 403) console.error("Error fetching employees:", err);
+      setEmployees([]);
     } finally {
       setIsLoading(false);
     }
@@ -174,7 +189,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       fetchEmployees();
     });
     return () => { unsubscribe(); };
-  }, [isAdmin, isManager, user?.teamId, user?.id]);
+  }, [isAdmin, isManager, canListDirectory, user?.teamId, user?.id]);
 
   // Deep link: open employee detail modal when selectedEmployeeId is provided
   useEffect(() => {
@@ -197,7 +212,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     department: '',
     designation: '',
     avatar: '',
-    joiningDate: new Date().toISOString().split('T')[0],
+    joiningDate: todayYMD(),
     mobile: '',
     emergencyContact: '',
     salary: 0,
@@ -216,6 +231,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       (emp.name || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       (emp.employeeId || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       (emp.department || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
+      (emp.designation || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       (emp.email || '').toLowerCase().includes(debouncedSearch.toLowerCase())
     );
   }, [employees, debouncedSearch]);
@@ -251,19 +267,12 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     setEditingId(null);
     setFormError(null);
     const defaultShift = shifts.find(s => s.isDefault);
-
-    console.log('[EmployeeDirectory] Opening add employee form');
-    console.log('[EmployeeDirectory] Available shifts:', shifts.length);
-    console.log('[EmployeeDirectory] Default shift found:', defaultShift?.name, 'ID:', defaultShift?.id);
-
     const newFormState = {
       ...initialNewEmpState,
       department: depts[0] || 'Unassigned',
       designation: desigs[0] || 'New Employee',
       shiftId: defaultShift?.id || ''
     };
-
-    console.log('[EmployeeDirectory] Setting initial form state with shiftId:', newFormState.shiftId);
     setFormState(newFormState);
     setShowModal(true);
   };
@@ -284,7 +293,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       department: emp.department || '',
       designation: emp.designation || '',
       avatar: emp.avatar || '',
-      joiningDate: emp.joiningDate || new Date().toISOString().split('T')[0],
+      joiningDate: emp.joiningDate || todayYMD(),
       mobile: emp.mobile || '',
       emergencyContact: emp.emergencyContact || '',
       salary: emp.salary || 0,
@@ -342,7 +351,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
 
   const handleActivate = async (emp: Employee) => {
     if (!isAdmin) return;
-    if (!confirm(`Activate ${emp.name}'s account? This confirms their email so they can log in immediately.`)) return;
+    if (!(await appConfirm({ title: 'Activate Account', message: `Activate ${emp.name}'s account? This confirms their email so they can log in immediately.`, confirmText: 'Activate', danger: false }))) return;
     const result = await hrService.activateUser(emp.id);
     if (result.success) {
       showToast(`${emp.name} activated`, 'success');
@@ -352,31 +361,71 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const failSubmit = (message: string) => {
+    setFormError(message);
+    showToast(message, 'error');
+    // The form body scrolls (max-h-80vh); reset it so the error is visible.
+    formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!isAdmin) return;
+
+    // Explicit validation (the form is noValidate) so failures are always
+    // surfaced as a visible, human-readable message instead of a native
+    // tooltip that can be scrolled out of view in this tall modal.
+    const name = String(formState.name || '').trim();
+    const email = String(formState.email || '').trim().toLowerCase();
+    const employeeId = String(formState.employeeId || '').trim();
+    const password = String((formState as any).password || '');
+
+    const missing: string[] = [];
+    if (!name) missing.push('Full name');
+    if (!employeeId) missing.push('Official employee ID');
+    if (!email) missing.push('Work email');
+    if (!editingId && !password) missing.push('Initial password');
+    if (missing.length > 0) {
+      failSubmit('Please fill in: ' + missing.join(', ') + '.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      failSubmit('Work email doesn\'t look valid — e.g. name@company.com.');
+      return;
+    }
+    if (!editingId && password.length < 8) {
+      failSubmit('Initial password must be at least 8 characters.');
+      return;
+    }
+    if (!editingId) {
+      const emailTaken = employees.some((emp) => String(emp.email || '').trim().toLowerCase() === email);
+      if (emailTaken) {
+        failSubmit('An employee with this work email already exists.');
+        return;
+      }
+      const idTaken = employees.some((emp) => String(emp.employeeId || '').trim().toLowerCase() === employeeId.toLowerCase());
+      if (idTaken) {
+        failSubmit('This Official Employee ID is already used by another employee.');
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setFormError(null);
-
-    console.log('[EmployeeDirectory] Submitting form with state:', {
-      name: formState.name,
-      teamId: formState.teamId,
-      shiftId: formState.shiftId,
-      isEdit: !!editingId
-    });
-
     try {
       if (editingId) {
-        console.log('[EmployeeDirectory] Updating employee:', editingId);
         await hrService.updateProfile(editingId, formState as any);
+        showToast('Profile updated successfully.', 'success');
       } else {
-        console.log('[EmployeeDirectory] Creating new employee');
         await hrService.addEmployee(formState as any);
+        showToast('Employee provisioned successfully.', 'success');
       }
       setShowModal(false);
+      fetchEmployees().catch(() => {});
     } catch (err: any) {
-      console.error('[EmployeeDirectory] Submit error:', err);
-      setFormError(err.message || 'Operation failed. Check server logs.');
+      // Validation failures are user-correctable — warn, don't log as errors.
+      console.warn('[EmployeeDirectory] Submit error:', err?.message || err);
+      failSubmit(err?.message || 'Could not save. Please check the details and try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -394,7 +443,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     return `${shift.name} (${shift.startTime}-${shift.endTime})`;
   };
 
-  const downloadCSV = () => {
+  const downloadCSV = async () => {
     if (exportData.length === 0) return;
     setIsGeneratingCSV(true);
     try {
@@ -418,12 +467,8 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       // csvCell also neutralizes spreadsheet formula injection (=, +, -, @)
       const csvContent = '\uFEFF' + [headers.map(csvCell).join(','), ...rows.map(row => row.map(csvCell).join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = getExportFilename('csv');
-      link.click();
-      URL.revokeObjectURL(url);
+      const savedPath = await downloadFile(getExportFilename('csv'), blob, 'text/csv;charset=utf-8;');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'CSV downloaded', 'success');
     } catch (err) {
       console.error('CSV generation failed:', err);
     } finally {
@@ -535,7 +580,9 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
         doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
       }
 
-      doc.save(getExportFilename('pdf'));
+      const pdfBlob = doc.output('blob');
+      const savedPath = await downloadFile(getExportFilename('pdf'), pdfBlob, 'application/pdf');
+      showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
     } catch (err: any) {
       console.error('PDF generation failed:', err);
       showToast('Failed to generate PDF: ' + (err?.message || err), 'error');
@@ -641,12 +688,13 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
           <input 
             type="text" 
             placeholder="Search by name, ID, or designation..."
+            aria-label="Search employees by name, ID, department or designation"
             className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold outline-none focus:ring-4 focus:ring-primary-light transition-all"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <button onClick={fetchEmployees} className="p-4 bg-slate-50 text-slate-500 rounded-2xl border border-slate-200 hover:bg-white transition-all">
+        <button onClick={fetchEmployees} aria-label="Refresh employee directory" title="Refresh directory" className="p-4 bg-slate-50 text-slate-500 rounded-2xl border border-slate-200 hover:bg-white transition-all">
           <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
         </button>
       </div>
@@ -663,7 +711,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
             {/* Header: Avatar, Name & Quick Actions */}
             <div className="flex items-start gap-4">
               <div className="relative flex-shrink-0">
-                <img src={emp.avatar || `https://ui-avatars.com/api/?name=${emp.name}`} className="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover bg-slate-100 shadow-sm" />
+                <img src={avatarSrc(emp.avatar, emp.name)} alt={`${emp.name || 'Employee'} avatar`} className="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover bg-slate-100 shadow-sm" />
                 <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-lg border-2 border-white flex items-center justify-center ${emp.role === 'ADMIN' ? 'bg-rose-500' : emp.role === 'HR' ? 'bg-indigo-500' : 'bg-emerald-500'}`}>
                   <ShieldCheck size={10} className="text-white" />
                 </div>
@@ -694,15 +742,15 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 {isAdmin && (
                   <div className="flex gap-0.5 mt-2 bg-slate-50/80 p-1 rounded-lg self-start" onClick={(e) => e.stopPropagation()}>
                     {!emp.verified && (
-                      <button onClick={() => handleActivate(emp)} title="Verify & activate account" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><BadgeCheck size={14} /></button>
+                      <button onClick={() => handleActivate(emp)} aria-label={`Verify and activate ${emp.name}`} title="Verify & activate account" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><BadgeCheck size={14} /></button>
                     )}
-                    <button onClick={() => handleOpenEdit(emp)} className="p-1.5 text-slate-400 hover:text-primary hover:bg-white rounded-md transition-all"><Edit size={14} /></button>
+                    <button onClick={() => handleOpenEdit(emp)} aria-label={`Edit ${emp.name}`} title="Edit employee" className="p-1.5 text-slate-400 hover:text-primary hover:bg-white rounded-md transition-all"><Edit size={14} /></button>
                     {emp.status === 'INACTIVE' ? (
-                      <button onClick={() => handleReactivate(emp)} title="Reactivate employee" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><UserCheck size={14} /></button>
+                      <button onClick={() => handleReactivate(emp)} aria-label={`Reactivate ${emp.name}`} title="Reactivate employee" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><UserCheck size={14} /></button>
                     ) : (
-                      <button onClick={() => handleOffboard(emp)} title="Offboard employee" className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-all"><UserX size={14} /></button>
+                      <button onClick={() => handleOffboard(emp)} aria-label={`Offboard ${emp.name}`} title="Offboard employee" className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-all"><UserX size={14} /></button>
                     )}
-                    <button onClick={() => handleDelete(emp)} className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"><Trash2 size={14} /></button>
+                    <button onClick={() => handleDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete employee" className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"><Trash2 size={14} /></button>
                   </div>
                 )}
               </div>
@@ -746,12 +794,12 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
           <div className="bg-white rounded-2xl w-full max-w-xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
             <div className="bg-primary p-8 flex justify-between items-center text-white">
               <h3 className="text-xl font-semibold uppercase tracking-tight">Personnel Profile</h3>
-              <button onClick={() => setShowViewModal(null)} className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
+              <button onClick={() => setShowViewModal(null)} aria-label="Close personnel profile" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
             </div>
             <div className="p-10 space-y-10 max-h-[80vh] overflow-y-auto no-scrollbar">
               <div className="flex flex-col items-center text-center space-y-4">
                 <div className="relative">
-                  <img src={showViewModal.avatar || `https://ui-avatars.com/api/?name=${showViewModal.name}`} className="w-32 h-32 rounded-xl object-cover bg-slate-100 shadow-xl border-4 border-white" />
+                  <img src={avatarSrc(showViewModal.avatar, showViewModal.name)} alt={`${showViewModal.name || 'Employee'} avatar`} className="w-32 h-32 rounded-xl object-cover bg-slate-100 shadow-xl border-4 border-white" />
                   <div className={`absolute -bottom-2 -right-2 w-8 h-8 rounded-xl border-2 border-white flex items-center justify-center ${showViewModal.role === 'ADMIN' ? 'bg-rose-500' : 'bg-primary shadow-lg'}`}>
                     <ShieldCheck size={16} className="text-white" />
                   </div>
@@ -810,41 +858,54 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 <div className="p-3 bg-white/10 rounded-2xl"><UserPlus size={24}/></div>
                 <h3 className="text-xl font-semibold uppercase tracking-tight">{editingId ? 'Modify Account' : 'Provision Account'}</h3>
               </div>
-              <button onClick={() => setShowModal(false)} className="hover:bg-white/10 p-2 rounded-xl"><X size={28} /></button>
+              <button onClick={() => setShowModal(false)} aria-label={editingId ? 'Close modify account dialog' : 'Close provision account dialog'} title="Close" className="hover:bg-white/10 p-2 rounded-xl"><X size={28} /></button>
             </div>
             
-            <form onSubmit={handleSubmit} className="p-10 space-y-8 max-h-[80vh] overflow-y-auto no-scrollbar">
+            <form ref={formRef} noValidate onSubmit={handleSubmit} className="p-10 space-y-8 max-h-[80vh] overflow-y-auto no-scrollbar">
               {formError && (
-                <div className="p-5 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-4 text-rose-700 animate-in shake">
+                <div role="alert" className="p-5 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-4 text-rose-700 animate-in shake">
                   <AlertCircle size={20} className="mt-0.5 flex-shrink-0" />
                   <p className="text-xs font-bold leading-relaxed">{formError}</p>
                 </div>
               )}
 
               <div className="flex flex-col md:flex-row gap-10 items-center pb-10 border-b border-slate-100">
-                <div 
-                  className="w-40 h-40 rounded-xl bg-slate-50 border-4 border-slate-100 shadow-inner flex items-center justify-center relative overflow-hidden cursor-pointer group flex-shrink-0"
+                <div
+                  role="button"
+                  tabIndex={0}
+                  aria-label={formState.avatar ? 'Change employee avatar' : 'Upload employee avatar'}
+                  title="Upload or change avatar"
+                  className="w-40 h-40 rounded-xl bg-slate-50 border-4 border-slate-100 shadow-inner flex items-center justify-center relative overflow-hidden cursor-pointer group flex-shrink-0 focus:outline-none focus:ring-4 focus:ring-primary-light"
                   onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
                 >
-                  {formState.avatar ? <img src={formState.avatar} className="w-full h-full object-cover" /> : <Camera size={40} className="text-slate-300" />}
+                  {formState.avatar
+                    ? <img src={formState.avatar} alt="Selected employee avatar preview" className="w-full h-full object-cover" />
+                    : <Camera size={40} className="text-slate-300" />}
+
                   <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                     <Upload className="text-white" size={24} />
                   </div>
-                  <input type="file" ref={fileInputRef} hidden accept="image/*" onChange={handleFileChange} />
                 </div>
+                <input type="file" ref={fileInputRef} hidden accept="image/*" aria-label="Employee avatar image file" onChange={handleFileChange} />
                 
                 <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
                   <div className="md:col-span-2 space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Full Name</label>
-                    <input type="text" required className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.name} onChange={e => setFormState({...formState,name:e.target.value})} />
+                    <input type="text" required aria-label="Full name" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.name} onChange={e => setFormState({...formState,name:e.target.value})} />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1 flex items-center gap-1"><Hash size={10} /> Official Employee ID</label>
-                    <input type="text" placeholder="e.g. EMP-2024-001" required className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light border-indigo-100" value={formState.employeeId} onChange={e => setFormState({...formState, employeeId: e.target.value})} />
+                    <input type="text" placeholder="e.g. EMP-2024-001" required aria-label="Official employee ID" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light border-indigo-100" value={formState.employeeId} onChange={e => setFormState({...formState, employeeId: e.target.value})} />
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Access Level</label>
-                    <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.role} onChange={e => setFormState({...formState, role: e.target.value as any})}>
+                    <select aria-label="Access level / role" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.role} onChange={e => setFormState({...formState, role: e.target.value as any})}>
                       <option value="EMPLOYEE">Employee</option>
                       <option value="MANAGER">Manager</option>
                       <option value="TEAM_LEAD">Team Leader</option>
@@ -859,7 +920,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Work Email</label>
-                  <input type="email" required disabled={!!editingId} className="w-full px-5 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-sm outline-none disabled:opacity-50" value={formState.email} onChange={e => setFormState({...formState, email: e.target.value})} />
+                  <input type="email" required disabled={!!editingId} aria-label="Work email" className="w-full px-5 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-sm outline-none disabled:opacity-50" value={formState.email} onChange={e => setFormState({...formState, email: e.target.value})} />
                 </div>
                 
                 <div className="space-y-1.5">
@@ -870,12 +931,13 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                     <input 
                       type={showPassword ? "text" : "password"} 
                       required={!editingId} // Required only on creation
+                      aria-label={editingId ? 'Reset employee password' : 'Initial login password'}
                       placeholder={editingId ? "Leave blank to keep current" : "Set login password"}
                       className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" 
                       value={formState.password} 
                       onChange={e => setFormState({...formState, password: e.target.value})} 
                     />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400">
                       {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}
                     </button>
                   </div>
@@ -884,13 +946,13 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Assigned Team</label>
                   <select
+                    aria-label="Assigned team"
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                     value={formState.teamId}
                     onChange={e => {
                       const selectedTeamId = e.target.value;
                       const selectedTeam = teams.find(t => t.id === selectedTeamId);
                       const lineManagerId = reportsToForTeam(editingId, formState.lineManagerId, selectedTeam?.leaderId);
-                      console.log('[EmployeeDirectory] Team changed to:', selectedTeamId, '| Auto-setting line manager:', lineManagerId);
                       setFormState({...formState, teamId: selectedTeamId, lineManagerId});
                     }}
                   >
@@ -901,6 +963,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Reports To</label>
                   <select
+                    aria-label="Reports to (line manager)"
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                     value={formState.lineManagerId}
                     onChange={e => setFormState({...formState, lineManagerId: e.target.value})}
@@ -914,12 +977,10 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Assigned Shift</label>
                     <select
+                      aria-label="Assigned shift"
                       className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                       value={formState.shiftId}
-                      onChange={e => {
-                        console.log('[EmployeeDirectory] Shift changed to:', e.target.value);
-                        setFormState({...formState, shiftId: e.target.value});
-                      }}
+                      onChange={e => setFormState({...formState, shiftId: e.target.value})}
                     >
                       <option value="">No Shift Assigned</option>
                       {shifts.map(s => <option key={s.id} value={s.id}>{s.name} ({s.startTime}-{s.endTime}){s.isDefault ? ' *' : ''}</option>)}
@@ -928,17 +989,77 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 )}
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Department</label>
-                  <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.department} onChange={e => setFormState({...formState, department: e.target.value})}>
+                  <select aria-label="Department" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.department} onChange={e => setFormState({...formState, department: e.target.value})}>
                     {depts.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Designation</label>
-                  <select className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.designation} onChange={e => setFormState({...formState, designation: e.target.value})}>
+                  <select aria-label="Designation" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.designation} onChange={e => setFormState({...formState, designation: e.target.value})}>
                     {desigs.map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="emp-joining-date" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Joining Date</label>
+                  <input
+                    id="emp-joining-date"
+                    type="date"
+                    aria-label="Joining date"
+                    className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                    value={formState.joiningDate}
+                    onChange={e => setFormState({...formState, joiningDate: e.target.value})}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="emp-mobile" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Mobile Number</label>
+                  <input
+                    id="emp-mobile"
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="+91 98765 43210"
+                    aria-label="Mobile number"
+                    className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                    value={formState.mobile}
+                    onChange={e => setFormState({...formState, mobile: e.target.value})}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="emp-employment-type" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Employment Type</label>
+                  <select
+                    id="emp-employment-type"
+                    aria-label="Employment type"
+                    className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                    value={formState.employmentType}
+                    onChange={e => setFormState({...formState, employmentType: e.target.value as any})}
+                  >
+                    <option value="PERMANENT">Permanent</option>
+                    <option value="CONTRACT">Contract</option>
+                    <option value="TEMPORARY">Temporary</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="emp-location" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Location</label>
+                  <input
+                    id="emp-location"
+                    type="text"
+                    placeholder="e.g. Dhaka"
+                    aria-label="Work location"
+                    className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                    value={formState.location}
+                    onChange={e => setFormState({...formState, location: e.target.value})}
+                  />
+                </div>
               </div>
+
+              {/* Error summary repeated next to the action buttons — the form body
+                  scrolls, so the top-of-form error can be off-screen when the
+                  user clicks Provision/Update. */}
+              {formError && (
+                <div role="alert" className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-3 text-rose-700">
+                  <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+                  <p className="text-xs font-bold leading-relaxed">{formError}</p>
+                </div>
+              )}
 
               <div className="pt-8 border-t border-slate-50 flex flex-col sm:flex-row gap-4">
                 <button type="button" disabled={isSubmitting} onClick={() => setShowModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-600 rounded-xl font-semibold uppercase text-[11px] tracking-widest">Cancel</button>
@@ -971,7 +1092,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                    'Reactivate Employee'}
                 </h3>
               </div>
-              <button onClick={handleCancelAction} className="hover:bg-white/10 p-2 rounded-xl transition-all">
+              <button onClick={handleCancelAction} aria-label="Close confirmation dialog" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all">
                 <X size={28} />
               </button>
             </div>

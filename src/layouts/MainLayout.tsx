@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Database, Menu, X, LayoutDashboard, Clock, CalendarDays, UserCircle, Sun, Moon } from 'lucide-react';
+import { Database, Menu, X, LayoutDashboard, Clock, CalendarDays, UserCircle, Sun, Moon, Search } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import NotificationBell from '../components/notifications/NotificationBell';
 import { useAuth } from '../context/AuthContext';
@@ -7,6 +7,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useLocationPings } from '../hooks/attendance/useLocationPings';
 import { attendanceService } from '../services/attendance.service';
 import { apiClient } from '../services/api.client';
+import { useSearch } from '../context/SearchContext';
+import { useToast } from '../context/ToastContext';
+import { avatarSrc } from '../utils/avatar';
 
 
 interface MainLayoutProps {
@@ -44,8 +47,26 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
     window.addEventListener('online', drain);
     return () => window.removeEventListener('online', drain);
   }, [user]);
+
   const { darkMode, setDarkModePreference } = useTheme();
+  const { setSearchOpen } = useSearch();
+  const { showToast } = useToast();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // Report background offline-check-in syncs from anywhere in the app.
+  React.useEffect(() => {
+    const onSynced = (event: Event) => {
+      const detail = (event as CustomEvent).detail as { drained?: number; deadLettered?: number } | undefined;
+      if (detail && detail.drained && detail.drained > 0) {
+        showToast(detail.drained + (detail.drained === 1 ? ' offline check-in synced' : ' offline check-ins synced'), 'success');
+      } else if (detail && detail.deadLettered && detail.deadLettered > 0) {
+        showToast('Some offline check-ins could not be synced — please submit them again.', 'error');
+      }
+    };
+    window.addEventListener('gw-checkin-sync', onSynced as EventListener);
+    return () => window.removeEventListener('gw-checkin-sync', onSynced as EventListener);
+  }, [showToast]);
+
 
   const handleNavigate = (path: string) => {
     onNavigate(path);
@@ -91,9 +112,11 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
            <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+                aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={isMobileMenuOpen}
                 className="p-2 -ml-2 text-slate-500 md:hidden hover:bg-slate-50 rounded-xl transition-all flex-shrink-0"
               >
-                {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                {isMobileMenuOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
               </button>
 
               <div className="flex items-center gap-2 sm:gap-3 min-w-0">
@@ -108,27 +131,39 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
               </div>
            </div>
 
-           <div className="flex items-center gap-2 sm:gap-3 flex-shrink-0">
+           <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+              <button
+                onClick={() => setSearchOpen(true)}
+                className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
+                aria-label="Search pages and tools (Ctrl+K)"
+                title="Search (Ctrl+K)"
+              >
+                <Search size={20} aria-hidden="true" />
+              </button>
               <button
                 onClick={() => setDarkModePreference(darkMode ? 'light' : 'dark')}
                 className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
+                aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
                 title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               >
                 {darkMode ? <Sun size={20} /> : <Moon size={20} />}
               </button>
               <NotificationBell onNavigate={handleNavigate} />
-              <div
-                className="cursor-pointer flex-shrink-0"
+              <button
+                type="button"
+                className="flex-shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 onClick={() => handleNavigate('profile')}
+                aria-label="Open my profile"
+                title="My profile"
               >
                 <img
-                  src={user.avatar || `https://ui-avatars.com/api/?name=${user.name}`}
+                  src={avatarSrc(user.avatar, user.name)}
                   className="w-10 h-10 rounded-full bg-slate-50 object-cover ring-2 ring-transparent hover:ring-primary transition-all shadow-sm flex-shrink-0"
-                  alt="Profile"
+                  alt={(user.name || 'User') + ' avatar'}
                   width={40}
                   height={40}
                 />
-              </div>
+              </button>
            </div>
         </header>
 

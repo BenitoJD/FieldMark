@@ -19,7 +19,7 @@ const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => (
     >
       <div className="sticky top-0 bg-white rounded-t-3xl px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
         <h3 className="text-sm font-bold text-slate-800">How to Enable Location</h3>
-        <button onClick={onClose} className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
+        <button onClick={onClose} aria-label="Close location help" title="Close" className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
           <X size={14} className="text-slate-500" />
         </button>
       </div>
@@ -135,6 +135,9 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
           {error && (
             <button
               onClick={() => setShowError(!showError)}
+              aria-label={showError ? 'Hide location error details' : 'Show location error details'}
+              title="Toggle error details"
+              aria-expanded={showError}
               className="w-6 h-6 bg-white/10 backdrop-blur-md rounded-lg flex items-center justify-center"
             >
               {showError ? <ChevronUp size={10} className="text-white/60" /> : <ChevronDown size={10} className="text-white/60" />}

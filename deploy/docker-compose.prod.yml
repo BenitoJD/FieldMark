@@ -1,6 +1,39 @@
-# Grace Wood Industry HR — production stack (runs on the VPS).
-# The app image is built by GitHub Actions and pulled from GHCR.
-# Secrets and tuning live in /opt/fieldmark/.env on the server (never in git).
+# ═══════════════════════════════════════════════════════════════════════════
+# Grace Wood Industry HR — PRODUCTION stack (runs on the VPS)
+#
+#   /opt/fieldmark/.env holds every secret and tuning knob (never in git).
+#   The app image is built by GitHub Actions and pulled from GHCR.
+#   docs/production/DEPLOYMENT.md is the step-by-step runbook.
+#
+#   docker compose -f docker-compose.prod.yml up -d                 # HTTP only
+#   DOMAIN=hr.example.com docker compose -f docker-compose.prod.yml \
+#     --profile https up -d                                        # HTTPS (Caddy)
+#
+# Network exposure (see docs/production/SECURITY.md):
+#   • app  publishes APP_BIND → default 127.0.0.1:8080, i.e. loopback only.
+#     It is NOT reachable from the internet; Caddy proxies to it.
+#   • db   has no published port at all.
+#   • caddy publishes 80/tcp (+ 443/tcp, 443/udp) only when the https profile
+#     is enabled. Firewall the host to 22/80/443 and nothing else.
+#
+# Hardening: read-only root filesystem for app + caddy (writable state lives in
+# named volumes / tmpfs), no-new-privileges, all Linux capabilities dropped
+# (Caddy re-adds only NET_BIND_SERVICE to bind <1024), CPU/memory limits,
+# bounded json-file logs.
+# ═══════════════════════════════════════════════════════════════════════════
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-healthcheck-app: &healthcheck-app
+  test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/ready >/dev/null 2>&1 || wget -qO- http://127.0.0.1:8080/api/health >/dev/null 2>&1 || exit 1"]
+  interval: 30s
+  timeout: 5s
+  retries: 3
+  start_period: 45s
 
 services:
   db:
@@ -8,15 +41,24 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gracewood}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # REQUIRED — no insecure fallback. Generate: openssl rand -hex 24
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in /opt/fieldmark/.env}
       POSTGRES_DB: ${POSTGRES_DB:-gracewood_hr}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U gracewood -d gracewood_hr"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-gracewood} -d $${POSTGRES_DB:-gracewood_hr}"]
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 10s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1g
 
   app:
     image: ${IMAGE_TAG:-ghcr.io/benitojd/fieldmark:latest}
@@ -25,50 +67,92 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-gracewood}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gracewood_hr}
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      PORT: "8080"
       NODE_ENV: production
-      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gracewood.example}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-gracewood123}
-      ORG_NAME: ${ORG_NAME:-Grace Wood Industry}
+      DATABASE_URL: postgres://${POSTGRES_USER:-gracewood}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gracewood_hr}
+      # REQUIRED — no insecure fallback. Generate: openssl rand -hex 32
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in /opt/fieldmark/.env}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
+      PORT: "8080"
       DATA_DIR: /app/data
+      # Caddy terminates TLS directly in front of this container → honor the
+      # one proxy hop so minted selfie URLs are https. Set "false" only when
+      # the app is exposed directly with no reverse proxy.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      # Postgres TLS: leave false for the private compose network; set true
+      # (and use sslmode=require/verify-full in DATABASE_URL) for managed DBs.
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      # Empty = no cross-origin browser calls (same-origin SPA). Comma list.
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gracewood.example}
+      # Production must never fall back to the public seed password.
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?set a strong SEED_ADMIN_PASSWORD in .env}
+      ORG_NAME: ${ORG_NAME:-Grace Wood Industry}
     volumes:
       - appdata:/app/data
     ports:
-      # Reachable directly over http://SERVER_IP:8080 while HTTPS is pending.
-      # Once Caddy (profile "https") terminates TLS, set APP_BIND=127.0.0.1:8080
-      # in .env so the app is only reachable through https://$DOMAIN.
-      - "${APP_BIND:-8080}:8080"
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/health || exit 1"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
+      # Loopback-only by default: all public traffic must go through Caddy TLS.
+      # Override APP_BIND=0.0.0.0:8080 only for a temporary pre-TLS bootstrap
+      # (and close the firewall port again afterwards).
+      - "${APP_BIND:-127.0.0.1:8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck: *healthcheck-app
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512m
 
-  # Optional HTTPS in front of the app. Enable with:
-  #   set DOMAIN=hr.yourdomain.com in .env, then:
-  #   docker compose -f docker-compose.prod.yml --profile https up -d
-  # Requires an A record for $DOMAIN pointing at this server (ports 80+443 open).
+  # ── HTTPS reverse proxy / TLS terminator (profile: https) ────────────────
+  # Enable once DOMAIN resolves to this server (A record) and ports 80/443
+  # are open. Caddy obtains and renews Let's Encrypt certificates itself.
   caddy:
     image: caddy:2-alpine
     profiles: ["https"]
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     environment:
-      DOMAIN: ${DOMAIN:-}   # required only when the https profile is enabled
+      # REQUIRED when the https profile is enabled.
+      DOMAIN: ${DOMAIN:?set DOMAIN in /opt/fieldmark/.env when using --profile https}
+      # Optional: contact email for Let's Encrypt expiry notices.
+      ACME_EMAIL: ${ACME_EMAIL:-}
     ports:
       - "80:80"
       - "443:443"
+      - "443:443/udp"   # HTTP/3 (QUIC)
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - caddy_data:/data          # certificates + ACME account
+      - caddy_config:/config      # autosaved runtime config
+      - caddy_logs:/var/log/caddy # JSON access logs (rotated)
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE   # bind 80/443 as a capabilities-restricted process
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256m
 
 volumes:
   pgdata:
   appdata:
   caddy_data:
   caddy_config:
+  caddy_logs:

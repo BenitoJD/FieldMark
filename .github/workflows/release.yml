@@ -1,8 +1,15 @@
 name: Release & Deploy
 
 # On every push to main: run tests, build the linux/amd64 image, push it to
-# GitHub Container Registry, then deploy it to the VPS over SSH.
-# Deploy steps are skipped (silently) until the VPS secrets are configured.
+# GitHub Container Registry, then deploy it to the VPS over SSH and verify it.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   VPS_HOST     server IP / hostname
+#   VPS_USER     ssh user (root)
+#   VPS_SSH_KEY  full private deploy key, BEGIN/END lines included
+#   DOMAIN       optional public hostname, used for the post-deploy HTTPS check
+# Until the three VPS_* secrets exist the deploy job logs a skip and stays green.
+# See docs/production/DEPLOYMENT.md for the one-time setup.
 
 on:
   push:
@@ -22,13 +29,17 @@ env:
 
 jobs:
   test:
+    name: Typecheck & test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: .nvmrc
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
       - run: npm ci
       - run: npm ci
         working-directory: server
@@ -38,6 +49,7 @@ jobs:
       - run: npx vitest run
 
   image:
+    name: Build & push image
     needs: test
     runs-on: ubuntu-latest
     outputs:
@@ -46,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - id: ref
-        run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+        run: echo "image=${IMAGE}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -61,6 +73,10 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          # Baked into the image as an OCI label so a running container can be
+          # traced back to the exact commit it was built from.
+          build-args: |
+            GIT_SHA=${{ github.sha }}
           tags: |
             ${{ steps.ref.outputs.image }}
             ${{ env.IMAGE }}:latest
@@ -68,6 +84,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   deploy:
+    name: Deploy to VPS
     needs: image
     runs-on: ubuntu-latest
     env:
@@ -81,13 +98,15 @@ jobs:
         run: |
           if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_SSH_KEY" ]; then
             echo "ok=true" >> "$GITHUB_OUTPUT"
-            echo "Deploying to $VPS_USER@$VPS_HOST"
+            echo "Deploying ${{ needs.image.outputs.tag }} to $VPS_USER@$VPS_HOST"
           else
             echo "ok=false" >> "$GITHUB_OUTPUT"
             echo "VPS secrets not configured yet — skipping deploy."
-            echo "Add repo secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (see deploy/README.md)."
+            echo "Add repo secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY (see docs/production/DEPLOYMENT.md)."
           fi
 
+      # Server-side runtime files. strip_components=2 flattens both source
+      # trees into /opt/fieldmark/ (deploy/* and scripts/production/restore-drill.sh).
       - name: Copy deploy files to server
         if: steps.gate.outputs.ok == 'true'
         uses: appleboy/scp-action@v0.1.7
@@ -95,9 +114,9 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile,deploy/backup.sh,deploy/restore.sh"
+          source: "deploy/docker-compose.prod.yml,deploy/Caddyfile,deploy/backup.sh,deploy/restore.sh,scripts/production/restore-drill.sh"
           target: /opt/fieldmark/
-          strip_components: 1
+          strip_components: 2
 
       - name: Deploy (pull image, restart, health check)
         if: steps.gate.outputs.ok == 'true'
@@ -106,25 +125,75 @@ jobs:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE
           script_stop: true
           script: |
+            set -euo pipefail
             cd /opt/fieldmark
+
+            # 1. Pin the image for this deploy (idempotent: replaces any old line).
             sed -i '/^IMAGE_TAG=/d' .env
-            echo "IMAGE_TAG=${{ env.IMAGE }}:${{ github.sha }}" >> .env
+            echo "IMAGE_TAG=${{ needs.image.outputs.tag }}" >> .env
+
+            # 2. Pull + recreate. Keep the Caddy TLS container when the https
+            #    profile is enabled (a bare up -d could orphan it).
             docker compose -f docker-compose.prod.yml pull app
-            # Keep the Caddy TLS container when the https profile is enabled
-            # (a bare `up -d --remove-orphans` would delete it on every deploy).
-            if grep -q '^DOMAIN=..' .env; then COMPOSE_PROFILE='--profile https'; fi
+            COMPOSE_PROFILE=""
+            if grep -q '^DOMAIN=..' .env; then COMPOSE_PROFILE="--profile https"; fi
             docker compose -f docker-compose.prod.yml $COMPOSE_PROFILE up -d --remove-orphans
-            sleep 6
-            curl -fsS --max-time 10 http://127.0.0.1:8080/api/health
-            echo ""
-            # Nightly on-VPS backup: 02:00 server time, keeps the newest two.
-            # Idempotent — replaces any previous fieldmark cron line.
-            chmod +x backup.sh restore.sh
+
+            # 3. Local health check (app port is loopback-bound; /api/ready also
+            #    pings the database). Retries tolerate a slow first boot.
+            ok=0
+            for i in $(seq 1 20); do
+              if curl -fsS --max-time 5 http://127.0.0.1:8080/api/ready >/dev/null 2>&1 \
+                 || curl -fsS --max-time 5 http://127.0.0.1:8080/api/health >/dev/null 2>&1; then
+                ok=1; break
+              fi
+              sleep 3
+            done
+            if [ "$ok" != "1" ]; then
+              echo "ERROR: app did not become healthy on 127.0.0.1:8080" >&2
+              docker compose -f docker-compose.prod.yml logs --tail=100 app >&2 || true
+              exit 1
+            fi
+            echo "Local health check OK"
+
+            # 4. Public HTTPS health check (only when TLS is configured).
+            if grep -q '^DOMAIN=..' .env; then
+              DOMAIN=$(grep '^DOMAIN=' .env | cut -d= -f2-)
+              ok=0
+              for i in $(seq 1 12); do
+                if curl -fsS --max-time 10 "https://$DOMAIN/api/health" >/dev/null 2>&1; then
+                  ok=1; break
+                fi
+                sleep 5
+              done
+              if [ "$ok" != "1" ]; then
+                echo "ERROR: https://$DOMAIN/api/health did not answer after deploy" >&2
+                exit 1
+              fi
+              echo "Public HTTPS health check OK: https://$DOMAIN/api/health"
+            else
+              echo "DOMAIN not set — skipping public HTTPS health check (enable Caddy: docs/production/DEPLOYMENT.md)"
+            fi
+
+            # 5. Nightly on-VPS backup at 02:00 server time (idempotent: replaces
+            #    any previous fieldmark cron line). backup.sh keeps 14 days.
+            chmod +x backup.sh restore.sh restore-drill.sh
             mkdir -p backups
             CRON_LINE='0 2 * * * /bin/bash /opt/fieldmark/backup.sh >> /var/log/fieldmark-backup.log 2>&1'
             ( crontab -l 2>/dev/null | grep -vF '/opt/fieldmark/backup.sh'; echo "$CRON_LINE" ) | crontab -
             echo "Backup cron: $(crontab -l | grep -F '/opt/fieldmark/backup.sh')"
-            echo "Deploy OK — app is healthy."
+
+            docker compose -f docker-compose.prod.yml ps
+            echo "Deploy OK — ${{ needs.image.outputs.tag }}"
+
+      - name: Deploy summary
+        if: steps.gate.outputs.ok == 'true'
+        run: |
+          {
+            echo "### Deployed"
+            echo "- image: `${{ needs.image.outputs.tag }}`"
+            echo "- host: `${{ secrets.VPS_HOST }}`"
+            echo "- health: local /api/ready + public /api/health (when DOMAIN set)"
+          } >> "$GITHUB_STEP_SUMMARY"

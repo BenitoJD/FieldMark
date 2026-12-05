@@ -1,5 +1,5 @@
 
-import { api, uploadFile, getFileUrl } from './api';
+import { api, uploadFile, getFileUrl, ApiError } from './api';
 import { apiClient, dedupe, resolveOrgId } from './api.client';
 import { Employee } from '../types';
 import { convertToWebP } from '../utils/imageConvert';
@@ -45,6 +45,14 @@ export const employeeService = {
   },
 
   async getEmployees(): Promise<Employee[]> {
+    // EMPLOYEE accounts cannot list the org directory — the server answers
+    // GET /api/employees with 403 "Requires role: ADMIN or HR". Callers that
+    // only need their own team derive it from the auth user, so skip the
+    // doomed request instead of letting every page log a 403.
+    const role = (apiClient.getAuthRole() || '').toUpperCase();
+    const canListDirectory = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(role);
+    if (!canListDirectory) return [];
+
     if (cachedEmployees && Date.now() - empCacheTimestamp < EMP_CACHE_TTL) return cachedEmployees;
 
     const orgId = await resolveOrgId();
@@ -53,14 +61,16 @@ export const employeeService = {
         // includeInactive keeps offboarded employees visible to the directory,
         // matching the old unfiltered profiles read.
         const res = await api.get<{ employees: any[] }>('/api/employees?includeInactive=1');
-
-        console.log(`[EmployeeService] Fetched ${res?.employees?.length ?? 0} employees`);
         const result = (res?.employees ?? []).map(mapProfileToEmployee);
         cachedEmployees = result;
         empCacheTimestamp = Date.now();
         return result;
       } catch (e: any) {
-        console.error('[EmployeeService] Failed to fetch employees:', e?.message || e);
+        // 403 is an expected authorization outcome (role without directory
+        // access), not an error worth surfacing to the console/user.
+        if (!(e instanceof ApiError && e.status === 403) && e?.status !== 403) {
+          console.warn('[EmployeeService] Failed to fetch employees:', e?.message || e);
+        }
         return [];
       }
     });
@@ -168,17 +178,23 @@ export const employeeService = {
 
     if (Object.keys(payload).length > 0) {
       if (isPrivileged) {
-        console.log('[EmployeeService] Updating profile:', id, payload);
+        // NOTE: never console.log the payload here — it contains name, email
+        // and mobile (PII).
         await api.patch(`/api/employees/${id}`, payload);
-      } else {
-        // Plain employees cannot touch /api/employees (ADMIN/HR gated). The
-        // self-service endpoint accepts only personal contact fields.
+      } else if (id === apiClient.getAuthUserId()) {
+        // Plain employees editing THEMSELVES: the self-service endpoint
+        // accepts only personal contact fields.
         const selfPayload: any = {};
         if (payload.name !== undefined)             selfPayload.name = payload.name;
         if (payload.mobile !== undefined)           selfPayload.mobile = payload.mobile;
         if (payload.emergencyContact !== undefined) selfPayload.emergency_contact = payload.emergencyContact;
         if (payload.location !== undefined)         selfPayload.location = payload.location;
         await api.post('/api/auth/update-me', selfPayload);
+      } else {
+        // Hard guard: never route ANOTHER user's edit through the self-service
+        // endpoint — update-me would silently rename the logged-in account and
+        // drop every other field (the P0 corruption bug found in testing).
+        throw new Error('You do not have permission to edit this profile. Please reload the page and try again.');
       }
     }
 

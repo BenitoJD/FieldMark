@@ -1,4 +1,5 @@
 
+import { todayYMD } from '../utils/date';
 import { api } from './api';
 import { apiClient, dedupe } from './api.client';
 import { LeaveRequest, LeaveBalance } from '../types';
@@ -69,7 +70,7 @@ export const leaveService = {
       end_date: data.endDate || null,
       total_days: Number(data.totalDays) || 0,
       reason: data.reason || '',
-      applied_date: new Date().toISOString(),
+      applied_date: todayYMD(),
     };
 
     await api.post('/api/leaves', payload);
@@ -129,7 +130,7 @@ export const leaveService = {
       reason: data.reason || '',
       status: data.status || 'APPROVED',
       approver_remarks: data.remarks || '',
-      applied_date: new Date().toISOString(),
+      applied_date: todayYMD(),
     };
 
     await api.post('/api/leaves', payload);

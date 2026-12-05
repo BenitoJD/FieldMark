@@ -16,7 +16,7 @@ export const OrgPlacement: React.FC<Props> = ({ locations, onAdd, onEdit, onDele
       <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
         <div className="p-6 bg-primary text-white flex justify-between items-center">
            <div className="flex items-center gap-3"><MapPin size={20} /><h3 className="text-sm font-semibold uppercase tracking-wider">Office Geofences</h3></div>
-           <button onClick={onAdd} className="p-2 bg-white/10 rounded-lg hover:bg-white/20"><Plus size={18} /></button>
+           <button onClick={onAdd} aria-label="Add office geofence" title="Add office geofence" className="p-2 bg-white/10 rounded-lg hover:bg-white/20"><Plus size={18} /></button>
         </div>
         <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
            {locations.map((loc, i) => (
@@ -24,8 +24,8 @@ export const OrgPlacement: React.FC<Props> = ({ locations, onAdd, onEdit, onDele
                 <div className="flex justify-between items-start mb-2">
                    <h4 className="font-bold text-slate-900">{loc.name}</h4>
                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button onClick={() => onEdit(i)} className="p-1.5 text-slate-400 hover:text-primary"><Building2 size={14}/></button>
-                      <button onClick={() => onDelete(i)} className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
+                      <button onClick={() => onEdit(i)} aria-label={`Edit office location ${loc.name}`} title="Edit office location" className="p-1.5 text-slate-400 hover:text-primary"><Building2 size={14}/></button>
+                      <button onClick={() => onDelete(i)} aria-label={`Delete office location ${loc.name}`} title="Delete office location" className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
                    </div>
                 </div>
                 <p className="text-[10px] font-mono text-slate-500">{loc.lat.toFixed(4)}, {loc.lng.toFixed(4)}</p>

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db';
-import { signAccessToken, signRefreshToken, verifyToken, requireAuth, JwtPayload, AuthUser } from '../auth';
+import { signAccessToken, signRefreshToken, verifyToken, revokeToken, isTokenRevoked, requireAuth, JwtPayload, AuthUser } from '../auth';
 import { asyncHandler, badRequest, unauthorized, loginGuard, noteLoginFailure, clearLoginFailures } from '../util';
 
 const router = Router();
@@ -14,10 +14,16 @@ const PROFILE_SELECT = `
   select p.id, p.email, p.name, p.role, p.status, p.verified, p.organization_id, p.team_id,
          p.shift_id, p.line_manager_id, p.employee_id, p.designation, p.department, p.avatar,
          p.employment_type, p.work_type, to_char(p.joining_date, 'YYYY-MM-DD') as joining_date,
-         p.mobile, p.emergency_contact, p.location, t.name as team_name, m.name as line_manager_name
+         p.mobile, p.emergency_contact, p.location, t.name as team_name, m.name as line_manager_name,
+         sh.name as shift_name
   from profiles p
   left join teams t on t.id = p.team_id
-  left join profiles m on m.id = p.line_manager_id`;
+  left join profiles m on m.id = p.line_manager_id
+  -- Effective shift: the assigned one, or the organization's default shift.
+  left join shifts sh on sh.id = coalesce(
+    p.shift_id,
+    (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+  )`;
 
 async function profileRow(id: string): Promise<any | null> {
   const { rows } = await query(`${PROFILE_SELECT} where p.id = $1 limit 1`, [id]);
@@ -49,6 +55,7 @@ function toClientUser(r: any) {
     location: r.location,
     teamName: r.team_name ?? null,
     lineManagerName: r.line_manager_name ?? null,
+    shiftName: r.shift_name ?? null,
   };
 }
 
@@ -138,6 +145,8 @@ router.post('/refresh', asyncHandler(async (req, res) => {
     throw unauthorized('Invalid refresh token');
   }
   if (payload.type !== 'refresh') throw unauthorized('Not a refresh token');
+  // A revoked refresh token must never mint a new pair (logout / rotation).
+  if (await isTokenRevoked(payload.jti)) throw unauthorized('Refresh token has been revoked');
 
   const profile = await profileRow(payload.sub);
   if (!profile || profile.status === 'INACTIVE' || !profile.verified) {
@@ -146,9 +155,14 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   const authUser = await loadUser(payload.sub);
   if (!authUser) throw unauthorized('Session cannot be refreshed');
 
+  // Refresh tokens are NOT rotated on use: the client refreshes from several
+  // paths (session manager timer + 401 retry + multiple tabs), and single-use
+  // rotation made concurrent refreshes revoke each other, randomly logging
+  // users out mid-session. The token stays valid until logout or its own
+  // expiry; POST /auth/logout still revokes both access and refresh tokens.
   res.json({
     accessToken: signAccessToken(authUser),
-    refreshToken: signRefreshToken(authUser),
+    refreshToken: String(refreshToken),
     user: toClientUser(profile),
   });
 }));
@@ -191,14 +205,10 @@ router.post('/update-me', requireAuth, asyncHandler(async (req, res) => {
   const sets = keys.map((k, i) => `${k} = $${i + 2}`).join(', ');
   await query(`update profiles set ${sets} where id = $1`, [req.user!.id, ...keys.map(k => fields[k])]);
 
-  const { rows } = await query(
-    `select id, email, name, role, status, verified, organization_id, team_id,
-            shift_id, line_manager_id, employee_id, designation, department, avatar,
-            employment_type, work_type, joining_date, mobile, emergency_contact, location
-     from profiles where id = $1 limit 1`,
-    [req.user!.id],
-  );
-  res.json({ user: toClientUser(rows[0]) });
+  // Return the same full client shape as login/me (team, manager and shift
+  // names included) so the profile screen keeps its derived labels.
+  const profile = await profileRow(req.user!.id);
+  res.json({ user: profile ? toClientUser(profile) : null });
 }));
 
 /**
@@ -219,11 +229,23 @@ router.post('/change-password', requireAuth, asyncHandler(async (req, res) => {
 }));
 
 /**
- * POST /api/auth/logout — stateless JWTs are simply discarded client-side;
- * the endpoint exists so the client has an explicit call and future
- * revocation can be added in one place.
+ * POST /api/auth/logout — revoke the presented token(s) server-side.
+ * The access token's jti is always revoked; when the client sends
+ * { refreshToken } that refresh token's jti is revoked too, so a stolen copy
+ * of the 30-day refresh token cannot be replayed after sign-out.
  */
-router.post('/logout', requireAuth, asyncHandler(async (_req, res) => {
+router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
+  if (req.tokenPayload) await revokeToken(req.tokenPayload);
+  const refreshToken = req.body?.refreshToken;
+  if (refreshToken) {
+    try {
+      const payload = verifyToken(String(refreshToken));
+      // Only the caller's own refresh token may be revoked with their session.
+      if (payload.type === 'refresh' && payload.sub === req.user!.id) {
+        await revokeToken(payload);
+      }
+    } catch { /* malformed/expired refresh token: nothing to revoke */ }
+  }
   res.json({ success: true });
 }));
 

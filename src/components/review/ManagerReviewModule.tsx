@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Users, Send, Loader2 } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { PerformanceReview, CompetencyRating, OrgReviewConfig } from '../../types';
@@ -7,6 +7,7 @@ import CompetencyRatingCard from './CompetencyRatingCard';
 import AttendanceLeaveCard from './AttendanceLeaveCard';
 import ReviewStatusBadge from './ReviewStatusBadge';
 import HelpButton from '../onboarding/HelpButton';
+import { normalizeReviewConfig } from './reviewConfig';
 
 interface Props {
   user: any;
@@ -20,8 +21,9 @@ const ManagerReviewModule: React.FC<Props> = ({ user: _user, directReportReviews
   const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const competencies = reviewConfig.competencies;
-  const ratingScale = reviewConfig.ratingScale.labels;
+  const safeConfig = useMemo(() => normalizeReviewConfig(reviewConfig), [reviewConfig]);
+  const competencies = safeConfig.competencies;
+  const ratingScale = safeConfig.ratingScale.labels;
 
   const [managerRatings, setManagerRatings] = useState<Record<string, { rating: number; comment: string }>>(() => {
     const initial: any = {};

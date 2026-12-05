@@ -123,10 +123,8 @@ export const DEFAULT_REVIEW_CONFIG: OrgReviewConfig = {
 
 export const DEFAULT_NOTIFICATION_CONFIG: OrgNotificationConfig = {
   enabledTypes: ['ANNOUNCEMENT', 'LEAVE', 'ATTENDANCE', 'REVIEW', 'SYSTEM'],
-  emailDigestFrequency: 'IMMEDIATE',
-  quietHoursEnabled: false,
-  quietHoursStart: '22:00',
-  quietHoursEnd: '07:00',
+  digestFrequency: 'IMMEDIATE',
+  quietHours: null,
 };
 
 export const DEFAULT_USER_NOTIFICATION_PREFS: UserNotificationPreferences = {

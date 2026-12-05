@@ -15,7 +15,7 @@ export const OrgHolidays: React.FC<Props> = ({ holidays, onAdd, onEdit, onDelete
     <div className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden animate-in zoom-in duration-500">
        <div className="p-6 bg-primary text-white flex justify-between items-center">
           <div className="flex items-center gap-3"><Calendar size={20} /><h3 className="text-sm font-semibold uppercase tracking-wider">Holiday Calendar</h3></div>
-          <button onClick={onAdd} className="p-2 bg-white/10 rounded-lg hover:bg-white/20"><Plus size={18} /></button>
+          <button onClick={onAdd} aria-label="Add holiday" title="Add holiday" className="p-2 bg-white/10 rounded-lg hover:bg-white/20"><Plus size={18} /></button>
        </div>
        <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {holidays.sort((a,b) => a.date.localeCompare(b.date)).map((h, i) => (
@@ -26,8 +26,8 @@ export const OrgHolidays: React.FC<Props> = ({ holidays, onAdd, onEdit, onDelete
                    <span className="text-[9px] font-bold text-slate-400 bg-slate-200 px-2 py-0.5 rounded-md mt-2 inline-block">{h.type}</span>
                 </div>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                   <button onClick={() => onEdit(i)} className="p-1.5 text-slate-400 hover:text-primary"><Clock size={14}/></button>
-                   <button onClick={() => onDelete(i)} className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
+                   <button onClick={() => onEdit(i)} aria-label={`Edit holiday ${h.name}`} title="Edit holiday" className="p-1.5 text-slate-400 hover:text-primary"><Clock size={14}/></button>
+                   <button onClick={() => onDelete(i)} aria-label={`Delete holiday ${h.name}`} title="Delete holiday" className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
                 </div>
              </div>
           ))}

@@ -1,0 +1,27 @@
+# Grace Wood Industry HR — nightly backup (systemd alternative to cron).
+#
+# Install on the VPS:
+#   sudo cp deploy/systemd/fieldmark-backup.* /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now fieldmark-backup.timer
+#   systemctl list-timers fieldmark-backup.timer
+#
+# The GitHub Actions deploy job installs a 02:00 cron entry by default; use
+# this timer instead if you prefer systemd (do not enable both).
+[Unit]
+Description=Grace Wood Industry HR backup (PostgreSQL dump + uploads)
+Documentation=file:///opt/fieldmark/docs/production/OPERATIONS.md
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=FIELDMARK_DIR=/opt/fieldmark
+Environment=COMPOSE_FILE=docker-compose.prod.yml
+Environment=KEEP=14
+ExecStart=/bin/bash /opt/fieldmark/backup.sh
+Nice=10
+IOSchedulingClass=idle
+StandardOutput=journal
+StandardError=journal

@@ -1,4 +1,5 @@
 
+import { todayYMD } from '../utils/date';
 import { api } from './api';
 import { apiClient } from './api.client';
 import { Shift, ShiftOverride } from '../types';
@@ -127,7 +128,7 @@ export const shiftService = {
   ): Promise<Shift | null> {
     const shifts = await this.getShifts();
     if (shifts.length === 0) return null;
-    const targetDate = date || new Date().toISOString().split('T')[0];
+    const targetDate = date || todayYMD();
 
     // 1. Overrides
     const overrides = await this.getShiftOverrides();

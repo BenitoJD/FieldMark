@@ -3,6 +3,7 @@ import { apiClient, dedupe } from './api.client';
 import { AppConfig, Holiday, Team, LeavePolicy, LeaveWorkflow, OrgReviewConfig, CustomLeaveType, OrgNotificationConfig, SubscriptionInfo, User } from '../types';
 import { DEFAULT_CONFIG, DEFAULT_REVIEW_CONFIG, DEFAULT_LEAVE_TYPES, DEFAULT_NOTIFICATION_CONFIG } from '../constants';
 import { shiftService } from './shift.service';
+import { normalizeReviewConfig } from '../components/review/reviewConfig';
 
 const ORG_CACHE_TTL = 5 * 60 * 1000;
 let orgCacheTimestamp = 0;
@@ -253,8 +254,11 @@ export const organizationService = {
   async getReviewConfig(): Promise<OrgReviewConfig> {
     if (cachedReviewConfig && isCacheValid()) return cachedReviewConfig;
     const val = await getSetting('review_config', DEFAULT_REVIEW_CONFIG);
-    cachedReviewConfig = val;
-    return val;
+    // Legacy rows may lack overallRatings / competency descriptions / use the
+    // old rating-scale shape — normalise once here so every consumer is safe.
+    const normalized = normalizeReviewConfig(val);
+    cachedReviewConfig = normalized;
+    return normalized;
   },
 
   async setReviewConfig(config: OrgReviewConfig) {

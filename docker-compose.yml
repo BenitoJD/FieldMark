@@ -1,46 +1,83 @@
-# Grace Wood Industry HR — app + Postgres
+# ═══════════════════════════════════════════════════════════════════════════
+# Grace Wood Industry HR — local / development stack (app + Postgres)
 #
-# First run:
-#   cp .env.example .env   (then set JWT_SECRET!)
+#   cp .env.example .env          # then set JWT_SECRET (REQUIRED)
 #   docker compose up -d --build
-#   docker compose exec app node server-dist/db/seed.js
+#   open http://127.0.0.1:8080
 #
-# The app serves the SPA and the API on the same port.
+# On first boot the API creates the schema and SEEDS an empty database
+# automatically (org + admin + defaults) — there is no manual seed step.
+# On a failure to boot: docker compose logs app
+#
+# Production runs the same image through deploy/docker-compose.prod.yml
+# (HTTPS via Caddy, 127.0.0.1-only app port, resource limits). See
+# docs/production/DEPLOYMENT.md.
+# ═══════════════════════════════════════════════════════════════════════════
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
 
 services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: gracewood
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gracewood}
-      POSTGRES_DB: gracewood_hr
+      POSTGRES_USER: ${POSTGRES_USER:-gracewood}
+      # REQUIRED: set it in .env (no insecure fallback)
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_DB: ${POSTGRES_DB:-gracewood_hr}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U gracewood -d gracewood_hr"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-gracewood} -d $${POSTGRES_DB:-gracewood_hr}"]
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 10s
+    logging: *default-logging
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # Same-origin SPA in this stack: empty is correct.
+        VITE_API_URL: ${VITE_API_URL:-}
     restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://gracewood:${POSTGRES_PASSWORD:-gracewood}@db:5432/gracewood_hr
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-gracewood}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-gracewood_hr}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env — generate with openssl rand -hex 32}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-15m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-30d}
       PORT: "8080"
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gracewood.example}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-gracewood123}
       ORG_NAME: ${ORG_NAME:-Grace Wood Industry}
-      VITE_API_URL: ""
+      DATA_DIR: /app/data
+    # Local convenience: bound to all interfaces so a phone on the LAN can test
+    # the PWA. The production compose file (deploy/docker-compose.prod.yml)
+    # binds APP_BIND (default 127.0.0.1:8080) instead. Change the host port with
+    # APP_PORT in .env.
     ports:
       - "${APP_PORT:-8080}:8080"
     volumes:
       - appdata:/app/data
+    logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/ready >/dev/null 2>&1 || wget -qO- http://127.0.0.1:8080/api/health >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
 volumes:
   pgdata:

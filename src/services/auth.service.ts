@@ -3,6 +3,15 @@ import { User } from '../types';
 import { organizationService } from './organization.service';
 import { sessionManager } from './session/sessionManager';
 import { apiClient } from './api.client';
+import { setOrgTimeZone } from '../utils/date';
+
+/**
+ * There is no emailed recovery link on the plain REST backend: an administrator
+ * sets a new password for an account from the Team Directory. Shared by the
+ * ResetPassword screen and the service so the wording cannot drift.
+ */
+export const PASSWORD_RESET_ADMIN_MESSAGE =
+  'Password resets are handled by your administrator — ask HR to reset it in the Team Directory.';
 
 export const authService = {
   /**
@@ -42,18 +51,18 @@ export const authService = {
   },
 
   /**
-   * Password reset flows: there is no email system, so there is no emailed
-   * recovery link. An administrator sets the new password from the Team
-   * Directory. The signature is kept so the ResetPassword page keeps
-   * compiling until that page is simplified.
+   * Password reset flows: there is no email system and no token-based reset
+   * endpoint, so there is nothing to finalize client-side. Previously this
+   * posted { currentPassword: newPassword } to /api/auth/change-password and
+   * therefore ALWAYS failed (the server needs the real current password).
+   * Return an explicit, user-facing failure instead of making a bogus request.
+   * The ResetPassword screen shows this message and links back to login.
    */
-  async finalizePasswordReset(_token: string, newPassword: string): Promise<boolean> {
-    try {
-      await api.post('/api/auth/change-password', { currentPassword: newPassword, newPassword });
-      return true;
-    } catch {
-      return false;
-    }
+  async finalizePasswordReset(
+    _token: string,
+    _newPassword: string,
+  ): Promise<{ ok: false; message: string }> {
+    return { ok: false, message: PASSWORD_RESET_ADMIN_MESSAGE };
   },
 
   /** Kept for API compatibility; no-op without an email system. */
@@ -63,7 +72,7 @@ export const authService = {
 
   /** Kept for API compatibility; there is no emailed reset flow. */
   async requestPasswordReset(_email: string): Promise<{ ok: boolean; error?: string }> {
-    return { ok: false, error: 'Password resets are handled by your administrator.' };
+    return { ok: false, error: PASSWORD_RESET_ADMIN_MESSAGE };
   },
 
   /**
@@ -72,7 +81,8 @@ export const authService = {
    */
   async getCurrentUser(): Promise<User | null> {
     try {
-      const data = await api.get<{ user: any }>('/api/auth/me');
+      const data = await api.get<{ user: any; organization?: any }>('/api/auth/me');
+      setOrgTimeZone(data.organization?.timezone);
       apiClient.setOrganizationId(data.user.organizationId ?? data.user.organization_id);
       apiClient.setAuthRole(data.user.role);
       return buildUserFromProfile(data.user);

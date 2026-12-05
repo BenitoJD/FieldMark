@@ -94,7 +94,9 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
             <Bell size={20} />
             <h3 className="text-lg font-semibold uppercase tracking-tight">Send Notification</h3>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><X size={24} /></button>
+          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close send notification" title="Close">
+            <X size={24} />
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
@@ -165,6 +167,7 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Type</label>
             <select
+              aria-label="Notification type"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
               value={type}
               onChange={e => setType(e.target.value as NotificationType)}
@@ -180,6 +183,7 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Title</label>
             <input
               required
+              aria-label="Notification title"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
               placeholder="Notification title..."
               value={title}
@@ -191,6 +195,7 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Message</label>
             <textarea
+              aria-label="Notification message"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm min-h-[80px] outline-none focus:ring-4 focus:ring-primary-light transition-all"
               placeholder="Optional message body..."
               value={message}

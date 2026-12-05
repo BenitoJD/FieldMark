@@ -1,66 +1,207 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────────────────────
-# Nightly backup of Grace Wood HR, on the VPS itself.
+# Nightly backup for Grace Wood Industry HR.
 #
-# Writes one folder per night under /opt/fieldmark/backups/<date>/ containing:
-#   db.sql.gz      — full database dump, restore-ready (--clean --if-exists)
-#   appdata.tar.gz — uploaded files: selfies, avatars, logos (appdata volume)
-#   env            — copy of /opt/fieldmark/.env (a restore needs these secrets)
+# Writes one timestamped folder per run under $FIELDMARK_DIR/backups/<UTC-stamp>/:
+#   db.sql.gz        full PostgreSQL dump (plain SQL + gzip, restore-ready)
+#   appdata.tar.gz   uploaded selfies / avatars / logos (the appdata volume)
+#   env              copy of the server .env (a restore needs the same secrets)
+#   manifest.txt     what/when/where + row counts taken around the dump
+#   SHA256SUMS       checksums of the payload files
 #
-# Keeps only the newest KEEP folders (default 2). Older ones are deleted only
-# AFTER the new backup has been verified — a failed run never prunes anything.
+# Retention: the newest $KEEP (default 14) timestamped folders are kept.
+# Pruning happens only AFTER the new backup passed every integrity check, so
+# a failed run never deletes the last good backups.
 #
-# The deploy pipeline installs this as a 02:00 cron job (server local time).
-# It runs online: pg_dump takes a consistent snapshot while the app serves.
+# Backends:
+#   docker (default on the VPS) — docker compose exec db pg_dump + docker run
+#                                 over the appdata volume
+#   local  — plain pg_dump against DATABASE_URL / libpq PG* variables and a
+#            tar of DATA_DIR; used by the restore drill and dev machines
 #
-# Run by hand anytime:   bash /opt/fieldmark/backup.sh
-# Restore:               bash /opt/fieldmark/restore.sh [backup-folder]
+# Usage:
+#   bash /opt/fieldmark/backup.sh                          # nightly (root cron)
+#   BACKUP_BACKEND=local DATABASE_URL=postgres://... bash deploy/backup.sh
+#
+# Restore:      bash /opt/fieldmark/restore.sh [backup-dir]
+# Restore test: bash scripts/production/restore-drill.sh
 # ─────────────────────────────────────────────────────────────────────────────
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 
 DIR=${FIELDMARK_DIR:-/opt/fieldmark}
 COMPOSE_FILE=${COMPOSE_FILE:-docker-compose.prod.yml}
-KEEP=${KEEP:-2}
-STAMP=$(date +%F)
+KEEP=${KEEP:-14}
+BACKEND=${BACKUP_BACKEND:-auto}
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 OUT="$DIR/backups/$STAMP"
 
+log() { echo "[$(date -u +%FT%TZ)] $*"; }
+fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
+
+# A half-written folder must never look like a usable backup.
+cleanup() {
+  local rc=$?
+  if (( rc != 0 )); then
+    log "FAILED (exit $rc) — removing incomplete backup $OUT"
+    rm -rf -- "$OUT"
+  fi
+}
+trap cleanup EXIT
+
+mkdir -p "$DIR/backups"
 cd "$DIR"
-# Read POSTGRES_USER / POSTGRES_DB from the server .env (compose reads the rest)
-set -a; . "./.env" 2>/dev/null || true; set +a
+
+# Serialize runs: a long dump must not overlap the next cron tick.
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$DIR/backups/.backup.lock"
+  flock -n 9 || { log "another backup is already running — skipping"; exit 0; }
+fi
+
+# .env supplies POSTGRES_USER / POSTGRES_DB for the docker backend.
+if [[ -f "$DIR/.env" ]]; then
+  set -a
+  # shellcheck disable=SC1090
+  . "$DIR/.env"
+  set +a
+fi
+
 PG_USER=${POSTGRES_USER:-gracewood}
 PG_DB=${POSTGRES_DB:-gracewood_hr}
+SRC_DB=${DATABASE_URL:-${PGDATABASE:-$PG_DB}}
 
-echo "[$(date -u +%FT%TZ)] backup → $OUT"
+if [[ "$BACKEND" == auto ]]; then
+  if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 && [[ -f "$DIR/$COMPOSE_FILE" ]]; then
+    BACKEND=docker
+  else
+    BACKEND=local
+  fi
+fi
+[[ "$BACKEND" == docker || "$BACKEND" == local ]] || fail "BACKUP_BACKEND must be docker|local|auto"
+
+log "backup -> $OUT (backend: $BACKEND)"
 mkdir -p "$OUT"
 
-# 1. Database dump
-docker compose -f "$COMPOSE_FILE" exec -T db \
-  pg_dump -U "$PG_USER" --clean --if-exists "$PG_DB" | gzip > "$OUT/db.sql.gz"
+# Row counts are used by scripts/production/restore-drill.sh to prove a restore
+# is complete. Counted once before and once after the dump; a restore must land
+# in the [before, after] window even if cron wrote rows while we dumped.
+COUNT_SQL="select 'profiles=' || count(*) from profiles
+union all select 'attendance=' || count(*) from attendance
+union all select 'organizations=' || count(*) from organizations
+union all select 'leaves=' || count(*) from leaves
+union all select 'notifications=' || count(*) from notifications
+union all select 'location_pings=' || count(*) from location_pings
+order by 1;"
 
-# A truncated dump is worse than no dump: verify it is complete before
-# anything else touches the backups (and before old ones get deleted).
-# pg_dump ≥16.8/17.4 ends with a "\unrestrict <token>" line; older versions
-# end with the "-- PostgreSQL database dump complete" comment.
-zcat "$OUT/db.sql.gz" | tail -n 8 | grep -q -e '^-- PostgreSQL database dump complete' -e '^\\unrestrict '
+db_counts() {
+  if [[ "$BACKEND" == docker ]]; then
+    docker compose -f "$COMPOSE_FILE" exec -T db \
+      psql -X -q -A -t -U "$PG_USER" -d "$PG_DB" -c "$COUNT_SQL" 2>/dev/null
+  else
+    psql -X -q -A -t -d "$SRC_DB" -c "$COUNT_SQL" 2>/dev/null
+  fi
+}
 
-# 2. Uploaded files (selfies, avatars, logos) — the appdata docker volume
-VOL=$(docker volume ls --format '{{.Name}}' | grep -E '(^|_)appdata$' | head -n 1)
-if [[ -z "$VOL" ]]; then
-  echo "appdata volume not found — is the stack up?" >&2
-  exit 1
+counts_before=$(db_counts || true)
+[[ -n "$counts_before" ]] || log "WARN: could not read row counts before the dump (manifest will be partial)"
+
+# ── 1. database ────────────────────────────────────────────────────────────
+if [[ "$BACKEND" == docker ]]; then
+  docker compose -f "$COMPOSE_FILE" exec -T db \
+    pg_dump -U "$PG_USER" --clean --if-exists --no-owner --no-privileges "$PG_DB" \
+    | gzip -9 > "$OUT/db.sql.gz" || fail "pg_dump failed"
+else
+  command -v pg_dump >/dev/null 2>&1 || fail "pg_dump not found (local backend)"
+  pg_dump --clean --if-exists --no-owner --no-privileges -d "$SRC_DB" \
+    | gzip -9 > "$OUT/db.sql.gz" || fail "pg_dump failed"
 fi
-docker run --rm -v "$VOL":/src:ro -v "$OUT":/out alpine \
-  tar -czf /out/appdata.tar.gz -C /src .
-# the container's umask (022) would leave this world-readable
-chmod 600 "$OUT/appdata.tar.gz"
-tar -tzf "$OUT/appdata.tar.gz" > /dev/null   # integrity check
+chmod 600 "$OUT/db.sql.gz"
+counts_after=$(db_counts || true)
 
-# 3. Environment / secrets
-cp "$DIR/.env" "$OUT/env"
-chmod 600 "$OUT/env"
+# A truncated dump is worse than none: check the gzip stream and the pg_dump
+# completion trailer before the backup counts as good.
+gzip -t "$OUT/db.sql.gz" || fail "db.sql.gz is not a valid gzip stream"
+dump_tail=$(gzip -dc "$OUT/db.sql.gz" | tail -n 8)
+grep -q -F -e "PostgreSQL database dump complete" -e "unrestrict " <<<"$dump_tail" \
+  || fail "db.sql.gz is truncated (no pg_dump completion marker)"
+log "database dump OK ($(du -h "$OUT/db.sql.gz" | cut -f1))"
 
-# 4. Keep only the newest KEEP backups (date-named folders sort correctly)
-ls -1d "$DIR"/backups/*/ | sort -r | tail -n +$((KEEP + 1)) | xargs -r rm -rf
+# ── 2. uploaded files (appdata volume / DATA_DIR) ──────────────────────────
+if [[ "$BACKEND" == docker ]]; then
+  VOL=$(docker volume ls --format "{{.Name}}" | grep -E "(^|_)appdata$" | head -n 1 || true)
+  [[ -n "$VOL" ]] || fail "appdata volume not found — is the stack up?"
+  docker run --rm -v "$VOL":/src:ro -v "$OUT":/out alpine \
+    tar -czf /out/appdata.tar.gz -C /src .
+  chmod 600 "$OUT/appdata.tar.gz"
+  tar -tzf "$OUT/appdata.tar.gz" >/dev/null || fail "appdata.tar.gz is corrupt"
+else
+  SRCDATA=${DATA_DIR:-$DIR/data}
+  if [[ -d "$SRCDATA" ]]; then
+    tar -czf "$OUT/appdata.tar.gz" -C "$SRCDATA" .
+    chmod 600 "$OUT/appdata.tar.gz"
+    tar -tzf "$OUT/appdata.tar.gz" >/dev/null || fail "appdata.tar.gz is corrupt"
+  else
+    log "WARN: DATA_DIR $SRCDATA does not exist — recording an empty uploads archive"
+    empty_dir=$(mktemp -d)
+    tar -czf "$OUT/appdata.tar.gz" -C "$empty_dir" .
+    rm -rf -- "$empty_dir"
+  fi
+fi
+log "uploads archive OK ($(du -h "$OUT/appdata.tar.gz" | cut -f1))"
 
-echo "[$(date -u +%FT%TZ)] backup OK ($(du -sh "$OUT" | cut -f1)) — keeping: $(cd "$DIR/backups" && ls -1d */ | tr -d '/' | tr '\n' ' ')"
+# ── 3. server environment ──────────────────────────────────────────────────
+if [[ -f "$DIR/.env" ]]; then
+  cp "$DIR/.env" "$OUT/env"
+  chmod 600 "$OUT/env"
+fi
+
+# ── 4. manifest ────────────────────────────────────────────────────────────
+{
+  echo "backup_stamp=$STAMP"
+  echo "taken_at_utc=$(date -u +%FT%TZ)"
+  echo "backend=$BACKEND"
+  echo "database=$PG_DB"
+  if [[ "$BACKEND" == docker ]]; then
+    echo "pg_dump=docker compose exec db pg_dump (postgres:16-alpine)"
+  else
+    echo "pg_dump=$(pg_dump --version)"
+  fi
+  for pair in $counts_before; do
+    name=${pair%%=*}
+    before=${pair#*=}
+    after=$(grep -E "^$name=" <<<"$counts_after" | cut -d= -f2 || true)
+    [[ -n "$after" ]] || after="$before"
+    echo "$name=$before..$after"
+  done
+} > "$OUT/manifest.txt"
+chmod 600 "$OUT/manifest.txt"
+
+# ── 5. checksums (re-read from disk: catches silent write corruption) ──────
+(
+  cd "$OUT"
+  files=(db.sql.gz appdata.tar.gz manifest.txt)
+  [[ -f env ]] && files+=(env)
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "${files[@]}" > SHA256SUMS
+    sha256sum -c SHA256SUMS >/dev/null
+  else
+    shasum -a 256 "${files[@]}" > SHA256SUMS
+    shasum -a 256 -c SHA256SUMS >/dev/null
+  fi
+  chmod 600 SHA256SUMS
+)
+
+# ── 6. retention: prune only now that the new backup is verified ───────────
+removed=0
+while IFS= read -r old; do
+  [[ -n "$old" ]] || continue
+  rm -rf -- "$old"
+  removed=$((removed + 1))
+done < <(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -print | sort -r | tail -n +$((KEEP + 1)))
+
+kept=$(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -exec basename {} + 2>/dev/null | sort | tr '
+' ' ')
+
+log "backup OK -> $OUT ($(du -sh "$OUT" | cut -f1))"
+[[ "$removed" -gt 0 ]] && log "pruned $removed old backup(s) beyond KEEP=$KEEP"
+log "kept: $kept"

@@ -3,27 +3,29 @@
  * functions (cron-auto-close-sessions, cron-auto-absent,
  * cron-attendance-reminders, cron-review-transitions), minus everything
  * email. All notifications are in-app rows only.
+ *
+ * TIMEZONE: every date / weekday / time-of-day decision is made in the
+ * ORGANIZATION's timezone (organizations.timezone), never in UTC (which is a
+ * day behind for +05:30 orgs between 00:00 and 05:30) and never in the
+ * server process's local zone. Compare with SQL using (now() at time zone tz).
  */
-import cron from 'node-cron';
+import cron, { ScheduledTask } from 'node-cron';
 import { query, getOrgId } from './db';
+import { env } from './env';
+import { cleanupRevokedTokens } from './auth';
+import { getOrgTimeZone, orgTimeParts, toDateKeyInTimeZone } from './util';
 
 const CLOSED_REMARK = ' [System: Auto-Closed]';
 const MAX_TIME_REMARK = ' [System: Max Time Reached]';
 const ABSENT_REMARK = '[System: Auto-absent — no check-in recorded]';
 
-function rushHourGuard(): boolean {
+function rushHourGuard(orgMinutes: number): boolean {
   // Skip the window when employees typically check in/out — the client-side
   // reconcile + the next tick handle those rows; this avoids racing live
-  // punches (upstream convention).
-  const now = new Date();
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const inMorningRush = minutes >= 8 * 60 + 45 && minutes <= 9 * 60 + 30;
-  const inEveningRush = minutes >= 17 * 60 + 30 && minutes <= 19 * 60;
+  // punches (upstream convention). Minutes are ORG-LOCAL minutes since midnight.
+  const inMorningRush = orgMinutes >= 8 * 60 + 45 && orgMinutes <= 9 * 60 + 30;
+  const inEveningRush = orgMinutes >= 17 * 60 + 30 && orgMinutes <= 19 * 60;
   return inMorningRush || inEveningRush;
-}
-
-function todayYMD(): string {
-  return new Date().toISOString().split('T')[0];
 }
 
 /**
@@ -32,39 +34,37 @@ function todayYMD(): string {
  *  - same-day sessions whose shift's auto-close time has passed
  */
 export async function autoCloseSessions(): Promise<void> {
-  if (rushHourGuard()) return;
   const orgId = await getOrgId();
-  const today = todayYMD();
+  const tz = await getOrgTimeZone(orgId);
+  const { minutes } = await orgTimeParts(orgId);
+  if (rushHourGuard(minutes)) return;
+  const today = toDateKeyInTimeZone(new Date(), tz);
 
-  // 1. Past-date open sessions
+  // 1. Past-date open sessions — close them at 23:59 org-local time.
   await query(
-    `update attendance a set check_out = (a.date::timestamptz + interval '23 hours 59 minutes'),
-        remarks = coalesce(a.remarks, '') || $3
-     where a.organization_id = $1 and a.check_out is null and a.date < $2
-     returning a.id`,
-    [orgId, today, CLOSED_REMARK],
+    `update attendance a
+        set check_out = ((a.date::timestamp + interval '23 hours 59 minutes') at time zone $3),
+            remarks = coalesce(a.remarks, '') || $4
+      where a.organization_id = $1 and a.check_out is null and a.date < $2
+      returning a.id`,
+    [orgId, today, tz, CLOSED_REMARK],
   );
 
-  // 2. Same-day sessions past their auto-close time
-  // shift auto_session_close_time > org app_config.officeEndTime-ish default 23:59.
-  // Resolve per-record via its employee's shift; simplest correct approach:
-  // close those whose effective close time (shift of the profile, fallback
-  // default shift, fallback 23:59) is before now.
+  // 2. Same-day sessions past their auto-close time (org-local wall clock).
+  // shift auto_session_close_time > org default 23:59.
   await query(
-    `update attendance a set check_out = (a.date::timestamptz
-        + (extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60
-           + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))) * interval '1 minute'),
-        remarks = coalesce(a.remarks, '') || $3
-     from profiles p
-     left join shifts s on s.id = coalesce(p.shift_id, (select id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1))
-     where a.organization_id = $1
-       and a.check_out is null
-       and a.date = $2
-       and a.profile_id = p.id
-       and (a.date::timestamptz + (extract(hour from coalesce(s.auto_session_close_time, time '23:59')) * 60
-           + extract(minute from coalesce(s.auto_session_close_time, time '23:59'))) * interval '1 minute') < now()
-     returning a.id`,
-    [orgId, today, MAX_TIME_REMARK],
+    `update attendance a
+        set check_out = ((a.date::timestamp + coalesce(s.auto_session_close_time, time '23:59')) at time zone $3),
+            remarks = coalesce(a.remarks, '') || $4
+       from profiles p
+       left join shifts s on s.id = coalesce(p.shift_id, (select id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1))
+      where a.organization_id = $1
+        and a.check_out is null
+        and a.date = $2
+        and a.profile_id = p.id
+        and coalesce(s.auto_session_close_time, time '23:59') <= (now() at time zone $3)::time
+      returning a.id`,
+    [orgId, today, tz, MAX_TIME_REMARK],
   );
 }
 
@@ -76,7 +76,9 @@ export async function autoCloseSessions(): Promise<void> {
  */
 export async function autoAbsent(): Promise<void> {
   const orgId = await getOrgId();
-  const today = todayYMD();
+  const tz = await getOrgTimeZone(orgId);
+  const nowParts = await orgTimeParts(orgId);
+  const today = toDateKeyInTimeZone(new Date(), tz);
 
   const cfg = await query(
     `select value from settings where organization_id = $1 and key = 'app_config' limit 1`,
@@ -93,15 +95,12 @@ export async function autoAbsent(): Promise<void> {
   if (!autoAbsentEnabled) return;
 
   const autoAbsentTime = config.autoAbsentTime ?? '10:00';
-  const now = new Date();
-  const nowHM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  if (nowHM < autoAbsentTime) return;
+  // nowParts.hm is the org-local HH:mm — the server's local clock is irrelevant.
+  if (nowParts.hm < autoAbsentTime) return;
 
   // Working day check (org working days, Monday-based names in app_config)
-  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const todayName = dayNames[now.getDay()];
   const workingDays: string[] = config.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
-  if (!workingDays.includes(todayName)) return;
+  if (!workingDays.includes(nowParts.weekday)) return;
 
   // Holiday check
   const holiday = await query(
@@ -140,7 +139,8 @@ export async function autoAbsent(): Promise<void> {
  */
 export async function attendanceReminders(): Promise<void> {
   const orgId = await getOrgId();
-  const today = todayYMD();
+  const tz = await getOrgTimeZone(orgId);
+  const today = toDateKeyInTimeZone(new Date(), tz);
 
   const { rows } = await query(
     `select p.id as profile_id, p.name, s.end_time
@@ -149,9 +149,9 @@ export async function attendanceReminders(): Promise<void> {
      left join shifts s on s.id = coalesce(p.shift_id, (select id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1))
      where a.organization_id = $1 and a.date = $2 and a.check_in is not null and a.check_out is null
        and s.end_time is not null
-       and s.end_time - interval '60 minutes' <= now()::time
-       and s.end_time >= now()::time`,
-    [orgId, today],
+       and s.end_time - interval '60 minutes' <= (now() at time zone $3)::time
+       and s.end_time >= (now() at time zone $3)::time`,
+    [orgId, today, tz],
   );
 
   for (const r of rows) {
@@ -179,7 +179,8 @@ export async function attendanceReminders(): Promise<void> {
  */
 export async function reviewTransitions(): Promise<void> {
   const orgId = await getOrgId();
-  const today = todayYMD();
+  const tz = await getOrgTimeZone(orgId);
+  const today = toDateKeyInTimeZone(new Date(), tz);
 
   // Open cycles
   const { rows: toOpen } = await query(
@@ -208,22 +209,169 @@ export async function reviewTransitions(): Promise<void> {
   );
 }
 
+// ── scheduling ──────────────────────────────────────────────────────────────
+/**
+ * SINGLE-INSTANCE ASSUMPTION: node-cron keeps in-process timers, so these jobs
+ * must run on exactly ONE app instance. Running two replicas would duplicate
+ * every write and notification. If the deployment ever scales horizontally,
+ * move the schedule to an external scheduler (or elect a leader / take a
+ * PostgreSQL advisory lock) before enabling cron on extra replicas.
+ *
+ * Every job is also wrapped with:
+ *  - a per-job running flag: an overlapping tick is skipped, never queued
+ *  - node-cron's own noOverlap guard (belt and braces)
+ *  - jitter, so processes/ticks do not hammer the database in lockstep
+ *  - try/catch + logging: one failing job never takes the process down
+ */
+interface CronJob {
+  name: string;
+  pattern: string;
+  jitterMs: number;
+  run: () => Promise<unknown>;
+}
+
+const tasks: ScheduledTask[] = [];
+const runningJobs = new Set<string>();
+
+function cronErrorMessage(err: unknown): string {
+  return err instanceof Error ? (err.stack ?? err.message) : String(err);
+}
+
+/** Run one job unless its previous tick is still running (never overlap). */
+async function runGuarded(name: string, run: () => Promise<unknown>): Promise<void> {
+  if (runningJobs.has(name)) {
+    console.warn('[cron] ' + name + ': previous run still in progress — skipping this tick');
+    return;
+  }
+  runningJobs.add(name);
+  const startedAt = Date.now();
+  try {
+    await run();
+    const durationMs = Date.now() - startedAt;
+    // Only log slow runs — routine ticks would otherwise spam production logs.
+    if (durationMs > 10_000) console.log('[cron] ' + name + ' took ' + durationMs + 'ms');
+  } catch (err) {
+    console.error('[cron] ' + name + ' failed: ' + cronErrorMessage(err));
+  } finally {
+    runningJobs.delete(name);
+  }
+}
+
+function withJitter(name: string, jitterMs: number, run: () => Promise<unknown>): () => void {
+  return () => {
+    const delay = jitterMs > 0 ? Math.floor(Math.random() * jitterMs) : 0;
+    if (delay === 0) {
+      void runGuarded(name, run);
+      return;
+    }
+    const timer = setTimeout(() => void runGuarded(name, run), delay);
+    timer.unref?.();
+  };
+}
+
+/**
+ * Data retention: bound the two highest-volume history tables.
+ *  - audit_logs:      AUDIT_RETENTION_DAYS (default 730 days = 2 years; 0 disables)
+ *  - location_pings:  PING_RETENTION_DAYS (default 365 days = 1 year; 0 disables)
+ * Deletes are batched (LIMIT) so a large backlog can never take a long table
+ * lock; the next daily run continues where this one stopped.
+ */
+const RETENTION_BATCH_SIZE = 100_000;
+
+export async function pruneOldData(): Promise<void> {
+  if (env.auditRetentionDays > 0) {
+    const { rowCount } = await query(
+      `delete from audit_logs
+        where id in (
+          select id from audit_logs
+          where occurred_at < now() - ($1::int * interval '1 day')
+          limit ${RETENTION_BATCH_SIZE}
+        )`,
+      [env.auditRetentionDays],
+    );
+    console.log(
+      '[cron] retention: deleted ' + (rowCount ?? 0) + ' audit_logs row(s) older than ' +
+      env.auditRetentionDays + ' days',
+    );
+  }
+  if (env.pingRetentionDays > 0) {
+    const { rowCount } = await query(
+      `delete from location_pings
+        where id in (
+          select id from location_pings
+          where captured_at < now() - ($1::int * interval '1 day')
+          limit ${RETENTION_BATCH_SIZE}
+        )`,
+      [env.pingRetentionDays],
+    );
+    console.log(
+      '[cron] retention: deleted ' + (rowCount ?? 0) + ' location_pings row(s) older than ' +
+      env.pingRetentionDays + ' days',
+    );
+  }
+}
+
 export function startCron(): void {
-  // Every 5 minutes, at minute 3 offset like upstream (avoid exact :00)
-  cron.schedule('3-59/5 * * * *', () => {
-    autoCloseSessions().catch(e => console.error('[cron] autoCloseSessions:', e));
-    attendanceReminders().catch(e => console.error('[cron] attendanceReminders:', e));
-  });
+  const jobs: CronJob[] = [
+    {
+      name: 'auto-close+reminders',
+      pattern: '3-59/5 * * * *', // every 5 min, minute offset 3 (avoid exact :00)
+      jitterMs: 10_000,
+      run: async () => {
+        const results = await Promise.allSettled([autoCloseSessions(), attendanceReminders()]);
+        const failed = results.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+        if (failed) throw failed.reason;
+      },
+    },
+    {
+      name: 'auto-absent',
+      pattern: '* * * * *', // every minute (self-gates on config + time + working day)
+      jitterMs: 2_000,
+      run: autoAbsent,
+    },
+    {
+      name: 'review-transitions',
+      pattern: '5 0 * * *', // daily at 00:05
+      jitterMs: 30_000,
+      run: reviewTransitions,
+    },
+    {
+      name: 'revoked-token-cleanup',
+      pattern: '17 * * * *', // hourly: prune revoked-token rows already expired
+      jitterMs: 15_000,
+      run: cleanupRevokedTokens,
+    },
+    {
+      name: 'data-retention',
+      pattern: '30 3 * * *', // daily 03:30: audit_logs + location_pings retention
+      jitterMs: 60_000,
+      run: pruneOldData,
+    },
+  ];
 
-  // Every minute (cheap; the job self-gates on config + time + working day)
-  cron.schedule('* * * * *', () => {
-    autoAbsent().catch(e => console.error('[cron] autoAbsent:', e));
-  });
+  for (const job of jobs) {
+    const task = cron.schedule(job.pattern, withJitter(job.name, job.jitterMs, job.run), {
+      name: job.name,
+      noOverlap: true,
+    });
+    tasks.push(task);
+  }
 
-  // Daily at 00:05
-  cron.schedule('5 0 * * *', () => {
-    reviewTransitions().catch(e => console.error('[cron] reviewTransitions:', e));
-  });
+  console.log(
+    '[cron] scheduled: auto-close+reminders (5min), auto-absent (1min), ' +
+    'review transitions (daily), revoked-token cleanup (hourly), data retention (daily)',
+  );
+}
 
-  console.log('[cron] scheduled: auto-close+reminders (5min), auto-absent (1min), review transitions (daily)');
+/** Stop every scheduled job (graceful shutdown). Idempotent. */
+export async function stopCron(): Promise<void> {
+  const pending = tasks.splice(0);
+  for (const task of pending) {
+    try {
+      await task.stop();
+    } catch (err) {
+      console.error('[cron] failed to stop task: ' + cronErrorMessage(err));
+    }
+  }
+  if (pending.length > 0) console.log('[cron] stopped ' + pending.length + ' scheduled job(s)');
 }

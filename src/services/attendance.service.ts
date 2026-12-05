@@ -1,4 +1,5 @@
 
+import { todayYMD, toYMD } from '../utils/date';
 import { api, uploadFile } from './api';
 import { apiClient, dedupe } from './api.client';
 import { Attendance } from '../types';
@@ -15,11 +16,96 @@ const SELFIE_MAX_DIMENSION = 720;
 const attCache = new Map<string, { data: Attendance[]; ts: number }>();
 const ATT_CACHE_TTL = 2 * 60 * 1000;
 
+// ─── Offline check-in queue notifications ─────────────────────────────────────
+// The queue itself lives in ./attendance/syncQueue (localStorage). This module
+// owns the "did it reach the server?" classification and broadcasts changes so
+// any mounted UI (attendance page, layout) can show offline/sync feedback and
+// refresh its data. Never throws: UI feedback must not break a punch.
+
+/** Window event emitted when a punch is queued offline or the queue drains. */
+export const CHECKIN_SYNC_EVENT = 'gw-checkin-sync';
+
+export interface CheckInSyncEventDetail {
+  /** Queued punches successfully replayed to the server in this drain. */
+  drained: number;
+  /** Punches still waiting to sync (PENDING + IN_FLIGHT). */
+  remaining: number;
+  /** Punches the drain loop gave up on (DEAD_LETTER) — needs manual help. */
+  deadLettered: number;
+  /** True when a new punch was added to the queue (offline / 5xx). */
+  enqueued: boolean;
+  /** True when the drain loop was skipped because the device reports offline. */
+  skippedOffline?: boolean;
+}
+
+/** Snapshot of the persisted queue. Safe when localStorage is unavailable. */
+const queueSnapshot = (): { remaining: number; deadLettered: number } => {
+  let remaining = 0;
+  let deadLettered = 0;
+  try {
+    for (const entry of checkInSyncQueue.list()) {
+      if (entry.status === 'DEAD_LETTER') deadLettered += 1;
+      else remaining += 1;
+    }
+  } catch {
+    /* storage unavailable (private mode / SSR) — treat as empty */
+  }
+  return { remaining, deadLettered };
+};
+
+const emitQueueEvent = (
+  detail: Pick<CheckInSyncEventDetail, 'drained' | 'enqueued'> & { skippedOffline?: boolean },
+): void => {
+  try {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(
+      new CustomEvent<CheckInSyncEventDetail>(CHECKIN_SYNC_EVENT, {
+        detail: { ...queueSnapshot(), ...detail },
+      }),
+    );
+  } catch {
+    /* no window (tests / SSR) */
+  }
+};
+
+/** How many offline punches are still waiting to be replayed to the server. */
+export const getPendingCheckInCount = (): number => queueSnapshot().remaining;
+
+/** How many queued punches the drain loop gave up on. */
+export const getDeadLetterCheckInCount = (): number => queueSnapshot().deadLettered;
+
+/**
+ * True when saveAttendance failed but the punch was persisted in the local
+ * queue and will be replayed automatically. queuedOffline distinguishes a true
+ * network outage (nothing reached the server) from a transient 5xx.
+ */
+export const isQueuedPunchError = (err: any): boolean =>
+  Boolean(err && typeof err === 'object' && (err as any).queued === true);
+
+export const isOfflinePunchError = (err: any): boolean =>
+  Boolean(
+    err && typeof err === 'object' && (err as any).queued === true && (err as any).queuedOffline === true,
+  );
+
+export interface DrainCheckInResult {
+  drained: number;
+  remaining: number;
+  deadLettered: number;
+  skippedOffline: boolean;
+}
+
+// Single-flight guard: the layout, the attendance page and the browser online
+// event can all ask for a drain at the same moment. Concurrent replays would
+// race on the same localStorage entry, so share one promise.
+let drainInFlight: Promise<DrainCheckInResult> | null = null;
+
+const emptyDrainResult = (): DrainCheckInResult => ({ drained: 0, ...queueSnapshot(), skippedOffline: false });
+
 const DEFAULT_DAYS = 30;
 const daysAgoISO = (days: number): string => {
   const d = new Date();
   d.setDate(d.getDate() - days);
-  return d.toISOString().split('T')[0];
+  return toYMD(d);
 };
 
 export interface GetAttendanceOptions {
@@ -90,7 +176,7 @@ const uploadSelfieWithRetry = async (recordId: string, selfieDataUrl: string): P
 function hhmmToISO(hhmm: string | undefined, dateYMD?: string): string | null {
   if (!hhmm || hhmm === '-' || String(hhmm).trim() === '') return null;
   if (/T\d{2}:\d{2}/.test(hhmm)) return hhmm; // already ISO
-  const date = dateYMD || new Date().toISOString().split('T')[0];
+  const date = dateYMD || todayYMD();
   const parts = String(hhmm).split(':');
   if (parts.length < 2) return null;
   const h = parts[0].padStart(2, '0');
@@ -200,15 +286,30 @@ export const attendanceService = {
       createdId = created.id;
     } catch (err: any) {
       const syncErr = classifySyncError(err);
+      let queued = false;
       try {
         checkInSyncQueue.enqueue({
           kind: 'CHECK_IN',
           payload: data,
           occurredAt: Date.now(),
         });
+        queued = true;
         console.warn('[AttendanceService] Check-in enqueued for later sync:', syncErr.code);
       } catch (enqueueErr) {
         console.error('[AttendanceService] Could not enqueue check-in:', enqueueErr);
+      }
+
+      if (queued) {
+        // Tag the thrown error so the calling UI can tell "saved locally and
+        // will sync automatically" apart from a hard failure. A network-level
+        // failure (no HTTP status) means nothing reached the server, i.e. the
+        // device is effectively offline.
+        (err as any).queued = true;
+        (err as any).queuedOffline =
+          syncErr.status === null || (typeof navigator !== 'undefined' && navigator.onLine === false);
+        (err as any).queuedRetryable = syncErr.retryable;
+        (err as any).syncError = syncErr;
+        emitQueueEvent({ drained: 0, enqueued: true });
       }
       throw err;
     }
@@ -223,36 +324,64 @@ export const attendanceService = {
     // Late-manager alerting now happens server-side on POST /api/attendance.
   },
 
-  async drainCheckInQueue(): Promise<void> {
-    const MAX_DRAIN_PER_TICK = 10;
-    let drained = 0;
+  /**
+   * Replay queued offline check-ins against the server.
+   *
+   * - Single-flight: concurrent callers (layout mount + browser online event +
+   *   the attendance page) share one run, so an entry is never POSTed twice.
+   * - Skipped when the device reports itself offline, so retry attempts are
+   *   not burned while there is no chance of success.
+   * - Emits CHECKIN_SYNC_EVENT when punches were synced so mounted UI can
+   *   toast/refresh (see useAttendance and MainLayout).
+   */
+  async drainCheckInQueue(): Promise<DrainCheckInResult> {
+    if (drainInFlight) return drainInFlight;
 
-    while (drained < MAX_DRAIN_PER_TICK) {
-      const entry: CheckInSyncEntry | null = checkInSyncQueue.pickNext();
-      if (!entry) break;
-
-      try {
-        const payload = buildAttendancePayload(entry.payload as Attendance);
-        const { data: created } = await api.post<{ data: any }>('/api/attendance', payload);
-        checkInSyncQueue.markSuccess(entry.id);
-        drained += 1;
-
-        if (entry.payload.selfie) {
-          uploadSelfieWithRetry(created.id, entry.payload.selfie).catch((e) => {
-            console.warn('[AttendanceService] Queued selfie upload failed:', e?.message || e);
-          });
-        }
-      } catch (err: any) {
-        const syncErr = classifySyncError(err);
-        checkInSyncQueue.markFailure(entry.id, syncErr);
-        break;
+    drainInFlight = (async (): Promise<DrainCheckInResult> => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ...emptyDrainResult(), skippedOffline: true };
       }
-    }
 
-    if (drained > 0) {
-      attendanceService.clearCache();
-      apiClient.notify();
-    }
+      const MAX_DRAIN_PER_TICK = 10;
+      let drained = 0;
+
+      while (drained < MAX_DRAIN_PER_TICK) {
+        const entry: CheckInSyncEntry | null = checkInSyncQueue.pickNext();
+        if (!entry) break;
+
+        try {
+          const payload = buildAttendancePayload(entry.payload as Attendance);
+          const { data: created } = await api.post<{ data: any }>('/api/attendance', payload);
+          checkInSyncQueue.markSuccess(entry.id);
+          drained += 1;
+
+          if (entry.payload.selfie) {
+            uploadSelfieWithRetry(created.id, entry.payload.selfie).catch((e) => {
+              console.warn('[AttendanceService] Queued selfie upload failed:', e?.message || e);
+            });
+          }
+        } catch (err: any) {
+          const syncErr = classifySyncError(err);
+          checkInSyncQueue.markFailure(entry.id, syncErr);
+          break;
+        }
+      }
+
+      if (drained > 0) {
+        attendanceService.clearCache();
+        apiClient.notify();
+      }
+
+      const result: DrainCheckInResult = { drained, ...queueSnapshot(), skippedOffline: false };
+      if (result.drained > 0) {
+        emitQueueEvent({ drained: result.drained, enqueued: false });
+      }
+      return result;
+    })().finally(() => {
+      drainInFlight = null;
+    });
+
+    return drainInFlight;
   },
 
   async retryPendingSelfies(): Promise<void> {

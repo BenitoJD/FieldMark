@@ -28,8 +28,8 @@ export const OrgTeams: React.FC<Props> = ({ teams, employees, onAdd, onEdit, onD
                       {team.department || 'General'}
                    </div>
                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 md:opacity-100 transition-opacity">
-                      <button onClick={() => onEdit(i)} className="p-2 text-slate-400 hover:text-primary"><Edit3 size={14} /></button>
-                      <button onClick={() => onDelete(i)} className="p-2 text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
+                      <button onClick={() => onEdit(i)} aria-label={`Edit team ${team.name}`} title="Edit team" className="p-2 text-slate-400 hover:text-primary"><Edit3 size={14} /></button>
+                      <button onClick={() => onDelete(i)} aria-label={`Delete team ${team.name}`} title="Delete team" className="p-2 text-slate-400 hover:text-rose-500"><Trash2 size={14} /></button>
                    </div>
                 </div>
                 <h4 className="font-semibold text-slate-900 text-lg mb-1">{team.name}</h4>

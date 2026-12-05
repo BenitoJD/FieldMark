@@ -1,0 +1,3 @@
+# Internal HR system — not for search engines.
+User-agent: *
+Disallow: /

@@ -21,6 +21,13 @@ const mapNotification = (r: any): AppNotification => ({
   updated: r.updated,
 });
 
+/**
+ * 403s from admin-only endpoints are an expected authorization outcome for
+ * lower roles (the UI hides those actions), not a bug to log as an error.
+ */
+const isForbidden = (e: any): boolean =>
+  e?.status === 403 || /forbidden|requires role|permission/i.test(String(e?.message || ''));
+
 export const notificationService = {
   async getNotifications(): Promise<AppNotification[]> {
     try {
@@ -28,7 +35,7 @@ export const notificationService = {
       const { data } = await api.get<{ data: any[] }>('/api/notifications');
       return (data ?? []).map(mapNotification);
     } catch (e: any) {
-      console.error('[NotificationService] Failed to fetch notifications:', e?.message || e);
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to fetch notifications:', e?.message || e);
       return [];
     }
   },
@@ -38,7 +45,7 @@ export const notificationService = {
       const { count } = await api.get<{ count: number }>('/api/notifications/unread-count');
       return count ?? 0;
     } catch (e: any) {
-      console.error('[NotificationService] Failed to get unread count:', e?.message || e);
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to get unread count:', e?.message || e);
       return 0;
     }
   },
@@ -53,7 +60,7 @@ export const notificationService = {
       await api.post('/api/notifications/read-all');
       apiClient.notify();
     } catch (err: any) {
-      console.error('[NotificationService] Failed to mark all as read:', err?.message || err);
+      if (!isForbidden(err)) console.error('[NotificationService] Failed to mark all as read:', err?.message || err);
     }
   },
 
@@ -82,7 +89,7 @@ export const notificationService = {
       });
       apiClient.notify();
     } catch (e: any) {
-      console.error('[NotificationService] Failed to create notification:', e?.message || e);
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to create notification:', e?.message || e);
     }
   },
 
@@ -131,7 +138,7 @@ export const notificationService = {
       }
       apiClient.notify();
     } catch (e: any) {
-      console.error('[NotificationService] Failed to create bulk notifications:', e?.message || e);
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to create bulk notifications:', e?.message || e);
     }
   },
 
@@ -141,7 +148,7 @@ export const notificationService = {
       const { data } = await api.get<{ data: any[] }>('/api/notifications?all=1&limit=200');
       return (data ?? []).map(mapNotification);
     } catch (e: any) {
-      console.error('[NotificationService] Failed to fetch all notifications:', e?.message || e);
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to fetch all notifications:', e?.message || e);
       return [];
     }
   },
@@ -159,8 +166,8 @@ export const notificationService = {
       apiClient.notify();
       return deleted;
     } catch (e: any) {
-      console.error('[NotificationService] Failed to delete all notifications:', e?.message || e);
-      throw new Error('Failed to delete all notifications');
+      if (!isForbidden(e)) console.error('[NotificationService] Failed to delete all notifications:', e?.message || e);
+      throw new Error(isForbidden(e) ? 'You do not have permission to delete notifications.' : 'Failed to delete all notifications');
     }
   },
 
