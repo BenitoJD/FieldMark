@@ -281,11 +281,34 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const isManagerial = ['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role);
   const isOwnRequest = leave.employee_id === user.id;
 
-  // Self-cancel of a not-yet-decided request is always allowed; every other
-  // decision on one's own request is forbidden (upstream migration 0053).
+  // Self-cancel of a not-yet-decided request is always allowed. Other decisions
+  // on one's own request follow the same rule the client uses in
+  // src/utils/leaveApprovers.ts (and upstream migration 0053): an HR/admin may
+  // NOT decide their own request while another active HR/admin exists, but a
+  // SOLE approver must be able to — otherwise their request could never be
+  // decided and the "Final Verification" button would always fail.
   const isSelfCancel = nextStatus === 'CANCELLED' && isOwnRequest && !isHrAdmin;
+  let soleApproverSelfDecision = false;
   if (isOwnRequest && !isSelfCancel) {
-    throw badRequest('You cannot decide on your own leave request');
+    if (!isHrAdmin) throw badRequest('You cannot decide on your own leave request');
+    const waitingForBoss =
+      leave.status === 'PENDING_MANAGER' &&
+      !!leave.line_manager_id &&
+      leave.line_manager_id !== user.id;
+    if (waitingForBoss) throw badRequest('Your line manager must review this request first');
+    const { rows: otherApprovers } = await query(
+      `select count(*)::int as n from profiles
+         where organization_id = $1 and id <> $2 and status <> 'INACTIVE'
+           and role in ('ADMIN', 'HR')`,
+      [orgId, user.id],
+    );
+    if ((otherApprovers[0]?.n ?? 0) > 0) {
+      throw badRequest('Another HR or admin must verify your own leave request');
+    }
+    if (!['APPROVED', 'REJECTED'].includes(nextStatus)) {
+      throw badRequest(`Cannot move request from ${leave.status} to ${nextStatus}`);
+    }
+    soleApproverSelfDecision = true;
   }
 
   const isLineManagerOfRequest =
@@ -293,6 +316,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
 
   const allowed =
     isSelfCancel ||
+    soleApproverSelfDecision ||
     // Manager stage: the request's line manager may approve-and-forward…
     (nextStatus === 'PENDING_HR' && isLineManagerOfRequest) ||
     // …or reject outright (the UI always rendered a Reject button here).
@@ -311,6 +335,9 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     // The frontend sends the decision text as approver_remarks (and mirrors it
     // into manager_remarks on rejection so either view shows it). Persist both.
     stamps.approver_remarks = b.approver_remarks ?? b.manager_remarks ?? b.remarks ?? null;
+    if (soleApproverSelfDecision && !String(stamps.approver_remarks ?? '').trim()) {
+      stamps.approver_remarks = 'Self-verified — no other active HR or admin in the organization.';
+    }
     if (nextStatus === 'REJECTED') {
       stamps.manager_remarks = b.manager_remarks ?? b.approver_remarks ?? b.remarks ?? null;
     } else if (b.manager_remarks !== undefined) {

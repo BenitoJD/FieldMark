@@ -54,7 +54,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
       onRefresh();
       setShowVerify(null);
       setRemarks('');
-    } catch (e) { showToast('Verification failed', 'error'); }
+    } catch (e: any) { showToast(e?.message || 'Verification failed', 'error'); }
     finally { setIsProcessing(false); }
   };
 

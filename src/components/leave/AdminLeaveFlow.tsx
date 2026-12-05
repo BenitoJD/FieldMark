@@ -25,7 +25,7 @@ const AdminLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
       onRefresh();
       setShowVerify(null);
       setRemarks('');
-    } catch (e) { showToast('Verification failed', 'error'); }
+    } catch (e: any) { showToast(e?.message || 'Verification failed', 'error'); }
     finally { setIsProcessing(false); }
   };
 
