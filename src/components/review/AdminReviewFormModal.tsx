@@ -17,6 +17,8 @@ interface Props {
   cycles: ReviewCycle[];
   onClose: () => void;
   onSaved: () => void;
+  /** Opens the "create review cycle" flow when no cycles exist yet. */
+  onRequestCreateCycle?: () => void;
 }
 
 const REVIEW_STATUSES: { value: ReviewStatus; label: string }[] = [
@@ -26,7 +28,7 @@ const REVIEW_STATUSES: { value: ReviewStatus; label: string }[] = [
   { value: 'COMPLETED', label: 'Completed' },
 ];
 
-const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles, onClose, onSaved }) => {
+const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles, onClose, onSaved, onRequestCreateCycle }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,10 +92,35 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
           {error && (
-            <div className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2 items-start">
+            <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2 items-start">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}
+            </div>
+          )}
+
+          {/* Empty state: a review must belong to a cycle, so explain how to
+              unblock instead of showing an empty required dropdown. */}
+          {mode === 'create' && cycles.length === 0 && (
+            <div role="status" className="p-5 bg-amber-50 border border-amber-200 rounded-2xl space-y-3">
+              <div className="flex items-start gap-3 text-amber-800">
+                <AlertCircle size={18} className="flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-semibold">No review cycles exist yet.</p>
+                  <p className="text-xs font-medium mt-1 leading-relaxed">
+                    Reviews are created inside a cycle. Create a review cycle first, then come back to create reviews for it.
+                  </p>
+                </div>
+              </div>
+              {onRequestCreateCycle && (
+                <button
+                  type="button"
+                  onClick={onRequestCreateCycle}
+                  className="w-full sm:w-auto px-4 py-3 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[10px] font-bold uppercase tracking-widest transition-colors"
+                >
+                  Create Review Cycle
+                </button>
+              )}
             </div>
           )}
 
@@ -102,7 +129,6 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Employee</label>
               <select
-                required
                 aria-label="Employee"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={employeeId}
@@ -125,11 +151,10 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
           )}
 
           {/* Review Cycle (create only) */}
-          {mode === 'create' && (
+          {mode === 'create' && cycles.length > 0 && (
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Review Cycle</label>
               <select
-                required
                 aria-label="Review cycle"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={cycleId}
@@ -179,7 +204,7 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
           {/* Submit */}
           <button
             type="submit"
-            disabled={isProcessing}
+            disabled={isProcessing || (mode === 'create' && cycles.length === 0)}
             className={`w-full py-5 ${headerColor} text-white rounded-xl font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 hover:opacity-90 transition-all`}
           >
             {isProcessing ? <RefreshCw className="animate-spin" size={16} /> : <Send size={16} />} {submitLabel}

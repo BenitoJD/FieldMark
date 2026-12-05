@@ -363,7 +363,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
       )}
 
       {/* Cycle Management */}
-      <div className="bg-white border border-slate-100 rounded-2xl overflow-hidden">
+      <div id="review-cycles" className="bg-white border border-slate-100 rounded-2xl overflow-hidden">
         <button
           onClick={() => setShowCycles(!showCycles)}
           className="w-full flex items-center justify-between p-5 hover:bg-slate-50 transition-colors"
@@ -720,6 +720,15 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
           cycles={cycles}
           onClose={() => { setShowReviewModal(false); setEditingReview(null); }}
           onSaved={() => { setShowReviewModal(false); setEditingReview(null); onRefresh(); }}
+          onRequestCreateCycle={() => {
+            setShowReviewModal(false);
+            setEditingReview(null);
+            setShowCycles(true);
+            setShowCycleForm(true);
+            window.setTimeout(() => {
+              document.getElementById('review-cycles')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 80);
+          }}
         />
       )}
 
