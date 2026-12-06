@@ -286,6 +286,21 @@ export const attendanceService = {
       createdId = created.id;
     } catch (err: any) {
       const syncErr = classifySyncError(err);
+      // Only retry genuinely transient failures: no HTTP response at all
+      // (offline / DNS / CORS) or a 5xx server outage. A 4xx is the server
+      // telling us the punch is invalid — e.g. 409 "Duplicate punch — already
+      // recorded" — and retrying it would only dead-letter a phantom punch and
+      // misreport the rejection as "saved offline". Surface it as an error.
+      const isNetworkFailure = syncErr.status === null;
+      const isServerOutage = syncErr.status !== null && syncErr.status >= 500;
+      const shouldQueue = isNetworkFailure || isServerOutage;
+
+      if (!shouldQueue) {
+        console.warn('[AttendanceService] Check-in rejected by server (not queued):',
+          syncErr.status, syncErr.message);
+        throw err;
+      }
+
       let queued = false;
       try {
         checkInSyncQueue.enqueue({

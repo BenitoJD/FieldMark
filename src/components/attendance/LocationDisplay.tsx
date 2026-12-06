@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, RefreshCw, AlertTriangle, X, ChevronDown, ChevronUp } from 'lucide-react';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Props {
   location: { lat: number; lng: number; address: string } | null;
@@ -11,14 +12,18 @@ interface Props {
 }
 
 /** Step-by-step guides for enabling location on different platforms */
-const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const dialog = useDialogA11y({ open: true, onClose });
+  return (
   <div className="fixed inset-0 z-[10000] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center animate-in fade-in duration-200" onClick={onClose}>
     <div
+      ref={dialog.ref}
+      {...dialog.dialogProps}
       className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md max-h-[85vh] overflow-y-auto shadow-2xl animate-in slide-in-from-bottom-4 duration-300"
       onClick={e => e.stopPropagation()}
     >
       <div className="sticky top-0 bg-white rounded-t-3xl px-6 pt-5 pb-3 border-b border-slate-100 flex items-center justify-between">
-        <h3 className="text-sm font-bold text-slate-800">How to Enable Location</h3>
+        <h2 id={dialog.titleId} className="text-sm font-bold text-slate-800">How to Enable Location</h2>
         <button onClick={onClose} aria-label="Close location help" title="Close" className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">
           <X size={14} className="text-slate-500" />
         </button>
@@ -65,7 +70,8 @@ const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, onRetry }) => {
   const [showHelp, setShowHelp] = useState(false);

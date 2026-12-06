@@ -23,6 +23,7 @@ export const EmployeeDashboard: React.FC<Props> = ({ data, isLoading, onNavigate
         onNavigate={onNavigate} 
       />
 
+      <h2 className="sr-only">Dashboard summary</h2>
       <DashboardStats 
         leaveUsed={data.leaveUsed} 
         upcomingHoliday={data.upcomingHoliday} 
@@ -39,9 +40,9 @@ export const EmployeeDashboard: React.FC<Props> = ({ data, isLoading, onNavigate
                  <div className="p-1.5 bg-primary-light rounded-lg"><Network size={14} /></div>
                  <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">Team</span>
               </div>
-              <h3 className="font-semibold text-slate-800 text-xs md:text-sm line-clamp-2 leading-tight pl-1" title={data.myTeamName}>
+              <h2 className="font-semibold text-slate-800 text-xs md:text-sm line-clamp-2 leading-tight pl-1" title={data.myTeamName}>
                 {data.myTeamName}
-              </h3>
+              </h2>
            </div>
 
            {/* 2. Reports To (Top Right) */}
@@ -50,9 +51,9 @@ export const EmployeeDashboard: React.FC<Props> = ({ data, isLoading, onNavigate
                  <div className="p-1.5 bg-primary-light rounded-lg"><User size={14} /></div>
                  <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">Manager</span>
               </div>
-              <h3 className="font-semibold text-slate-800 text-xs md:text-sm line-clamp-2 leading-tight pl-1">
+              <h2 className="font-semibold text-slate-800 text-xs md:text-sm line-clamp-2 leading-tight pl-1">
                 {data.myManager?.name || 'No Manager'}
-              </h3>
+              </h2>
            </div>
 
            {/* 3. Leave Action (Bottom Full Width - Compact) */}

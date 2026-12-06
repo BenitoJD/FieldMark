@@ -15,6 +15,7 @@ import HelpButton from '../onboarding/HelpButton';
 import AttendanceLeaveCard from './AttendanceLeaveCard';
 import AdminReviewFormModal from './AdminReviewFormModal';
 import { normalizeReviewConfig } from './reviewConfig';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Employee {
   id: string;
@@ -84,6 +85,11 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   const [showCompForm, setShowCompForm] = useState(false);
   const [compForm, setCompForm] = useState<CustomCompetency>({ id: '', name: '', description: '', behaviors: [] });
   const [compBehaviorInput, setCompBehaviorInput] = useState('');
+
+  const settingsDialog = useDialogA11y({
+    open: showSettings,
+    onClose: () => setShowSettings(false),
+  });
 
   const selectedReview = allReviews.find(r => r.id === selectedReviewId);
 
@@ -735,11 +741,11 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
       {/* ─── Review Settings Modal ──────────────────────────────── */}
       {showSettings && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+          <div ref={settingsDialog.ref} {...settingsDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             <div className="p-6 bg-primary text-white flex justify-between items-center flex-shrink-0">
               <div className="flex items-center gap-3">
                 <Sliders size={20} />
-                <h3 className="text-lg font-semibold uppercase tracking-tight">Review Settings</h3>
+                <h2 id={settingsDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Review Settings</h2>
               </div>
               <button onClick={() => setShowSettings(false)} className="hover:bg-white/10 p-2 rounded-lg" aria-label="Close review settings" title="Close">
                 <X size={24} />

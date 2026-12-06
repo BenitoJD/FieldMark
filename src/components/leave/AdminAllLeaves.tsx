@@ -5,6 +5,7 @@ import { hrService } from '../../services/hrService';
 import { LeaveRequest } from '../../types';
 import { leaveDecisionLabel } from '../../utils/leaveApprovers';
 import { useToast } from '../../context/ToastContext';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Props {
   requests: LeaveRequest[];
@@ -40,6 +41,15 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
   const [approveRemarks, setApproveRemarks] = useState('');
   const [isApproving, setIsApproving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+
+  const deleteDialog = useDialogA11y({
+    open: deleteTarget !== null,
+    onClose: () => setDeleteTarget(null),
+  });
+  const approveDialog = useDialogA11y({
+    open: approveTarget !== null,
+    onClose: () => { setApproveTarget(null); setApproveRemarks(''); },
+  });
 
   const filtered = requests.filter(r =>
     r.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -163,9 +173,9 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-rose-600 text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><AlertTriangle size={20} /><h3 className="text-lg font-semibold uppercase tracking-tight">Confirm Delete</h3></div>
+              <div className="flex items-center gap-3"><AlertTriangle size={20} /><h2 id={deleteDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Confirm Delete</h2></div>
               <button onClick={() => setDeleteTarget(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
             </div>
             <div className="p-8 space-y-6">
@@ -189,9 +199,9 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
       {/* Approve/Reject Modal */}
       {approveTarget && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={approveDialog.ref} {...approveDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-emerald-600 text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><CheckCircle size={20} /><h3 className="text-lg font-semibold uppercase tracking-tight">Admin Review</h3></div>
+              <div className="flex items-center gap-3"><CheckCircle size={20} /><h2 id={approveDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Admin Review</h2></div>
               <button onClick={() => { setApproveTarget(null); setApproveRemarks(''); }} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
             </div>
             <div className="p-8 space-y-6">
@@ -223,7 +233,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
                 </div>
                 <div className="w-full h-px bg-slate-200" />
                 <div>
-                  <p className="text-[10px] font-semibold text-amber-500 uppercase tracking-widest">Current Status</p>
+                  <p className="text-[10px] font-semibold text-amber-700 uppercase tracking-widest">Current Status</p>
                   <p className="text-xs font-bold text-slate-700">{approveTarget.status.replace('_', ' ')}</p>
                 </div>
               </div>

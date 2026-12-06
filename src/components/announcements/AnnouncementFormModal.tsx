@@ -1,7 +1,8 @@
 
 import React, { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 import { Announcement, AnnouncementPriority, Role } from '../../types';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 const ALL_ROLES: Role[] = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'];
 
@@ -25,8 +26,14 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
   const [targetRoles, setTargetRoles] = useState<Role[]>([]);
   const [expiresAt, setExpiresAt] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const dialog = useDialogA11y({ open: isOpen, onClose });
 
   useEffect(() => {
+    // A new dialog starts clean; stale errors from a previous attempt must not
+    // linger when the modal is reopened.
+    setSaveError(null);
     if (editingAnnouncement) {
       setTitle(editingAnnouncement.title);
       setContent(editingAnnouncement.content);
@@ -50,6 +57,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
     e.preventDefault();
     if (!title.trim() || !content.trim()) return;
     setIsSaving(true);
+    setSaveError(null);
     try {
       await onSubmit({
         title: title.trim(),
@@ -59,8 +67,11 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
         expiresAt: expiresAt || undefined,
       });
       onClose();
-    } catch (err) {
+    } catch (err: any) {
+      // Keep the modal open and show the failure inline — a 403/network error
+      // must never be silently swallowed to the console.
       console.error('Failed to save announcement', err);
+      setSaveError(err?.message || 'Failed to save the announcement. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -70,10 +81,10 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in slide-in-from-bottom-4 duration-300">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
         <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
-          <h2 className="text-lg font-semibold text-slate-900">
+          <h2 id={dialog.titleId} className="text-lg font-semibold text-slate-900">
             {editingAnnouncement ? 'Edit Announcement' : 'New Announcement'}
           </h2>
           <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors" aria-label="Close announcement form" title="Close">
@@ -83,6 +94,13 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          {saveError && (
+            <div role="alert" data-testid="announcement-save-error" className="p-4 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-700">
+              <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+              <p className="text-xs font-bold leading-relaxed">{saveError}</p>
+            </div>
+          )}
+
           {/* Title */}
           <div>
             <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Title</label>

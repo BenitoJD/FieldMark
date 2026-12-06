@@ -53,7 +53,7 @@ const storage = multer.diskStorage({
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       cb(null, dir);
     } else {
-      cb(new Error('Unknown upload kind'), '');
+      cb(new HttpError(400, 'Unknown upload kind'), '');
     }
   },
   filename: (req, file, cb) => {
@@ -163,11 +163,15 @@ const upload = multer({
     // Extension whitelist: SVG (image/svg+xml) can carry scripts and would
     // be served same-origin from /files/* — a stored-XSS vector. Only safe
     // raster formats are accepted (the SPA converts uploads to WebP anyway).
+    // These used to be plain Errors, so multer forwarded them to the generic
+    // 500 branch: a non-image with a .png filename returned HTTP 500 with
+    // "Only image uploads are allowed" (and the dev-mode raw message). They are
+    // client errors: a typed HttpError maps to a clean 400 JSON response.
     if (!/\.(png|jpe?g|webp)$/i.test(file.originalname)) {
-      return cb(new Error('Only PNG, JPG or WebP images are allowed'));
+      return cb(new HttpError(400, 'Only PNG, JPG or WebP images are allowed'));
     }
     if (/^image\//.test(file.mimetype)) return cb(null, true);
-    cb(new Error('Only image uploads are allowed'));
+    cb(new HttpError(400, 'Only image uploads are allowed (content-type must be image/*)'));
   },
 });
 

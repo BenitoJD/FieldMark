@@ -2,7 +2,11 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query, getOrgId, withTransaction } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
+import { writeAudit } from '../audit';
+
+/** Roles that may read compensation. Everyone else gets the field omitted. */
+const SALARY_ROLES = ADMIN_OR_HR;
 
 const router = Router();
 
@@ -31,8 +35,8 @@ const SELECT_PROFILE = `
          to_char(joining_date, 'YYYY-MM-DD') as joining_date, emergency_contact, location, created, updated
   from profiles`;
 
-function toClient(r: any) {
-  return {
+function toClient(r: any, options: { includeSalary?: boolean } = {}) {
+  const client: Record<string, unknown> = {
     id: r.id,
     organizationId: r.organization_id,
     email: r.email,
@@ -50,13 +54,16 @@ function toClient(r: any) {
     employmentType: r.employment_type,
     workType: r.work_type,
     joiningDate: r.joining_date,
-    salary: r.salary,
     mobile: r.mobile,
     emergencyContact: r.emergency_contact,
     location: r.location,
     created: r.created,
     updated: r.updated,
   };
+  // Compensation is privileged data: only ADMIN/HR may receive it. Other
+  // roles (MANAGER/TEAM_LEAD/MANAGEMENT included) get no salary key at all.
+  if (options.includeSalary !== false) client.salary = r.salary;
+  return client;
 }
 
 /**
@@ -77,8 +84,20 @@ router.get('/', asyncHandler(async (req, res) => {
   }
   sql += ' order by created asc';
   const { rows } = await query(sql, params);
-  res.json({ employees: rows.map(toClient) });
+  // Salary is privileged: managers/team leads/managers-of-managers only see
+  // directory fields, never compensation.
+  const includeSalary = SALARY_ROLES.includes(req.user!.role);
+  res.json({ employees: rows.map(r => toClient(r, { includeSalary })) });
 }));
+
+/** Number of non-deactivated ADMIN accounts other than `profileId`. */
+async function activeAdminCountExcluding(profileId: string): Promise<number> {
+  const { rows } = await query<{ count: number }>(
+    "select count(*)::int as count from profiles where role = 'ADMIN' and status <> 'INACTIVE' and id <> $1",
+    [profileId],
+  );
+  return rows[0]?.count ?? 0;
+}
 
 /**
  * POST /api/employees — create an employee account.
@@ -88,18 +107,30 @@ router.get('/', asyncHandler(async (req, res) => {
 router.post('/', requireWrite, asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
-  if (!b.name) throw badRequest('name is required');
-  if (!b.email) throw badRequest('email is required');
+  const name = textField(b.name, 'name', { required: true, max: 120 });
+  const email = textField(b.email, 'email', { required: true, max: 254 });
   if (!b.password) throw badRequest('password is required (admin sets the initial password)');
+  // Same minimum as change-password/reset-password: a 1-character bootstrap
+  // password is a lockout/brute-force risk, so creation enforces >= 8 too.
+  if (String(b.password).length < 8) throw badRequest('password must be at least 8 characters');
+  if (String(b.password).length > 200) throw badRequest('password must be at most 200 characters');
   if (!b.role) throw badRequest('role is required');
+  const employeeCode = b.employeeId !== undefined && b.employeeId !== null
+    ? textField(b.employeeId, 'employeeId', { max: 60 })
+    : null;
+  const designation = textField(b.designation, 'designation', { max: 120 });
+  const department = textField(b.department, 'department', { max: 120 });
+  const mobile = textField(b.mobile, 'mobile', { max: 30 });
+  const emergencyContact = textField(b.emergencyContact, 'emergencyContact', { max: 200 });
+  const location = textField(b.location, 'location', { max: 120 });
 
   const allowedRoles = ['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE', 'TEAM_LEAD', 'MANAGEMENT'];
   if (!allowedRoles.includes(b.role)) throw badRequest(`role must be one of: ${allowedRoles.join(', ')}`);
 
-  const existing = await query('select id from profiles where lower(email) = lower($1) limit 1', [b.email]);
+  const existing = await query('select id from profiles where lower(email) = lower($1) limit 1', [email]);
   if (existing.rows.length > 0) throw badRequest('A user with this email already exists');
-  if (b.employeeId) {
-    const dupId = await query('select id from profiles where employee_id = $1 limit 1', [b.employeeId]);
+  if (employeeCode) {
+    const dupId = await query('select id from profiles where employee_id = $1 limit 1', [employeeCode]);
     if (dupId.rows.length > 0) throw badRequest('An employee with this employee ID already exists');
   }
 
@@ -112,11 +143,11 @@ router.post('/', requireWrite, asyncHandler(async (req, res) => {
      values ($1,$2,$3,$4,$5,'ACTIVE',true,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
      returning id`,
     [
-      orgId, String(b.email).trim(), hash, b.name, b.role,
-      blankToNull(b.employeeId), blankToNull(b.designation), blankToNull(b.department),
+      orgId, email, hash, name, b.role,
+      blankToNull(employeeCode), blankToNull(designation), blankToNull(department),
       blankToNull(b.lineManagerId), blankToNull(b.teamId), blankToNull(b.shiftId),
       blankToNull(b.employmentType), blankToNull(b.workType), blankToNull(b.joiningDate),
-      blankToNull(b.salary), blankToNull(b.mobile), blankToNull(b.emergencyContact), blankToNull(b.location),
+      blankToNull(b.salary), blankToNull(mobile), blankToNull(emergencyContact), blankToNull(location),
     ],
   );
 
@@ -130,6 +161,13 @@ router.post('/', requireWrite, asyncHandler(async (req, res) => {
  */
 router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
   const b = req.body ?? {};
+  const orgId = await getOrgId();
+  const target = (await query(
+    'select id, role, status from profiles where id = $1 and organization_id = $2 limit 1',
+    [req.params.id, orgId],
+  )).rows[0];
+  if (!target) throw notFound('Employee not found');
+
   const fields: Record<string, unknown> = {};
   if (b.role !== undefined && !['ADMIN','HR','MANAGER','EMPLOYEE','TEAM_LEAD','MANAGEMENT'].includes(b.role)) {
     throw badRequest('Invalid role');
@@ -137,9 +175,24 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
   if (b.status !== undefined && !['ACTIVE','INACTIVE','ON_LEAVE'].includes(b.status)) {
     throw badRequest('Invalid status');
   }
+  const nextRole = b.role !== undefined ? b.role : target.role;
+  const nextStatus = b.status !== undefined ? b.status : target.status;
+  const removesActiveAdmin = target.role === 'ADMIN' && (nextRole !== 'ADMIN' || nextStatus === 'INACTIVE');
+  if (removesActiveAdmin && (await activeAdminCountExcluding(target.id)) === 0) {
+    throw conflict('Cannot remove the last administrator — promote another ADMIN first');
+  }
+  if (target.id === req.user!.id && b.status === 'INACTIVE') {
+    throw conflict('You cannot deactivate your own account');
+  }
   if (b.lineManagerId === req.params.id) {
     throw badRequest('An employee cannot be their own line manager');
   }
+  // Length caps on the free-text columns (consistent with create).
+  const textCaps: Record<string, number> = {
+    name: 120, email: 254, employeeId: 60, designation: 120, department: 120,
+    employmentType: 40, workType: 40, mobile: 30, emergencyContact: 200,
+    location: 120, avatar: 500,
+  };
   const map: Record<string, string> = {
     name: 'name', email: 'email', role: 'role', status: 'status',
     employeeId: 'employee_id', designation: 'designation', department: 'department',
@@ -149,10 +202,17 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
     location: 'location', avatar: 'avatar',
   };
   for (const [k, col] of Object.entries(map)) {
-    if (b[k] !== undefined) fields[col] = blankToNull(b[k]);
+    if (b[k] !== undefined) {
+      if (textCaps[k] !== undefined) {
+        fields[col] = blankToNull(textField(b[k], k, { max: textCaps[k] }));
+      } else {
+        fields[col] = blankToNull(b[k]);
+      }
+    }
   }
   if (b.password !== undefined) {
     if (String(b.password).length < 8) throw badRequest('password must be at least 8 characters');
+    if (String(b.password).length > 200) throw badRequest('password must be at most 200 characters');
   }
   const keys = Object.keys(fields);
   if (keys.length === 0 && b.password === undefined) throw badRequest('No fields to update');
@@ -181,6 +241,18 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
  */
 router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
+  // Lockout guards: an account must never delete itself (the caller would lose
+  // the session that is doing the deleting) and the last ADMIN must survive.
+  if (id === req.user!.id) throw conflict('You cannot delete your own account');
+  const orgId = await getOrgId();
+  const target = (await query(
+    'select id, role from profiles where id = $1 and organization_id = $2 limit 1',
+    [id, orgId],
+  )).rows[0];
+  if (!target) throw notFound('Employee not found');
+  if (target.role === 'ADMIN' && (await activeAdminCountExcluding(id)) === 0) {
+    throw conflict('Cannot delete the last administrator account');
+  }
   await withTransaction(async (client) => {
     await client.query('delete from attendance where profile_id = $1::uuid or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)', [id]);
     await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
@@ -205,18 +277,31 @@ router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
  */
 router.post('/:id/:action(verify|offboard|reactivate)', requireWrite, asyncHandler(async (req, res) => {
   const id = req.params.id;
+  const orgId = await getOrgId();
   let sql: string;
   switch (req.params.action) {
     case 'verify':
-      sql = `update profiles set verified = true, status = 'ACTIVE' where id = $1`;
+      sql = `update profiles set verified = true, status = 'ACTIVE' where id = $1 and organization_id = $2`;
       break;
-    case 'offboard':
-      sql = `update profiles set status = 'INACTIVE' where id = $1`;
+    case 'offboard': {
+      // Offboarding yourself (or the last admin) is the same lockout as
+      // self-deletion; refuse it explicitly.
+      const target = (await query(
+        'select id, role from profiles where id = $1 and organization_id = $2 limit 1',
+        [id, orgId],
+      )).rows[0];
+      if (!target) throw notFound('Employee not found');
+      if (target.id === req.user!.id) throw conflict('You cannot deactivate your own account');
+      if (target.role === 'ADMIN' && (await activeAdminCountExcluding(id)) === 0) {
+        throw conflict('Cannot deactivate the last administrator');
+      }
+      sql = `update profiles set status = 'INACTIVE' where id = $1 and organization_id = $2`;
       break;
+    }
     default:
-      sql = `update profiles set status = 'ACTIVE' where id = $1`;
+      sql = `update profiles set status = 'ACTIVE' where id = $1 and organization_id = $2`;
   }
-  const { rowCount } = await query(sql, [id]);
+  const { rowCount } = await query(sql, [id, orgId]);
   if (rowCount === 0) throw notFound('Employee not found');
   const updated = await query(`${SELECT_PROFILE} where id = $1`, [id]);
   res.json({ employee: toClient(updated.rows[0]) });
@@ -235,24 +320,7 @@ router.post('/:id/reset-password', requireWrite, asyncHandler(async (req, res) =
   res.json({ success: true });
 }));
 
-/** Audit helper used by other route modules — records who changed what. */
-export async function writeAudit(
-  actor: AuthUser | undefined,
-  tableName: string,
-  recordId: string,
-  action: 'INSERT' | 'UPDATE' | 'DELETE',
-  oldData?: unknown,
-  newData?: unknown,
-): Promise<void> {
-  await query(
-    `insert into audit_logs (actor_id, actor_role, actor_org_id, organization_id, table_name, record_id, action, old_data, new_data)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [
-      actor?.id ?? null, actor?.role ?? null, actor?.organizationId ?? null,
-      actor?.organizationId ?? null, tableName, recordId, action,
-      oldData ? JSON.stringify(oldData) : null, newData ? JSON.stringify(newData) : null,
-    ],
-  );
-}
+/** Backwards-compatible re-export: the audit helper now lives in ../audit. */
+export { writeAudit } from '../audit';
 
 export default router;

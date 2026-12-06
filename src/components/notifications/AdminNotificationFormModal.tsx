@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { X, Send, RefreshCw, AlertCircle, Bell } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { NotificationType, NotificationPriority } from '../../types';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Employee {
   id: string;
@@ -40,6 +41,8 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [priority, setPriority] = useState<NotificationPriority>('NORMAL');
+
+  const dialog = useDialogA11y({ open: true, onClose });
 
   const toggleRole = (role: string) => {
     setSelectedRoles(prev =>
@@ -88,11 +91,11 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
         <div className="p-8 bg-primary text-white flex justify-between items-center flex-shrink-0">
           <div className="flex items-center gap-3">
             <Bell size={20} />
-            <h3 className="text-lg font-semibold uppercase tracking-tight">Send Notification</h3>
+            <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Send Notification</h2>
           </div>
           <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close send notification" title="Close">
             <X size={24} />

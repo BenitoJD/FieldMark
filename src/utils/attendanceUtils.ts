@@ -442,7 +442,9 @@ export const calculateEmployeeSummaries = (params: {
     );
 
     return {
-      employeeId: emp.id,
+      // Human-readable GW-#### code (what the directory/detail export show),
+      // not the internal profile UUID.
+      employeeId: emp.employeeId || emp.id,
       employeeName: emp.name,
       department: emp.department || '',
       designation: emp.designation || '',

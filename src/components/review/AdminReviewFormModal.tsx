@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { X, Send, RefreshCw, AlertCircle, UserPlus, Edit3 } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { PerformanceReview, ReviewCycle, ReviewStatus } from '../../types';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Employee {
   id: string;
@@ -36,6 +37,8 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
   const [cycleId, setCycleId] = useState(review?.cycleId || (cycles.length > 0 ? cycles[0].id : ''));
   const [lineManagerId, setLineManagerId] = useState(review?.lineManagerId || '');
   const [status, setStatus] = useState<ReviewStatus>(review?.status || 'DRAFT');
+
+  const dialog = useDialogA11y({ open: true, onClose });
 
   const selectedEmployee = employees.find(e => e.id === employeeId);
   const selectedManager = employees.find(e => e.id === lineManagerId);
@@ -81,11 +84,11 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
         <div className={`p-8 ${headerColor} text-white flex justify-between items-center flex-shrink-0`}>
           <div className="flex items-center gap-3">
             <HeaderIcon size={20} />
-            <h3 className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h3>
+            <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h2>
           </div>
           <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close review form" title="Close">
             <X size={24} />

@@ -4,24 +4,34 @@ import { Megaphone, Plus, Loader2, AlertTriangle, Inbox } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { Announcement } from '../types';
 import { useAnnouncements } from '../hooks/announcements/useAnnouncements';
-import { useSubscription } from '../context/SubscriptionContext';
+import { useToast } from '../context/ToastContext';
 import { AnnouncementCard } from '../components/announcements/AnnouncementCard';
 import { AnnouncementFormModal } from '../components/announcements/AnnouncementFormModal';
 import HelpButton from '../components/onboarding/HelpButton';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface Props {
   user: any;
 }
 
 const Announcements: React.FC<Props> = ({ user }) => {
-  const { canPerformAction } = useSubscription();
-  const canWrite = canPerformAction('write');
+  const { showToast } = useToast();
   const { announcements, visibleAnnouncements, isLoading } = useAnnouncements(user);
   const [showModal, setShowModal] = useState(false);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
+  const deleteDialog = useDialogA11y({
+    open: deleteConfirm !== null,
+    onClose: () => setDeleteConfirm(null),
+  });
+
+  // Server-side authoring (POST/PATCH/DELETE /api/announcements) is ADMIN/HR
+  // only. Gate the controls on the real role — the subscription check is
+  // always true and used to expose authoring to every role, where the write
+  // then failed with a swallowed 403.
   const isAdminHR = user.role === 'ADMIN' || user.role === 'HR';
+  const canWrite = isAdminHR;
 
   // Show all announcements for admin/HR (even expired/targeted), visible for others
   const displayAnnouncements = isAdminHR ? announcements : visibleAnnouncements;
@@ -35,12 +45,28 @@ const Announcements: React.FC<Props> = ({ user }) => {
     });
   }, [displayAnnouncements]);
 
+  /** Human-readable message for a failed announcement write. */
+  const writeErrorMessage = (err: any, action: 'create' | 'update' | 'delete'): string => {
+    if (err?.status === 403 || /forbidden|requires role|permission/i.test(String(err?.message || ''))) {
+      return "You do not have permission to manage announcements — only ADMIN or HR can do that.";
+    }
+    return err?.message
+      ? `Could not ${action} the announcement: ${err.message}`
+      : `Could not ${action} the announcement. Please try again.`;
+  };
+
   const handleCreate = async (data: any) => {
-    await hrService.createAnnouncement({
-      ...data,
-      authorId: user.id,
-      authorName: user.name,
-    });
+    try {
+      await hrService.createAnnouncement({
+        ...data,
+        authorId: user.id,
+        authorName: user.name,
+      });
+    } catch (err: any) {
+      const message = writeErrorMessage(err, 'create');
+      showToast(message, 'error');
+      throw new Error(message);
+    }
   };
 
   const handleEdit = (announcement: Announcement) => {
@@ -50,7 +76,13 @@ const Announcements: React.FC<Props> = ({ user }) => {
 
   const handleUpdate = async (data: any) => {
     if (!editingAnnouncement) return;
-    await hrService.updateAnnouncement(editingAnnouncement.id, data);
+    try {
+      await hrService.updateAnnouncement(editingAnnouncement.id, data);
+    } catch (err: any) {
+      const message = writeErrorMessage(err, 'update');
+      showToast(message, 'error');
+      throw new Error(message);
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -61,10 +93,13 @@ const Announcements: React.FC<Props> = ({ user }) => {
     if (!deleteConfirm) return;
     try {
       await hrService.deleteAnnouncement(deleteConfirm);
-    } catch (e) {
+      setDeleteConfirm(null);
+    } catch (e: any) {
+      const message = writeErrorMessage(e, 'delete');
       console.error('Delete failed', e);
+      showToast(message, 'error');
+      setDeleteConfirm(null);
     }
-    setDeleteConfirm(null);
   };
 
   if (isLoading) {
@@ -133,11 +168,11 @@ const Announcements: React.FC<Props> = ({ user }) => {
       {/* Delete Confirmation */}
       {deleteConfirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full text-center animate-in slide-in-from-bottom-4 duration-300">
+          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full text-center animate-in slide-in-from-bottom-4 duration-300">
             <div className="w-14 h-14 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4">
               <AlertTriangle size={24} className="text-rose-500" />
             </div>
-            <h3 className="text-lg font-semibold text-slate-900 mb-2">Delete Announcement?</h3>
+            <h2 id={deleteDialog.titleId} className="text-lg font-semibold text-slate-900 mb-2">Delete Announcement?</h2>
             <p className="text-sm text-slate-500 mb-6">This action cannot be undone.</p>
             <div className="flex gap-3">
               <button
@@ -148,7 +183,7 @@ const Announcements: React.FC<Props> = ({ user }) => {
               </button>
               <button
                 onClick={confirmDelete}
-                className="flex-1 py-3 bg-rose-500 text-white rounded-xl font-semibold text-sm hover:bg-rose-600 transition-all"
+                className="flex-1 py-3 bg-rose-600 text-white rounded-xl font-semibold text-sm hover:bg-rose-700 transition-all"
               >
                 Delete
               </button>

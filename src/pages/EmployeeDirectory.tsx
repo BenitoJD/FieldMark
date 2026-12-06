@@ -37,6 +37,7 @@ import { organizationService } from '../services/organization.service';
 import { Employee, Team, User, Shift } from '../types';
 import { useSubscription } from '../context/SubscriptionContext';
 import HelpButton from '../components/onboarding/HelpButton';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useToast } from '../context/ToastContext';
 import { reportingManagerId, reportsToForTeam } from '../utils/reportingLine';
 import { csvCell } from '../utils/csv';
@@ -115,6 +116,20 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   // Confirmation dialog state for delete / offboard / reactivate
   const [confirmAction, setConfirmAction] = useState<{ type: 'delete' | 'offboard' | 'reactivate'; employee: Employee } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  // Dialog semantics / focus management for the three directory overlays.
+  const viewDialog = useDialogA11y({
+    open: showViewModal !== null,
+    onClose: () => setShowViewModal(null),
+  });
+  const formDialog = useDialogA11y({
+    open: showModal,
+    onClose: () => setShowModal(false),
+  });
+  const confirmDialog = useDialogA11y({
+    open: confirmAction !== null,
+    onClose: () => handleCancelAction(),
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -307,13 +322,25 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     setShowModal(true);
   };
 
+  // The server rejects self-delete (and self-offboard would revoke your own
+  // login), so the current user's own card must never offer those actions.
+  const isOwnCard = (emp: Employee) => emp.id === user.id;
+
   const handleDelete = (emp: Employee) => {
     if (!isAdmin) return;
+    if (isOwnCard(emp)) {
+      showToast('You cannot delete your own account. Ask another administrator.', 'error');
+      return;
+    }
     setConfirmAction({ type: 'delete', employee: emp });
   };
 
   const handleOffboard = (emp: Employee) => {
     if (!isAdmin) return;
+    if (isOwnCard(emp)) {
+      showToast('You cannot offboard your own account. Ask another administrator.', 'error');
+      return;
+    }
     setConfirmAction({ type: 'offboard', employee: emp });
   };
 
@@ -654,9 +681,9 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
             <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">
               Export Departments ({selectedExportDepts.length}/{depts.length})
             </p>
-            <div className="flex gap-4">
-              <button onClick={() => setSelectedExportDepts([...depts])} className="text-[9px] font-semibold uppercase text-indigo-600 hover:underline">Select All</button>
-              <button onClick={() => setSelectedExportDepts([])} className="text-[9px] font-semibold uppercase text-rose-500 hover:underline">Clear All</button>
+            <div className="flex gap-2">
+              <button onClick={() => setSelectedExportDepts([...depts])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-indigo-600 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
+              <button onClick={() => setSelectedExportDepts([])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-rose-500 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 p-1">
@@ -707,7 +734,17 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
             <DirectorySkeleton />
           </>
         ) : filtered.map((emp) => (
-          <div key={emp.id} className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-100 transition-all group relative h-full flex flex-col hover:shadow-md cursor-pointer" onClick={() => setShowViewModal(emp)}>
+          <div key={emp.id} className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-100 transition-all group relative h-full flex flex-col hover:shadow-md">
+            {/* The whole card is one native button (stretched over the card). A
+                role="button" wrapper was rejected: the action buttons inside it
+                would be nested interactive controls (WCAG 4.1.2 / axe
+                nested-interactive). They stay real buttons above this layer. */}
+            <button
+              type="button"
+              onClick={() => setShowViewModal(emp)}
+              aria-label={`View profile for ${emp.name}`}
+              className="absolute inset-0 z-0 w-full rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            />
             {/* Header: Avatar, Name & Quick Actions */}
             <div className="flex items-start gap-4">
               <div className="relative flex-shrink-0">
@@ -720,9 +757,9 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
               <div className="flex-1 flex flex-col min-w-0">
                 {/* Name and designation — full width */}
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-slate-900 text-sm md:text-base leading-tight break-words" title={emp.name}>
+                  <h2 className="font-semibold text-slate-900 text-sm md:text-base leading-tight break-words" title={emp.name}>
                     {emp.name}
-                  </h3>
+                  </h2>
                   <p className="text-[9px] md:text-[10px] font-semibold text-primary uppercase tracking-widest mt-1">
                     {emp.designation || 'Staff'}
                   </p>
@@ -740,17 +777,37 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 </div>
                 {/* Action buttons on their own row so names never break */}
                 {isAdmin && (
-                  <div className="flex gap-0.5 mt-2 bg-slate-50/80 p-1 rounded-lg self-start" onClick={(e) => e.stopPropagation()}>
+                  <div className="relative z-10 flex gap-0.5 mt-2 bg-slate-50/80 p-1 rounded-lg self-start">
                     {!emp.verified && (
                       <button onClick={() => handleActivate(emp)} aria-label={`Verify and activate ${emp.name}`} title="Verify & activate account" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><BadgeCheck size={14} /></button>
                     )}
                     <button onClick={() => handleOpenEdit(emp)} aria-label={`Edit ${emp.name}`} title="Edit employee" className="p-1.5 text-slate-400 hover:text-primary hover:bg-white rounded-md transition-all"><Edit size={14} /></button>
                     {emp.status === 'INACTIVE' ? (
                       <button onClick={() => handleReactivate(emp)} aria-label={`Reactivate ${emp.name}`} title="Reactivate employee" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><UserCheck size={14} /></button>
+                    ) : isOwnCard(emp) ? (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        aria-label={`Offboard ${emp.name}`}
+                        title="You cannot offboard your own account. Ask another administrator."
+                        className="p-1.5 text-slate-300 rounded-md cursor-not-allowed"
+                      ><UserX size={14} /></button>
                     ) : (
                       <button onClick={() => handleOffboard(emp)} aria-label={`Offboard ${emp.name}`} title="Offboard employee" className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-all"><UserX size={14} /></button>
                     )}
-                    <button onClick={() => handleDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete employee" className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"><Trash2 size={14} /></button>
+                    {isOwnCard(emp) ? (
+                      <button
+                        type="button"
+                        disabled
+                        aria-disabled="true"
+                        aria-label={`Delete ${emp.name}`}
+                        title="You cannot delete your own account. Ask another administrator."
+                        className="p-1.5 text-slate-300 rounded-md cursor-not-allowed"
+                      ><Trash2 size={14} /></button>
+                    ) : (
+                      <button onClick={() => handleDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete employee" className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"><Trash2 size={14} /></button>
+                    )}
                   </div>
                 )}
               </div>
@@ -791,9 +848,9 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       {/* View Modal */}
       {showViewModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
+          <div ref={viewDialog.ref} {...viewDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
             <div className="bg-primary p-8 flex justify-between items-center text-white">
-              <h3 className="text-xl font-semibold uppercase tracking-tight">Personnel Profile</h3>
+              <h2 id={viewDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">Personnel Profile</h2>
               <button onClick={() => setShowViewModal(null)} aria-label="Close personnel profile" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
             </div>
             <div className="p-10 space-y-10 max-h-[80vh] overflow-y-auto no-scrollbar">
@@ -852,11 +909,11 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       {/* Admin Management Modal */}
       {showModal && isAdmin && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-3xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
+          <div ref={formDialog.ref} {...formDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-3xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
             <div className="bg-primary p-8 flex justify-between items-center text-white">
               <div className="flex items-center gap-4">
                 <div className="p-3 bg-white/10 rounded-2xl"><UserPlus size={24}/></div>
-                <h3 className="text-xl font-semibold uppercase tracking-tight">{editingId ? 'Modify Account' : 'Provision Account'}</h3>
+                <h2 id={formDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">{editingId ? 'Modify Account' : 'Provision Account'}</h2>
               </div>
               <button onClick={() => setShowModal(false)} aria-label={editingId ? 'Close modify account dialog' : 'Close provision account dialog'} title="Close" className="hover:bg-white/10 p-2 rounded-xl"><X size={28} /></button>
             </div>
@@ -937,7 +994,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                       value={formState.password} 
                       onChange={e => setFormState({...formState, password: e.target.value})} 
                     />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-slate-400">
                       {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}
                     </button>
                   </div>
@@ -1076,7 +1133,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       {/* Confirmation Dialog — delete / offboard / reactivate */}
       {confirmAction && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in duration-300">
+          <div ref={confirmDialog.ref} {...confirmDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in duration-300">
             <div className={`p-8 flex justify-between items-center text-white ${
               confirmAction.type === 'delete' ? 'bg-rose-600' :
               confirmAction.type === 'offboard' ? 'bg-amber-500' :
@@ -1086,11 +1143,11 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 <div className="p-3 bg-white/10 rounded-2xl">
                   <AlertTriangle size={24} />
                 </div>
-                <h3 className="text-xl font-semibold uppercase tracking-tight">
+                <h2 id={confirmDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">
                   {confirmAction.type === 'delete' ? 'Delete Employee' :
                    confirmAction.type === 'offboard' ? 'Offboard Employee' :
                    'Reactivate Employee'}
-                </h3>
+                </h2>
               </div>
               <button onClick={handleCancelAction} aria-label="Close confirmation dialog" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all">
                 <X size={28} />

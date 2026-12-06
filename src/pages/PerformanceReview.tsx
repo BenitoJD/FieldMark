@@ -53,6 +53,12 @@ const PerformanceReview: React.FC<Props> = ({ user }) => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
+      {/* Page heading: review modules below start at h2. */}
+      <div>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Performance Reviews</h1>
+        <p className="text-sm text-slate-500 font-medium">Self-assessments, team reviews and HR calibration</p>
+      </div>
+
       {/* Data Fetch Error */}
       {error && (
         <div className="flex items-center gap-2 p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-700">

@@ -42,7 +42,7 @@ export const AnnouncementWidget: React.FC<Props> = ({ user, onNavigate }) => {
         </div>
         <button
           onClick={() => onNavigate('announcements')}
-          className="flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary-hover transition-colors"
+          className="inline-flex min-h-6 -my-1 items-center gap-1 rounded px-1.5 -mr-1.5 text-xs font-semibold text-primary hover:text-primary-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           View All <ArrowRight size={12} />
         </button>

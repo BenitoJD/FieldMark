@@ -154,6 +154,34 @@ create index if not exists idx_attendance_open_sessions on attendance(profile_id
 create unique index if not exists uq_attendance_unique_punch
   on attendance (organization_id, profile_id, date, check_in)
   where check_in is not null;
+-- Backstop for the API open-session guard: at most ONE open check-in session
+-- (check_in IS NOT NULL AND check_out IS NULL) per employee per workday. A stale
+-- tab used to create a second row with check_out NULL because two different
+-- check-in minutes both looked new. Rows with no check_in (manual ABSENT/LEAVE
+-- entries) are not sessions and are excluded. The API rejects the second
+-- check-in with 409; this index is the DB backstop. The migration is
+-- idempotent: an older index built with the broader "check_out IS NULL"
+-- predicate is dropped/recreated, and existing data with legacy duplicate open
+-- sessions skips creation with a notice instead of failing boot (the API guard
+-- still holds).
+do $$
+declare
+  idxdef text;
+begin
+  select indexdef into idxdef
+    from pg_indexes
+   where schemaname = current_schema() and indexname = 'uq_attendance_open_session';
+  if idxdef is not null and idxdef not like '%check_in IS NOT NULL%' then
+    execute 'drop index uq_attendance_open_session';
+  end if;
+  begin
+    create unique index if not exists uq_attendance_open_session
+      on attendance (organization_id, profile_id, date)
+      where check_in is not null and check_out is null;
+  exception when unique_violation then
+    raise notice 'uq_attendance_open_session not created: duplicate open sessions exist';
+  end;
+end $$;
 drop trigger if exists trg_attendance_updated on attendance;
 create trigger trg_attendance_updated before update on attendance
   for each row execute function touch_updated();

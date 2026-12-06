@@ -56,7 +56,7 @@ export const AnnouncementCard: React.FC<Props> = ({
                   <AlertTriangle size={10} /> Urgent
                 </span>
               )}
-              <h3 className="font-semibold text-slate-900 text-sm leading-tight">{announcement.title}</h3>
+              <h2 className="font-semibold text-slate-900 text-sm leading-tight">{announcement.title}</h2>
             </div>
             <div className="flex items-center gap-2 text-[11px] text-slate-400">
               <span className="font-medium text-slate-500">{announcement.authorName}</span>

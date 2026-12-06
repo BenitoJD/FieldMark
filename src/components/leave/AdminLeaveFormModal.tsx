@@ -4,6 +4,7 @@ import { X, Send, RefreshCw, AlertCircle, UserPlus, Edit3 } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { LeaveRequest, CustomLeaveType } from '../../types';
 import { DEFAULT_LEAVE_TYPES } from '../../constants';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Employee {
   id: string;
@@ -34,6 +35,8 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
   const [status, setStatus] = useState<string>(leave?.status || 'APPROVED');
   const [remarks, setRemarks] = useState(leave?.approverRemarks || '');
   const [totalDays, setTotalDays] = useState(leave?.totalDays || 0);
+
+  const dialog = useDialogA11y({ open: true, onClose });
 
   useEffect(() => {
     hrService.getLeaveTypes().then(setLeaveTypes).catch((err) => {
@@ -112,11 +115,11 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
         <div className={`p-8 ${headerColor} text-white flex justify-between items-center flex-shrink-0`}>
           <div className="flex items-center gap-3">
             <HeaderIcon size={20} />
-            <h3 className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h3>
+            <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h2>
           </div>
           <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave form" title="Close"><X size={24} /></button>
         </div>
@@ -134,6 +137,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Employee</label>
               <select
                 required
+                aria-label="Employee for leave"
                 className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
                 value={employeeId}
                 onChange={e => setEmployeeId(e.target.value)}
@@ -158,6 +162,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Leave Type</label>
             <select
+              aria-label="Leave type"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
               value={type}
               onChange={e => setType(e.target.value)}
@@ -196,6 +201,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
           <div className="space-y-1">
             <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Status</label>
             <select
+              aria-label="Leave status"
               className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-semibold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all"
               value={status}
               onChange={e => setStatus(e.target.value)}

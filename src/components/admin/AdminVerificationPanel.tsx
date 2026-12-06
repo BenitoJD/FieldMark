@@ -122,18 +122,23 @@ export const AdminVerificationPanel: React.FC = () => {
   }
 
   return (
-    <div style={styles.container} className="admin-verify-panel">
-      <div style={styles.header}>
-        <h2>👤 Pending User Verification</h2>
-        <p>Manually verify users who haven't clicked their email link</p>
+    <div className="admin-verify-panel rounded-lg bg-white p-5 shadow-sm dark:bg-slate-900">
+      <div className="mb-5">
+        <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">👤 Pending User Verification</h2>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Manually verify users who haven't clicked their email link</p>
       </div>
 
+      {/* Theme-aware status banner: the old inline #d4edda/#155724 pair stayed
+          light green in dark mode, which looked like a broken surface. */}
       {message && (
-        <div style={{
-          ...styles.message,
-          backgroundColor: message.includes('✅') ? '#d4edda' : '#f8d7da',
-          color: message.includes('✅') ? '#155724' : '#721c24'
-        }}>
+        <div
+          role="status"
+          className={`mb-4 rounded border p-3 text-sm font-semibold ${
+            message.includes('✅')
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200'
+              : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-200'
+          }`}
+        >
           {message}
         </div>
       )}
@@ -150,37 +155,37 @@ export const AdminVerificationPanel: React.FC = () => {
         >
           🔄 Refresh
         </button>
-        <span style={styles.count}>
+        <span className="text-sm text-slate-600 dark:text-slate-300">
           {loading ? 'Loading...' : `${users.length} users pending verification`}
         </span>
       </div>
 
       {loading ? (
-        <div style={styles.loading}>Loading unverified users...</div>
+        <div className="py-8 text-center text-slate-400 dark:text-slate-500">Loading unverified users...</div>
       ) : users.length === 0 ? (
-        <div style={styles.empty}>
+        <div className="rounded border border-emerald-200 bg-emerald-50 px-3 py-8 text-center text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-200">
           <p>✅ All users have verified their emails!</p>
         </div>
       ) : (
-        <div style={styles.tableWrapper}>
-          <table style={styles.table}>
+        <div className="mb-5 overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
             <thead>
-              <tr style={styles.headerRow}>
-                <th style={styles.th}>Email</th>
-                <th style={styles.th}>Name</th>
-                <th style={styles.th}>Role</th>
-                <th style={styles.th}>Registered</th>
-                <th style={styles.th}>Action</th>
+              <tr className="border-b-2 border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
+                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Email</th>
+                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Name</th>
+                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Role</th>
+                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Registered</th>
+                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Action</th>
               </tr>
             </thead>
             <tbody>
               {users.map(user => (
-                <tr key={user.id} style={styles.tableRow}>
-                  <td style={styles.td}>
-                    <code style={styles.email}>{user.email}</code>
+                <tr key={user.id} className="border-b border-slate-200 dark:border-slate-700">
+                  <td className="p-3">
+                    <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200">{user.email}</code>
                   </td>
-                  <td style={styles.td}>{user.name}</td>
-                  <td style={styles.td}>
+                  <td className="p-3 text-slate-700 dark:text-slate-200">{user.name}</td>
+                  <td className="p-3">
                     <span style={{
                       ...styles.badge,
                       backgroundColor: user.role === 'ADMIN' ? '#ffc107' : '#6c757d'
@@ -188,10 +193,10 @@ export const AdminVerificationPanel: React.FC = () => {
                       {user.role}
                     </span>
                   </td>
-                  <td style={styles.td} title={user.created}>
+                  <td className="p-3 text-slate-700 dark:text-slate-200" title={user.created}>
                     {formatDate(user.created)}
                   </td>
-                  <td style={styles.td}>
+                  <td className="p-3">
                     <div style={styles.actionRow}>
                       <button
                         onClick={() => handleVerifyUser(user.id, user.email)}
@@ -230,9 +235,9 @@ export const AdminVerificationPanel: React.FC = () => {
         </div>
       )}
 
-      <div style={styles.infoBox} className="admin-verify-panel-info">
-        <h4>ℹ️ About Manual Verification</h4>
-        <ul style={styles.infoList}>
+      <div className="admin-verify-panel-info rounded border border-sky-200 bg-sky-50 p-4 dark:border-sky-500/30 dark:bg-sky-500/10">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">ℹ️ About Manual Verification</h3>
+        <ul className="mt-2 list-disc pl-5 text-sm leading-7 text-slate-700 dark:text-slate-300">
           <li>Admins create accounts directly — they are active immediately; no email is involved</li>
           <li>This panel only matters for accounts that were imported or left unverified</li>
           <li>Verified users can sign in right away with the password the admin set</li>
@@ -285,7 +290,8 @@ const styles = {
   } as React.CSSProperties,
 
   buttonSuccess: {
-    backgroundColor: '#28a745',
+    // #28a745 with white 12px bold text was 3.13:1 (axe); #1e7e34 is 5.9:1.
+    backgroundColor: '#1e7e34',
     color: 'white',
     padding: '6px 12px'
   } as React.CSSProperties,

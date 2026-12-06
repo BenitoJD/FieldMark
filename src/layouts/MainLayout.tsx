@@ -53,6 +53,22 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
   const { showToast } = useToast();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+  // Mobile drawer keyboard/scroll behaviour: Escape closes it and the page
+  // behind it must not scroll while the slide-over is open.
+  React.useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isMobileMenuOpen]);
+
   // Report background offline-check-in syncs from anywhere in the app.
   React.useEffect(() => {
     const onSynced = (event: Event) => {
@@ -95,7 +111,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
       />
 
       {/* Sidebar */}
-      <div className={`fixed h-full z-[70] transition-transform duration-300 ease-in-out md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div id="mobile-navigation" className={`fixed h-full z-[70] transition-transform duration-300 ease-in-out md:translate-x-0 ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <Sidebar 
           currentPath={currentPath} 
           onNavigate={handleNavigate} 
@@ -114,16 +130,20 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                 aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
                 aria-expanded={isMobileMenuOpen}
-                className="p-2 -ml-2 text-slate-500 md:hidden hover:bg-slate-50 rounded-xl transition-all flex-shrink-0"
+                aria-controls="mobile-navigation"
+                className="p-2 -ml-2 text-slate-500 md:hidden hover:bg-slate-50 rounded-xl transition-all flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {isMobileMenuOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
               </button>
 
-              <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                 <div className="p-1.5 bg-white rounded-xl border border-primary/20 shadow-sm overflow-hidden md:hidden flex-shrink-0">
-                    <img src="./img/logo.webp" className="w-10 h-10 object-contain" alt="Logo" />
+              <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+                 <div className="hidden sm:block p-1.5 bg-white rounded-xl border border-primary/20 shadow-sm overflow-hidden md:hidden flex-shrink-0">
+                    <img src="./img/logo.webp" className="w-10 h-10 object-contain" alt="Grace Wood Industry logo" />
                  </div>
-                 <h2 className="font-semibold text-xl tracking-tighter text-primary md:hidden truncate min-w-0">Grace Wood Industry</h2>
+                 <h2 aria-label="Grace Wood Industry" className="font-semibold text-lg sm:text-xl tracking-tighter text-primary md:hidden min-w-0 leading-tight">
+                   <span className="sm:hidden">Grace Wood</span>
+                   <span className="hidden sm:inline">Grace Wood Industry</span>
+                 </h2>
                  <div className="hidden md:flex items-center gap-2 px-3 py-1 rounded-full border bg-slate-50 text-slate-400 border-slate-100">
                    <Database size={12} />
                    <span className="text-[9px] font-semibold uppercase tracking-widest">Grace Wood Industry</span>
@@ -131,10 +151,10 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
               </div>
            </div>
 
-           <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
+           <div className="flex items-center gap-1 sm:gap-3 flex-shrink-0">
               <button
                 onClick={() => setSearchOpen(true)}
-                className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
+                className="p-2 sm:p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
                 aria-label="Search pages and tools (Ctrl+K)"
                 title="Search (Ctrl+K)"
               >
@@ -142,7 +162,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
               </button>
               <button
                 onClick={() => setDarkModePreference(darkMode ? 'light' : 'dark')}
-                className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
+                className="p-2 sm:p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all flex-shrink-0"
                 aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
                 title={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
               >
@@ -158,7 +178,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
               >
                 <img
                   src={avatarSrc(user.avatar, user.name)}
-                  className="w-10 h-10 rounded-full bg-slate-50 object-cover ring-2 ring-transparent hover:ring-primary transition-all shadow-sm flex-shrink-0"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-50 object-cover ring-2 ring-transparent hover:ring-primary transition-all shadow-sm flex-shrink-0"
                   alt={(user.name || 'User') + ' avatar'}
                   width={40}
                   height={40}
@@ -176,9 +196,10 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
         </div>
 
         {/* Bottom Navigation (Mobile) */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-2xl border-t border-slate-100 flex items-center justify-around p-4 z-50 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <nav aria-label="Primary" className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 backdrop-blur-2xl border-t border-slate-100 flex items-center justify-around p-4 z-50 pb-[calc(1rem+env(safe-area-inset-bottom))]">
           <button 
             onClick={() => handleNavigate('dashboard')}
+            aria-current={currentPath === 'dashboard' ? 'page' : undefined}
             className={`flex flex-col items-center gap-1 transition-all ${currentPath === 'dashboard' ? 'text-primary' : 'text-slate-400'}`}
           >
             <LayoutDashboard size={20} className={currentPath === 'dashboard' ? 'scale-110' : ''} />
@@ -186,6 +207,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
           </button>
           <button 
             onClick={() => handleNavigate('attendance-logs')}
+            aria-current={currentPath === 'attendance-logs' || currentPath === 'attendance-audit' ? 'page' : undefined}
             className={`flex flex-col items-center gap-1 transition-all ${currentPath === 'attendance-logs' || currentPath === 'attendance-audit' ? 'text-primary' : 'text-slate-400'}`}
           >
             <Clock size={20} className={currentPath === 'attendance-logs' || currentPath === 'attendance-audit' ? 'scale-110' : ''} />
@@ -193,6 +215,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
           </button>
           <button 
             onClick={() => handleNavigate('leave')}
+            aria-current={currentPath === 'leave' ? 'page' : undefined}
             className={`flex flex-col items-center gap-1 transition-all ${currentPath === 'leave' ? 'text-primary' : 'text-slate-400'}`}
           >
             <CalendarDays size={20} className={currentPath === 'leave' ? 'scale-110' : ''} />
@@ -200,6 +223,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
           </button>
           <button 
             onClick={() => handleNavigate('profile')}
+            aria-current={currentPath === 'profile' ? 'page' : undefined}
             className={`flex flex-col items-center gap-1 transition-all ${currentPath === 'profile' ? 'text-primary' : 'text-slate-400'}`}
           >
             <UserCircle size={20} className={currentPath === 'profile' ? 'scale-110' : ''} />

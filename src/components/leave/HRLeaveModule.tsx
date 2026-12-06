@@ -8,6 +8,7 @@ import { useToast } from '../../context/ToastContext';
 import HelpButton from '../onboarding/HelpButton';
 import AdminLeaveFormModal from './AdminLeaveFormModal';
 import AdminAllLeaves from './AdminAllLeaves';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Props {
   user: any;
@@ -31,6 +32,8 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editTarget, setEditTarget] = useState<LeaveRequest | null>(null);
   const [employees, setEmployees] = useState<Employee[]>([]);
+
+  const dialog = useDialogA11y({ open: showVerify !== null, onClose: () => setShowVerify(null) });
 
   useEffect(() => {
     const loadEmployees = async () => {
@@ -211,9 +214,9 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
       {/* Original HR Verification Modal */}
       {showVerify && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
             <div className={`p-8 ${showVerify.status === 'PENDING_MANAGER' ? 'bg-orange-500' : 'bg-emerald-600'} text-white flex justify-between items-center`}>
-              <div className="flex items-center gap-3"><ShieldCheck size={20}/><h3 className="text-lg font-semibold uppercase tracking-tight">{showVerify.status === 'PENDING_MANAGER' ? 'Admin Override' : 'Final Verification'}</h3></div>
+              <div className="flex items-center gap-3"><ShieldCheck size={20}/><h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{showVerify.status === 'PENDING_MANAGER' ? 'Admin Override' : 'Final Verification'}</h2></div>
               <button onClick={() => setShowVerify(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave verification" title="Close"><X size={24} /></button>
             </div>
             <div className="p-8 space-y-6">
@@ -257,7 +260,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
                     <div className="w-full h-px bg-slate-200"></div>
                     <div className="p-3 bg-orange-50 rounded-xl border border-orange-100">
                       <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-widest">Skipping Manager Workflow</p>
-                      <p className="text-[10px] font-bold text-orange-500 mt-0.5">This leave will be directly approved/rejected by admin.</p>
+                      <p className="text-[10px] font-bold text-orange-700 mt-0.5">This leave will be directly approved/rejected by admin.</p>
                     </div>
                   </>
                 )}

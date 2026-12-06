@@ -163,6 +163,10 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   return (
     <div className="fixed inset-0 bg-[#fcfdfe] z-[9999] flex flex-col animate-in slide-in-from-bottom-6 duration-500 overflow-hidden">
 
+      {/* Screen-reader page title: the visual header is a live clock, so the
+          route otherwise had no h1 at all. */}
+      <h1 className="sr-only">Attendance Check-In</h1>
+
       <AttendanceHeader
         currentTime={currentTime}
         onBack={handleBack}

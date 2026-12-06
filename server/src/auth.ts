@@ -34,11 +34,19 @@ export interface JwtPayload {
   exp?: number;
 }
 
+/**
+ * The ONLY signing algorithm this service issues. Verification pins it too:
+ * jsonwebtoken otherwise accepts any HMAC algorithm that matches the secret
+ * (e.g. an HS512 token forged with the same secret), which needlessly widens
+ * the token-forgery surface.
+ */
+export const JWT_ALGORITHM = 'HS256' as const;
+
 export function signAccessToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, role: user.role, org: user.organizationId, type: 'access' },
     env.jwtSecret,
-    { expiresIn: env.jwtAccessTtl, jwtid: randomUUID() } as jwt.SignOptions,
+    { expiresIn: env.jwtAccessTtl, jwtid: randomUUID(), algorithm: JWT_ALGORITHM } as jwt.SignOptions,
   );
 }
 
@@ -46,22 +54,27 @@ export function signRefreshToken(user: AuthUser): string {
   return jwt.sign(
     { sub: user.id, role: user.role, org: user.organizationId, type: 'refresh' },
     env.jwtSecret,
-    { expiresIn: env.jwtRefreshTtl, jwtid: randomUUID() } as jwt.SignOptions,
+    { expiresIn: env.jwtRefreshTtl, jwtid: randomUUID(), algorithm: JWT_ALGORITHM } as jwt.SignOptions,
   );
 }
 
+/** Verify an access/refresh token, rejecting any algorithm other than HS256. */
 export function verifyToken(token: string): JwtPayload {
-  return jwt.verify(token, env.jwtSecret) as JwtPayload;
+  return jwt.verify(token, env.jwtSecret, { algorithms: [JWT_ALGORITHM] }) as JwtPayload;
 }
 
 /** Short-lived token scoped to one private file (selfie downloads). */
 export function signFileToken(recordId: string, ttl: string = '1h'): string {
-  return jwt.sign({ rec: recordId, type: 'file' }, env.jwtSecret, { expiresIn: ttl } as jwt.SignOptions);
+  return jwt.sign(
+    { rec: recordId, type: 'file' },
+    env.jwtSecret,
+    { expiresIn: ttl, algorithm: JWT_ALGORITHM } as jwt.SignOptions,
+  );
 }
 
 export function verifyFileToken(token: string, recordId: string): boolean {
   try {
-    const payload = jwt.verify(token, env.jwtSecret) as any;
+    const payload = jwt.verify(token, env.jwtSecret, { algorithms: [JWT_ALGORITHM] }) as any;
     return payload?.type === 'file' && payload?.rec === recordId;
   } catch {
     return false;

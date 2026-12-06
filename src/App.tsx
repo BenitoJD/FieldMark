@@ -60,12 +60,43 @@ const isRouteAllowed = (path: string, role?: string): boolean => {
   return !!role && allowed.includes(role);
 };
 
+// The app is hash-routed, so the document title never changed on navigation.
+// Keep a descriptive title per route (and restore the login title on logout).
+const APP_TITLE = 'Grace Wood Industry HR';
+const DEFAULT_DOCUMENT_TITLE = 'Grace Wood Industry HR';
+const PAGE_TITLES: Record<string, string> = {
+  dashboard: 'Dashboard',
+  profile: 'My Profile',
+  employees: 'Team Directory',
+  attendance: 'Attendance',
+  'attendance-logs': 'My Attendance',
+  'attendance-audit': 'Attendance Audit',
+  leave: 'Leave',
+  announcements: 'Announcements',
+  'admin-notifications': 'Notifications',
+  'performance-review': 'Performance Reviews',
+  settings: 'Settings',
+  reports: 'Reports',
+  organization: 'Organization & Setup',
+};
+
 const AppContent: React.FC = () => {
   const { user, isLoading, login } = useAuth();
   const { showToast } = useToast();
   const [currentPath, setCurrentPath] = useState('dashboard');
   const [navParams, setNavParams] = useState<any>(null);
   const [showPasswordReset, setShowPasswordReset] = useState(false);
+
+  // Descriptive document.title per route (web + AT tab labels).
+  useEffect(() => {
+    if (isLoading) return;
+    if (!user) {
+      document.title = 'Sign In — ' + APP_TITLE;
+      return;
+    }
+    const label = PAGE_TITLES[currentPath];
+    document.title = label ? label + ' — ' + APP_TITLE : DEFAULT_DOCUMENT_TITLE;
+  }, [user, isLoading, currentPath]);
 
   // Check URL for a password recovery redirect on mount: /?reset=1 (query)
   // or #type=recovery (hash). With no email system the normal entry is the

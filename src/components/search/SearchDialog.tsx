@@ -53,6 +53,8 @@ const SearchDialog: React.FC = () => {
   const [peopleItems, setPeopleItems] = useState<SearchItem[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // People search: directory access is role-scoped server-side (ADMIN/HR see
   // everyone, MANAGER sees their reports); EMPLOYEE has no directory endpoint,
@@ -101,6 +103,37 @@ const SearchDialog: React.FC = () => {
     }
   }, [isSearchOpen]);
 
+  // Remember what had focus before opening; restore it on close so keyboard
+  // users return to the search trigger instead of losing their place.
+  useEffect(() => {
+    if (isSearchOpen) {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
+      return;
+    }
+    const previous = previousFocusRef.current;
+    if (!previous) return;
+    previousFocusRef.current = null;
+    const fallback = document.querySelector<HTMLElement>('button[aria-label^="Search pages and tools"]');
+    window.setTimeout(() => {
+      const target = previous.isConnected ? previous : fallback;
+      target?.focus({ preventScroll: true });
+    }, 0);
+  }, [isSearchOpen]);
+
+  // Escape must close the dialog even when focus is outside its subtree (e.g.
+  // the browser moved focus to <body>): listen at the document level while open.
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const onDocumentKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onDocumentKeyDown);
+    return () => document.removeEventListener('keydown', onDocumentKeyDown);
+  }, [isSearchOpen, setSearchOpen]);
+
   // Lock body scroll when open
   useEffect(() => {
     if (isSearchOpen) {
@@ -148,7 +181,24 @@ const SearchDialog: React.FC = () => {
 
   // Keyboard navigation
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'Tab') {
+      // Trap Tab/Shift+Tab inside the dialog (aria-modal requires it).
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusables = Array.from(root.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )).filter(el => el.getClientRects().length > 0);
+      if (focusables.length === 0) { e.preventDefault(); return; }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (e.shiftKey) {
+        if (active === first || !root.contains(active)) { e.preventDefault(); last.focus(); }
+      } else if (active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       setHighlightIndex(prev => Math.min(prev + 1, flatResults.length - 1));
     } else if (e.key === 'ArrowUp') {
@@ -178,12 +228,16 @@ const SearchDialog: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center pt-[10vh] md:pt-[20vh] px-4" role="dialog" aria-modal="true" aria-label="Search pages and tools"
+      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center pt-[10vh] md:pt-[20vh] px-4"
+      onKeyDown={handleKeyDown}
       onClick={(e) => { if (e.target === e.currentTarget) setSearchOpen(false); }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search pages and tools"
         className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[70vh]"
-        onKeyDown={handleKeyDown}
       >
         {/* Search input bar */}
         <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-700">
@@ -198,10 +252,12 @@ const SearchDialog: React.FC = () => {
           />
           {/* Esc badge (desktop) / X button (mobile) */}
           <button
+            type="button"
             onClick={() => setSearchOpen(false)}
-            className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors"
+            aria-label="Close search"
+            className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <X size={20} />
+            <X size={20} aria-hidden="true" />
           </button>
           <kbd className="hidden md:inline-flex items-center px-2 py-1 text-xs font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-600">
             Esc

@@ -4,6 +4,7 @@ import { UserCheck, RefreshCw, X, ArrowRight } from 'lucide-react';
 import { hrService } from '../../services/hrService';
 import { LeaveRequest } from '../../types';
 import { useToast } from '../../context/ToastContext';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Props {
   user: any;
@@ -16,6 +17,8 @@ const ManagerLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
   const [showReview, setShowReview] = useState<LeaveRequest | null>(null);
   const [remarks, setRemarks] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const dialog = useDialogA11y({ open: showReview !== null, onClose: () => setShowReview(null) });
 
   const handleAction = async (action: 'APPROVED' | 'REJECTED') => {
     if (!showReview) return;
@@ -56,9 +59,9 @@ const ManagerLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
 
       {showReview && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><UserCheck size={20}/><h3 className="text-xl font-semibold uppercase tracking-tight">Review Request</h3></div>
+              <div className="flex items-center gap-3"><UserCheck size={20}/><h2 id={dialog.titleId} className="text-xl font-semibold uppercase tracking-tight">Review Request</h2></div>
               <button onClick={() => setShowReview(null)} aria-label="Close review request" title="Close"><X size={28} /></button>
             </div>
             <div className="p-10 space-y-6">

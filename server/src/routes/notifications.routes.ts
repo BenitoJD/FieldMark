@@ -1,10 +1,44 @@
 import { Router } from 'express';
 import { query, getOrgId, pool } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound, forbidden } from '../util';
+import { asyncHandler, badRequest, notFound, forbidden, jsonbField, textField } from '../util';
 
 const router = Router();
 router.use(requireAuth);
+
+const PRIORITIES = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
+
+/**
+ * Validate + serialise the documented jsonb fields. Without this the route
+ * passed a JS array straight to node-postgres, which encodes it as a SQL array
+ * literal and PostgreSQL rejected it with 22P02 (HTTP 400 with a confusing
+ * "Invalid identifier or date format" message).
+ */
+function notificationJsonb(body: Record<string, any>) {
+  return {
+    items: jsonbField(body.items, 'items', 'array'),
+    metadata: jsonbField(body.metadata, 'metadata', 'object'),
+  };
+}
+
+/** Common scalar validation for create/bulk create. */
+function notificationFields(body: Record<string, any>) {
+  const title = textField(body.title, 'title', { required: true, max: 200 })!;
+  const type = textField(body.type, 'type', { required: true, max: 50 })!;
+  const message = textField(body.message, 'message', { max: 4000 });
+  if (body.priority !== undefined && body.priority !== null && !PRIORITIES.includes(body.priority)) {
+    throw badRequest('Invalid priority');
+  }
+  return {
+    title,
+    type,
+    message,
+    priority: body.priority ?? 'NORMAL',
+    reference_id: textField(body.reference_id, 'reference_id', { max: 200 }),
+    reference_type: textField(body.reference_type, 'reference_type', { max: 100 }),
+    action_url: textField(body.action_url, 'action_url', { max: 1000 }),
+  };
+}
 
 const READABLE = `id, organization_id, user_id, type, title, message, is_read, priority,
                   reference_id, reference_type, action_url, metadata, items, created, updated`;
@@ -60,17 +94,21 @@ router.get('/unread-count', asyncHandler(async (req, res) => {
 router.post('/', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
-  if (!b.user_id || !b.title || !b.type) throw badRequest('user_id, title and type are required');
-  if (b.priority && !['LOW','NORMAL','HIGH','URGENT'].includes(b.priority)) throw badRequest('Invalid priority');
-  const userExists = await query('select 1 from profiles where id = $1 limit 1', [b.user_id]);
+  const userId = textField(b.user_id, 'user_id', { required: true, max: 64 })!;
+  const fields = notificationFields(b);
+  const jsonb = notificationJsonb(b);
+  const userExists = await query(
+    'select 1 from profiles where id = $1 and organization_id = $2 limit 1',
+    [userId, orgId],
+  );
   if (userExists.rows.length === 0) throw badRequest('Target user not found');
   const { rows } = await query(
     `insert into notifications (organization_id, user_id, type, title, message, priority,
                                 reference_id, reference_type, action_url, metadata, items)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${READABLE}`,
-    [orgId, b.user_id, b.type, b.title, b.message ?? null, b.priority ?? 'NORMAL',
-     b.reference_id ?? null, b.reference_type ?? null, b.action_url ?? null,
-     b.metadata ?? null, b.items ?? null],
+    [orgId, userId, fields.type, fields.title, fields.message, fields.priority,
+     fields.reference_id, fields.reference_type, fields.action_url,
+     jsonb.metadata, jsonb.items],
   );
   res.status(201).json({ data: rows[0] });
 }));
@@ -80,8 +118,9 @@ router.post('/bulk', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) 
   const orgId = await getOrgId();
   const { userIds, ...b } = req.body ?? {};
   if (!Array.isArray(userIds) || userIds.length === 0) throw badRequest('userIds array is required');
-  if (!b.title || !b.type) throw badRequest('title and type are required');
-  if (b.priority && !['LOW','NORMAL','HIGH','URGENT'].includes(b.priority)) throw badRequest('Invalid priority');
+  if (userIds.length > 500) throw badRequest('userIds is limited to 500 recipients per request');
+  const fields = notificationFields(b);
+  const jsonb = notificationJsonb(b);
   // All-or-nothing: validate every recipient up front, insert atomically.
   const existing = await query(
     `select id from profiles where id = any($1::uuid[]) and organization_id = $2`,
@@ -100,9 +139,9 @@ router.post('/bulk', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) 
         `insert into notifications (organization_id, user_id, type, title, message, priority,
                                     reference_id, reference_type, action_url, metadata, items)
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning ${READABLE}`,
-        [orgId, userId, b.type, b.title, b.message ?? null, b.priority ?? 'NORMAL',
-         b.reference_id ?? null, b.reference_type ?? null, b.action_url ?? null,
-         b.metadata ?? null, b.items ?? null],
+        [orgId, userId, fields.type, fields.title, fields.message, fields.priority,
+         fields.reference_id, fields.reference_type, fields.action_url,
+         jsonb.metadata, jsonb.items],
       );
       inserted.push(rows[0]);
     }
@@ -124,6 +163,18 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const values: Record<string, unknown> = {};
   for (const col of ['is_read', 'title', 'message', 'priority']) {
     if (b[col] !== undefined) values[col] = b[col];
+  }
+  if (values.is_read !== undefined && typeof values.is_read !== 'boolean') {
+    throw badRequest('is_read must be a boolean');
+  }
+  if (values.priority !== undefined && !PRIORITIES.includes(String(values.priority))) {
+    throw badRequest('Invalid priority');
+  }
+  if (values.title !== undefined) {
+    values.title = textField(values.title, 'title', { required: true, max: 200 });
+  }
+  if (values.message !== undefined) {
+    values.message = textField(values.message, 'message', { max: 4000 });
   }
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('Empty payload');
@@ -164,19 +215,29 @@ router.delete('/:id', asyncHandler(async (req, res) => {
   res.json({ success: true });
 }));
 
-/** DELETE /api/notifications — delete all mine (or org-wide for ADMIN/HR with ?all=1). */
+/**
+ * DELETE /api/notifications — clear notifications.
+ *  - EMPLOYEE/MANAGER/…: always only their own rows (?all=1 is ignored).
+ *  - ADMIN/HR: ORG-WIDE by default, because the admin console's "Delete All
+ *    Notifications" dialog promises "the entire organization"
+ *    (src/pages/AdminNotifications.tsx) while its service call sends no query
+ *    parameter. ?all=1 is accepted explicitly too; ?mine=1 restores the
+ *    caller-only behaviour for an admin who wants to clear just their inbox.
+ */
 router.delete('/', asyncHandler(async (req, res) => {
   const user = req.user!;
   const orgId = await getOrgId();
-  if (req.query.all === '1' && ADMIN_OR_HR.includes(user.role)) {
+  const allRequested = req.query.all === '1' || req.query.all === 'true';
+  const mineRequested = req.query.mine === '1' || req.query.mine === 'true';
+  if (ADMIN_OR_HR.includes(user.role) && (allRequested || !mineRequested)) {
     const { rowCount } = await query('delete from notifications where organization_id = $1', [orgId]);
-    return res.json({ success: true, deleted: rowCount });
+    return res.json({ success: true, deleted: rowCount, scope: 'organization' });
   }
   const { rowCount } = await query(
     'delete from notifications where organization_id = $1 and user_id = $2',
     [orgId, user.id],
   );
-  res.json({ success: true, deleted: rowCount });
+  res.json({ success: true, deleted: rowCount, scope: 'mine' });
 }));
 
 export default router;

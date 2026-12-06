@@ -20,6 +20,7 @@ import { appConfirm } from '../utils/appConfirm';
 import { Mail, Lock, ArrowRight, AlertCircle, RefreshCw, Eye, EyeOff, Download, X, Share, MoreVertical, RotateCcw, CheckCircle2 } from 'lucide-react';
 import { hrService } from '../services/hrService';
 import { useToast } from '../context/ToastContext';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 // The REST backend URL always resolves (same-origin fallback), so the app is
 // effectively always connected — a bad URL surfaces as request errors.
@@ -43,7 +44,9 @@ const BrandLogo = () => (
     <div className="text-center">
       <h1 className="text-3xl md:text-4xl font-semibold tracking-tighter text-center leading-tight">
         <span className="text-primary">Grace Wood</span>{' '}
-        <span className="text-emerald-400">Industry</span>
+        {/* emerald-400 (#00d492) was ~1.93:1 on the white card; emerald-700
+            keeps the brand pairing while clearing 3:1 for the large wordmark. */}
+        <span className="text-[#047857]">Industry</span>
       </h1>
       <p className="text-slate-400 font-bold text-[10px] uppercase tracking-[0.2em] mt-1">Personnel Gateway</p>
     </div>
@@ -69,7 +72,16 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   const [isMobile, setIsMobile] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
   const [canPrompt, setCanPrompt] = useState(false);
-  
+
+  // Reset Cache is destructive and used to sit one stray tap away from the
+  // login button, so it now lives behind a small "Maintenance" disclosure.
+  const [showMaintenance, setShowMaintenance] = useState(false);
+
+  const installDialog = useDialogA11y({
+    open: showInstallHelp,
+    onClose: () => setShowInstallHelp(false),
+  });
+
   const isConfigured = BACKEND_CONNECTED;
 
   useEffect(() => {
@@ -330,7 +342,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
       <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary-light blur-[100px] rounded-full -z-10"></div>
       <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-teal-500/5 blur-[100px] rounded-full -z-10"></div>
       
-      <div className="w-full max-w-[400px] animate-in fade-in zoom-in duration-500">
+      <main className="w-full max-w-[400px] animate-in fade-in zoom-in duration-500">
         <div className="bg-white md:shadow-[0_8px_30px_rgb(0,0,0,0.04)] md:border border-slate-100 rounded-xl overflow-hidden">
           
           <div className="p-8 md:p-12 space-y-10">
@@ -464,13 +476,31 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
 
                    <button
                      type="button"
-                     onClick={handleSystemReset}
-                     className="flex items-center gap-2 px-4 py-2 text-slate-400 rounded-xl text-[10px] font-semibold uppercase tracking-widest hover:text-rose-600 transition-colors"
-                     title="Clear all app data and reload (destructive — signs you out)"
+                     onClick={() => setShowMaintenance(v => !v)}
+                     aria-expanded={showMaintenance}
+                     aria-controls="login-maintenance-panel"
+                     className="flex items-center gap-2 px-4 py-2 text-slate-400 rounded-xl text-[10px] font-semibold uppercase tracking-widest hover:text-primary transition-colors"
+                     title="Advanced maintenance tools"
                    >
-                     <RotateCcw size={12} /> Reset Cache
+                     <RotateCcw size={12} /> Maintenance
                    </button>
                 </div>
+
+                {showMaintenance && (
+                  <div id="login-maintenance-panel" className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left animate-in fade-in duration-200">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Maintenance</p>
+                    <p className="mt-1 text-[10px] font-medium leading-relaxed text-slate-500">
+                      Reset Cache clears stored app data and signs you out. Check for updates above first — it is safe and does not sign you out.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleSystemReset}
+                      className="mt-3 inline-flex min-h-6 items-center gap-2 rounded-xl border border-rose-200 bg-white px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-rose-600 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                    >
+                      <RotateCcw size={12} /> Reset Cache…
+                    </button>
+                  </div>
+                )}
               </div>
             </form>
             )} {/* end showForgot */}
@@ -479,7 +509,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
 
         {/* System Version */}
         <p className="text-center mt-6 text-[8px] font-semibold text-slate-300 uppercase tracking-[0.4em]">Grace Wood Industry HR</p>
-      </div>
+      </main>
 
       {/* Database Connection Indicator */}
       <div className="fixed top-6 right-6 hidden md:flex items-center gap-2 bg-white/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-slate-100 shadow-sm">
@@ -490,11 +520,11 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
       {/* Installation Instructions Popup */}
       {showInstallHelp && (
         <div className="absolute inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4 animate-in fade-in duration-200">
-           <div className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-xl animate-in slide-in-from-bottom-10 border border-slate-100">
+           <div ref={installDialog.ref} {...installDialog.dialogProps} className="bg-white w-full max-w-sm rounded-[2rem] p-6 shadow-xl animate-in slide-in-from-bottom-10 border border-slate-100">
               <div className="flex justify-between items-center mb-6">
-                 <h3 className="text-sm font-semibold text-slate-900 uppercase tracking-tight flex items-center gap-2">
-                   <Download size={16} className="text-primary"/> Install Guide
-                 </h3>
+                 <h2 id={installDialog.titleId} className="text-sm font-semibold text-slate-900 uppercase tracking-tight flex items-center gap-2">
+                   <Download size={16} className="text-primary" aria-hidden="true"/> Install Guide
+                 </h2>
                  <button type="button" onClick={() => setShowInstallHelp(false)} aria-label="Close install guide" className="p-2 bg-slate-100 rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-900 transition-colors"><X size={16} aria-hidden="true"/></button>
               </div>
               

@@ -19,7 +19,7 @@ export const ThemeSelector: React.FC = () => {
           {darkModePreference === 'dark' ? <Moon size={20} /> : darkModePreference === 'light' ? <Sun size={20} /> : <Monitor size={20} />}
         </div>
         <div>
-          <h3 className="text-lg sm:text-xl font-semibold text-slate-900">Appearance</h3>
+          <h2 className="text-lg sm:text-xl font-semibold text-slate-900">Appearance</h2>
           <p className="text-[10px] sm:text-xs font-bold text-slate-400">Choose your preferred display mode</p>
         </div>
       </div>

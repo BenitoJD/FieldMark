@@ -112,18 +112,25 @@ const HelpButton: React.FC<HelpButtonProps> = ({ helpPointId, className = '', si
   // Variant-specific styles
   const variantStyles: Record<HelpButtonVariant, string> = {
     default: 'text-primary/60 hover:text-primary hover:bg-primary-light shadow-sm border border-primary/10 hover:border-primary/30',
-    sidebar: 'text-slate-300 hover:text-primary hover:bg-primary-light/50 opacity-0 group-hover:opacity-100 transition-all duration-300',
+    // opacity-0 until hover is kept, but keyboard focus must reveal it too —
+    // a control that is invisible while focused is unusable with a keyboard.
+    sidebar: 'text-slate-300 hover:text-primary hover:bg-primary-light/50 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 transition-all duration-300',
     inline: 'text-primary/50 hover:text-primary hover:bg-primary-light',
   };
 
+  // WCAG 2.5.8: keep the visual "?" icon size but guarantee a >=24x24 hit area.
+  const dimension = Math.max(size + 8, 24);
+
   return (
     <button
+      type="button"
       onClick={handleClick}
       title="View Guide"
-      className={`inline-flex items-center justify-center rounded-full transition-all duration-200 flex-shrink-0 ${variantStyles[variant]} ${className}`}
-      style={{ width: size + 8, height: size + 8 }}
+      aria-label="View guide"
+      className={`inline-flex items-center justify-center rounded-full transition-all duration-200 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${variantStyles[variant]} ${className}`}
+      style={{ width: dimension, height: dimension }}
     >
-      <HelpCircle size={size} />
+      <HelpCircle size={size} aria-hidden="true" />
     </button>
   );
 };

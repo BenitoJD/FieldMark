@@ -176,9 +176,9 @@ const AdminNotifications: React.FC<Props> = (_props) => {
       {/* Notification List */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="text-sm font-bold text-slate-800">
+          <h2 className="text-sm font-bold text-slate-800">
             All Notifications {!isLoading && <span className="text-slate-400 font-medium">({filtered.length})</span>}
-          </h3>
+          </h2>
         </div>
 
         <div className="p-6">

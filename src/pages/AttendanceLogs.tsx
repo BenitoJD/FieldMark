@@ -14,6 +14,7 @@ import { downloadFile } from '../utils/downloadFile';
 import { csvCell } from '../utils/csv';
 import HelpButton from '../components/onboarding/HelpButton';
 import LocationTrail from '../components/attendance/LocationTrail';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useToast } from '../context/ToastContext';
 
 interface AttendanceLogsProps {
@@ -66,6 +67,16 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
   // Manual Absent State
   const [showAbsentModal, setShowAbsentModal] = useState(false);
   const [absentForm, setAbsentForm] = useState({ employeeId: '', date: todayYMD(), remarks: 'Absent / No Show' });
+
+  // Dialog semantics / focus management for record-detail and manual-absent.
+  const detailDialog = useDialogA11y({
+    open: selectedLog !== null,
+    onClose: () => setSelectedLog(null),
+  });
+  const absentDialog = useDialogA11y({
+    open: showAbsentModal,
+    onClose: () => setShowAbsentModal(false),
+  });
 
   const fetchInitialData = async () => {
     setIsLoading(true);
@@ -472,7 +483,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 <Users className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                 <select 
                   aria-label={isAdmin ? 'Filter by employee' : 'Filter by managed staff member'}
-                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none"
+                  className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none focus-visible:ring-4 focus-visible:ring-primary-light focus-visible:border-primary transition-all"
                   value={employeeFilter}
                   onChange={(e) => setEmployeeFilter(e.target.value)}
                 >
@@ -487,7 +498,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                   <Building className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-300" size={18} />
                   <select 
                     aria-label="Filter by department"
-                    className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none"
+                    className="w-full pl-14 pr-6 py-4 bg-slate-50 border border-slate-100 rounded-[1.5rem] text-sm font-bold outline-none appearance-none focus-visible:ring-4 focus-visible:ring-primary-light focus-visible:border-primary transition-all"
                     value={deptFilter}
                     onChange={(e) => setDeptFilter(e.target.value)}
                   >
@@ -524,8 +535,17 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
           return (
             <div 
               key={`${log.employeeId}-${log.date}`} 
+              role="button"
+              tabIndex={0}
+              aria-label={'Open attendance record for ' + new Date(log.date).toLocaleDateString('en-GB') + (log.status ? ', status ' + log.status : '')}
               onClick={() => handleOpenDetail(log)}
-              className="bg-white p-6 rounded-xl border border-slate-50 shadow-sm hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                  e.preventDefault();
+                  handleOpenDetail(log);
+                }
+              }}
+              className="bg-white p-6 rounded-xl border border-slate-50 shadow-sm hover:shadow-md transition-all cursor-pointer group flex flex-col sm:flex-row sm:items-center justify-between gap-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               <div className="flex items-center gap-5">
                 <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0">
@@ -537,9 +557,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <h4 className="font-semibold text-slate-900">
+                    <h2 className="font-semibold text-slate-900">
                       {new Date(log.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </h4>
+                    </h2>
                     <span className={`px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${
                       log.status === 'LATE' ? 'bg-amber-50 text-amber-600' : 
                       log.status === 'ABSENT' ? 'bg-rose-50 text-rose-600' :
@@ -592,13 +612,13 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
       {/* Log Detail & Admin Edit Modal */}
       {selectedLog && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
+          <div ref={detailDialog.ref} {...detailDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-2xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
             <div className="bg-primary p-8 flex justify-between items-center text-white">
               <div className="space-y-1">
-                <h3 className="text-xl font-semibold uppercase tracking-tight">
+                <h2 id={detailDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">
                   {isAuditMode ? (isAdmin ? 'Modify Audit Record' : 'Team Member Activity') : 'Log Details'}
-                </h3>
-                {isAuditMode && isAdmin && <p className="text-white/40 text-[10px] font-semibold uppercase tracking-widest">Manual Correction Mode</p>}
+                </h2>
+                {isAuditMode && isAdmin && <p className="text-white/80 text-[10px] font-semibold uppercase tracking-widest">Manual Correction Mode</p>}
               </div>
               <button onClick={() => setSelectedLog(null)} aria-label="Close record details" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
             </div>
@@ -673,7 +693,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                           <p className="text-[10px] font-medium text-primary">
                              Duration: {calculateDuration(editState.checkIn || '', editState.checkOut || '')} Hrs
                           </p>
-                          <button onClick={autoCalculateStatus} className="text-[9px] font-semibold text-white bg-primary px-3 py-1 rounded-lg uppercase tracking-widest hover:bg-primary-hover transition-colors">
+                          <button onClick={autoCalculateStatus} className="inline-flex min-h-6 items-center text-[9px] font-semibold text-white bg-primary px-3 py-1 rounded-lg uppercase tracking-widest hover:bg-primary-hover transition-colors">
                              Recalculate Status
                           </button>
                        </div>
@@ -791,9 +811,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
       {/* Manual Absent Modal */}
       {showAbsentModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in">
+          <div ref={absentDialog.ref} {...absentDialog.dialogProps} className="bg-white rounded-xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in">
              <div className="p-6 bg-slate-900 text-white flex justify-between items-center">
-               <h3 className="text-sm font-semibold uppercase tracking-widest">Manual Absent Entry</h3>
+               <h2 id={absentDialog.titleId} className="text-sm font-semibold uppercase tracking-widest">Manual Absent Entry</h2>
                <button onClick={() => setShowAbsentModal(false)} aria-label="Close manual absent entry" title="Close"><X size={20}/></button>
              </div>
              <div className="p-8 space-y-6">

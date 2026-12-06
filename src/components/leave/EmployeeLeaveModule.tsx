@@ -1,5 +1,5 @@
 
-import { toYMD } from '../../utils/date';
+import { toYMD, todayYMD } from '../../utils/date';
 import React, { useState, useEffect } from 'react';
 import { Plus, Send, RefreshCw, X, XCircle, AlertCircle, Info, Download } from 'lucide-react';
 import { employeeService } from '../../services/employeeService';
@@ -13,6 +13,7 @@ import { api } from '../../services/api';
 import { leaveService } from '../../services/leave.service';
 import { appConfirm } from '../../utils/appConfirm';
 import { useToast } from '../../context/ToastContext';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 
 const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: number; h: number }> =>
@@ -65,6 +66,8 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
   const [calculationDetails, setCalculationDetails] = useState<string>('');
   const [leaveTypes, setLeaveTypes] = useState<CustomLeaveType[]>(DEFAULT_LEAVE_TYPES);
   const [generatingPdfId, setGeneratingPdfId] = useState<string | null>(null);
+
+  const dialog = useDialogA11y({ open: showForm, onClose: () => setShowForm(false) });
 
   useEffect(() => {
     if (initialOpen) setShowForm(true);
@@ -294,11 +297,32 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
 
   const balanceTypes = leaveTypes.filter(t => t.hasBalance);
 
+  // Calendar "today" in the organization timezone (utils/date handles the
+  // configured Asia/Kolkata zone). Leave cannot be applied for a past date.
+  const today = todayYMD();
+  const startInPast = !!formData.start && formData.start < today;
+  const endBeforeStart = !!formData.start && !!formData.end && formData.end < formData.start;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsProcessing(true);
     setError(null);
-    
+
+    if (startInPast) {
+      const message = 'Start date cannot be in the past. Please choose today or a future date.';
+      setError(message);
+      showToast(message, 'error');
+      setIsProcessing(false);
+      return;
+    }
+    if (endBeforeStart) {
+      const message = 'End date cannot be before the start date.';
+      setError(message);
+      showToast(message, 'error');
+      setIsProcessing(false);
+      return;
+    }
+
     if (calculatedDays <= 0) {
       setError("Net leave duration is 0 days.");
       setIsProcessing(false);
@@ -441,13 +465,18 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
 
       {showForm && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <h3 className="text-lg font-semibold uppercase tracking-tight">New Leave Request</h3>
+              <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">New Leave Request</h2>
               <button onClick={() => setShowForm(false)} aria-label="Close leave request form" title="Close"><X size={24} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-8 space-y-6">
-              {error && <div className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2"><AlertCircle size={16}/>{error}</div>}
+              {error && <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2"><AlertCircle size={16}/>{error}</div>}
+              {startInPast && !error && (
+                <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2">
+                  <AlertCircle size={16}/>Start date cannot be in the past. Please choose today or a future date.
+                </div>
+              )}
               
               <div className="space-y-1">
                  <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Leave Type</label>
@@ -461,11 +490,11 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1 min-w-0">
                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Start Date</label>
-                   <input type="date" required aria-label="Start date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.start} onChange={e => setFormData({...formData, start: e.target.value})} />
+                   <input type="date" required min={today} aria-label="Start date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.start} onChange={e => setFormData({...formData, start: e.target.value})} />
                 </div>
                 <div className="space-y-1 min-w-0">
                    <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">End Date</label>
-                   <input type="date" required aria-label="End date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.end} onChange={e => setFormData({...formData, end: e.target.value})} />
+                   <input type="date" required min={formData.start || today} aria-label="End date" className="w-full min-w-0 px-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none" value={formData.end} onChange={e => setFormData({...formData, end: e.target.value})} />
                 </div>
               </div>
 

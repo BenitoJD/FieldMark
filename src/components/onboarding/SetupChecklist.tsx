@@ -67,9 +67,11 @@ const StepItem: React.FC<{
               </button>
             )}
             <button
+              type="button"
               onClick={handleHelp}
               title="View Guide"
-              className="p-1 rounded-full text-primary/40 hover:text-primary hover:bg-primary-light transition-all"
+              aria-label="View guide"
+              className="inline-flex items-center justify-center p-1.5 rounded-full text-primary/40 hover:text-primary hover:bg-primary-light transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <HelpCircle size={14} />
             </button>
@@ -175,7 +177,7 @@ const SetupChecklist: React.FC<Props> = ({ user, onNavigate }) => {
               </p>
               <button
                 onClick={dismiss}
-                className="text-xs text-slate-400 hover:text-slate-600 underline transition-colors"
+                className="inline-flex min-h-6 items-center px-1.5 text-xs text-slate-400 hover:text-slate-600 underline transition-colors"
               >
                 Hide this checklist
               </button>
@@ -197,7 +199,7 @@ const SetupChecklist: React.FC<Props> = ({ user, onNavigate }) => {
                 </p>
                 <button
                   onClick={dismiss}
-                  className="text-[10px] text-slate-400 hover:text-slate-600 underline transition-colors"
+                  className="inline-flex min-h-6 items-center px-1.5 text-[10px] text-slate-400 hover:text-slate-600 underline transition-colors"
                 >
                   Don't show this again
                 </button>

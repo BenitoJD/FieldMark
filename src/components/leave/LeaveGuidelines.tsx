@@ -79,7 +79,7 @@ export const LeaveGuidelines: React.FC<Props> = ({ role }) => {
           <Icon size={24} />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 uppercase tracking-tight">{guide.title}</h3>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100 uppercase tracking-tight">{guide.title}</h2>
           <p className="text-xs font-bold text-slate-400 dark:text-slate-500">Please review before proceeding</p>
         </div>
       </div>

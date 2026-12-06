@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { AppConfirmOptions, appConfirm, registerConfirmHost } from '../../utils/appConfirm';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface PendingConfirm extends AppConfirmOptions {
   resolve: (ok: boolean) => void;
@@ -15,21 +16,25 @@ export const ConfirmHost: React.FC = () => {
     return () => registerConfirmHost(null);
   }, []);
 
-  if (!pending) return null;
-
   const settle = (ok: boolean) => {
-    pending.resolve(ok);
+    pending?.resolve(ok);
     setPending(null);
   };
 
-  const accent = pending.danger === false ? 'bg-emerald-600' : 'bg-rose-600';
+  // Escape must act as Cancel (never confirm) and focus must return to the
+  // control that asked for confirmation once it resolves.
+  const dialog = useDialogA11y({ open: pending !== null, onClose: () => settle(false) });
+
+  if (!pending) return null;
+
+  const accent = pending.danger === false ? 'bg-emerald-700' : 'bg-rose-600';
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
-      <div className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in duration-200">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in duration-200">
         <div className={`p-6 flex items-center gap-4 text-white ${accent}`}>
           <div className="p-3 bg-white/10 rounded-2xl"><AlertTriangle size={24} /></div>
-          <h3 className="text-lg font-semibold">{pending.title || 'Please confirm'}</h3>
+          <h2 id={dialog.titleId} className="text-lg font-semibold">{pending.title || 'Please confirm'}</h2>
         </div>
         <div className="p-6">
           <p className="text-sm text-slate-600 whitespace-pre-line">{pending.message}</p>
@@ -42,7 +47,7 @@ export const ConfirmHost: React.FC = () => {
             </button>
             <button
               onClick={() => settle(true)}
-              className={`flex-1 py-3 text-white rounded-xl font-semibold text-sm transition-all ${pending.danger === false ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-rose-500 hover:bg-rose-600'}`}
+              className={`flex-1 py-3 text-white rounded-xl font-semibold text-sm transition-all ${pending.danger === false ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-rose-600 hover:bg-rose-700'}`}
             >
               {pending.confirmText || 'Confirm'}
             </button>

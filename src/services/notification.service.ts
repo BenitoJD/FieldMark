@@ -158,9 +158,18 @@ export const notificationService = {
     apiClient.notify();
   },
 
+  /**
+   * Delete every notification in the organization.
+   *
+   * The admin console's confirmation dialog promises an org-wide deletion, and
+   * the server implements exactly that behind DELETE /api/notifications?all=1
+   * (ADMIN/HR). Without the query flag the same endpoint deletes only the
+   * caller's own rows, which silently left every other user's notifications
+   * intact.
+   */
   async deleteAllNotifications(): Promise<number> {
     try {
-      const res = await api.del<{ success: boolean; deleted: number }>('/api/notifications');
+      const res = await api.del<{ success: boolean; deleted: number }>('/api/notifications?all=1');
       const deleted = res?.deleted ?? 0;
       console.log(`[NotificationService] Deleted ${deleted} notifications`);
       apiClient.notify();

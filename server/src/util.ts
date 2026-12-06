@@ -20,6 +20,98 @@ export const badRequest = (msg: string) => new HttpError(400, msg);
 export const unauthorized = (msg = 'Unauthorized') => new HttpError(401, msg);
 export const forbidden = (msg = 'Forbidden') => new HttpError(403, msg);
 export const notFound = (msg = 'Not found') => new HttpError(404, msg);
+export const conflict = (msg = 'Conflict') => new HttpError(409, msg);
+
+/**
+ * Validate a client-supplied text field. Rejects non-string/number values,
+ * blank values for required fields and values longer than `max` characters.
+ * Returns the trimmed value, or null when the value is absent/blank and the
+ * field is optional. Every write route uses this so length caps and required
+ * checks stay consistent.
+ */
+export function textField(
+  value: unknown,
+  field: string,
+  options: { required?: boolean; max?: number } = {},
+): string | null {
+  if (value === undefined || value === null) {
+    if (options.required) throw badRequest(field + ' is required');
+    return null;
+  }
+  if (typeof value !== 'string' && typeof value !== 'number') {
+    throw badRequest(field + ' must be a string');
+  }
+  const str = String(value);
+  const trimmed = str.trim();
+  if (trimmed === '') {
+    if (options.required) throw badRequest(field + ' must not be empty');
+    return null;
+  }
+  const max = options.max ?? 2000;
+  if (str.length > max) throw badRequest(field + ' must be at most ' + max + ' characters');
+  return trimmed;
+}
+
+/**
+ * Parse an integer query parameter. Missing values use `defaultValue`;
+ * malformed/too-small values are a 400; values above `max` are clamped to a
+ * sane upper bound (a huge limit must never reach PostgreSQL verbatim).
+ */
+export function parseIntegerQuery(
+  raw: unknown,
+  field: string,
+  defaultValue: number,
+  min: number,
+  max: number,
+): number {
+  if (raw === undefined || raw === null) return defaultValue;
+  const str = String(raw).trim();
+  if (!/^-?[0-9]+$/.test(str)) throw badRequest(field + ' must be an integer');
+  const value = parseInt(str, 10);
+  if (value < min) throw badRequest(field + ' must be at least ' + min);
+  return Math.min(value, max);
+}
+
+/**
+ * Serialise a value for a jsonb column. node-postgres sends a JS array as a
+ * PostgreSQL array literal (22P02 invalid input syntax for type json), so
+ * arrays/objects must be JSON-encoded explicitly. Strings are assumed to be
+ * JSON text already (PostgreSQL casts them to jsonb).
+ */
+export function jsonbParam(value: unknown): unknown {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value);
+}
+
+/**
+ * Validate + serialise a documented jsonb field (e.g. notification `items` is
+ * an array, `metadata` an object). Accepts the native JS value or a JSON
+ * string; anything else is a 400 instead of a PostgreSQL 22P02 500.
+ */
+export function jsonbField(
+  value: unknown,
+  field: string,
+  kind: 'array' | 'object',
+  maxBytes = 65536,
+): string | null {
+  if (value === undefined || value === null) return null;
+  let parsed: unknown = value;
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw badRequest(field + ' must be valid JSON');
+    }
+  }
+  const ok = kind === 'array'
+    ? Array.isArray(parsed)
+    : !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
+  if (!ok) throw badRequest(field + ' must be a JSON ' + kind);
+  const serialized = JSON.stringify(parsed);
+  if (serialized.length > maxBytes) throw badRequest(field + ' is too large');
+  return serialized;
+}
 
 /** Format a Date as a local YYYY-MM-DD string (attendance/leave keys). */
 export function toDateKey(d: Date): string {

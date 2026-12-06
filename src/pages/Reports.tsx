@@ -134,6 +134,24 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     );
   };
 
+  // An inverted custom range must never silently produce an all-zero report.
+  const hasInvalidRange = Boolean(startDate && endDate && startDate > endDate);
+  const rangeErrorMessage = "Invalid date range — the 'From' date must be on or before the 'To' date.";
+
+  /**
+   * Export filename, mirroring the Team Directory convention: when the
+   * department filter narrows the report (not "all departments"), a department
+   * token is inserted so filtered and full exports are distinguishable.
+   */
+  const getReportFilename = (base: string, ext: string): string => {
+    const isFiltered = selectedDepts.length > 0 && selectedDepts.length < dbDepartments.length;
+    if (!isFiltered) return `Grace Wood Industry_${base}.${ext}`;
+    const deptToken = selectedDepts.length === 1
+      ? selectedDepts[0].replace(/\s+/g, '_')
+      : `${selectedDepts.length}_Departments`;
+    return `Grace Wood Industry_${deptToken}_${base}.${ext}`;
+  };
+
   // Sync date range when period preset changes
   useEffect(() => {
     if (periodPreset === 'CUSTOM') return;
@@ -341,6 +359,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   };
 
   const downloadCSV = () => {
+    if (hasInvalidRange) { showToast(rangeErrorMessage, "error"); return; }
     if (reportData.length === 0) { showToast("No data to export.", "warning"); return; }
     setIsGenerating(true);
     setTimeout(() => {
@@ -350,7 +369,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + headers + "\n" + rows.join("\n");
       const link = document.createElement("a");
       link.setAttribute("href", encodeURI(csvContent));
-      link.setAttribute("download", `Grace Wood Industry_${reportType}_Export.csv`);
+      link.setAttribute("download", getReportFilename(`${reportType}_Export`, 'csv'));
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -359,6 +378,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   };
 
   const downloadPDF = async () => {
+    if (hasInvalidRange) { showToast(rangeErrorMessage, "error"); return; }
     if (reportData.length === 0) { showToast("No data to export.", "warning"); return; }
     setIsGeneratingPDF(true);
     try {
@@ -462,7 +482,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
       }
 
-      const savedPath = await downloadFile(`Grace Wood Industry_${reportType}_Export.pdf`, doc.output('blob'), 'application/pdf');
+      const savedPath = await downloadFile(getReportFilename(`${reportType}_Export`, 'pdf'), doc.output('blob'), 'application/pdf');
       showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
     } catch (err: any) {
       console.error("PDF generation failed:", err);
@@ -475,6 +495,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   // --- Summary Tab Exports ---
 
   const downloadSummaryCSV = () => {
+    if (hasInvalidRange) { showToast(rangeErrorMessage, "error"); return; }
     if (employeeSummaries.length === 0) { showToast("No summary data to export.", "warning"); return; }
     setIsGenerating(true);
     setTimeout(() => {
@@ -487,7 +508,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
       const csvContent = 'data:text/csv;charset=utf-8,﻿' + headers.join(',') + '\n' + rows.join('\n');
       const link = document.createElement('a');
       link.setAttribute('href', encodeURI(csvContent));
-      link.setAttribute('download', `Grace Wood Industry_Employee_Summary_${startDate}_to_${endDate}.csv`);
+      link.setAttribute('download', getReportFilename(`Employee_Summary_${startDate}_to_${endDate}`, 'csv'));
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -496,6 +517,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
   };
 
   const downloadSummaryPDF = async () => {
+    if (hasInvalidRange) { showToast(rangeErrorMessage, "error"); return; }
     if (employeeSummaries.length === 0) { showToast("No summary data to export.", "warning"); return; }
     setIsGeneratingPDF(true);
     try {
@@ -613,7 +635,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         doc.text(`Page ${i} of ${totalPages}`, pageWidth - 14, pageHeight - 8, { align: 'right' });
       }
 
-      const savedPath = await downloadFile(`Grace Wood Industry_Employee_Summary_${startDate}_to_${endDate}.pdf`, doc.output('blob'), 'application/pdf');
+      const savedPath = await downloadFile(getReportFilename(`Employee_Summary_${startDate}_to_${endDate}`, 'pdf'), doc.output('blob'), 'application/pdf');
       showToast(savedPath ? `Saved to ${savedPath}` : 'PDF downloaded', 'success');
     } catch (err: any) {
       console.error("Summary PDF generation failed:", err);
@@ -684,15 +706,21 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                   <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-end-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">To</label><input id="reports-end-date" type="date" aria-label="Report period end date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={endDate} onChange={handleDateChange(setEndDate)} /></div>
                 </div>
               )}
+              {hasInvalidRange && (
+                <div role="alert" data-testid="reports-range-error" className="mt-2 flex items-start gap-2 p-3 bg-rose-50 border border-rose-100 rounded-xl text-rose-700">
+                  <AlertCircle size={14} className="mt-0.5 flex-shrink-0" />
+                  <p className="text-[10px] font-bold leading-relaxed">{rangeErrorMessage}</p>
+                </div>
+              )}
             </div>
 
             {/* Department Filter */}
             <div className="space-y-4">
               <div className="flex items-center justify-between px-1">
                 <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">Departments ({selectedDepts.length}/{dbDepartments.length})</p>
-                <div className="flex gap-4">
-                  <button onClick={() => setSelectedDepts(dbDepartments)} className="text-[9px] font-semibold uppercase text-indigo-600 hover:underline">Select All</button>
-                  <button onClick={() => setSelectedDepts([])} className="text-[9px] font-semibold uppercase text-rose-500 hover:underline">Clear All</button>
+                <div className="flex gap-2">
+                  <button onClick={() => setSelectedDepts(dbDepartments)} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-indigo-600 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
+                  <button onClick={() => setSelectedDepts([])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-rose-500 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
                 </div>
               </div>
               <div className="max-h-60 overflow-y-auto no-scrollbar grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-1 border border-slate-50 rounded-3xl py-4 bg-slate-50/30">
@@ -760,8 +788,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             {/* Summary Export Buttons */}
             <div className="pt-4 border-t border-slate-50 space-y-3">
               <div className="flex gap-3">
-                <button onClick={downloadSummaryCSV} disabled={isGenerating || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Summary</button>
-                <button onClick={downloadSummaryPDF} disabled={isGeneratingPDF || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Summary</button>
+                <button onClick={downloadSummaryCSV} disabled={isGenerating || hasInvalidRange || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Summary</button>
+                <button onClick={downloadSummaryPDF} disabled={isGeneratingPDF || hasInvalidRange || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Summary</button>
               </div>
             </div>
           </div>
@@ -818,8 +846,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             {/* Detail Export Buttons */}
             <div className="pt-4 border-t border-slate-50 space-y-3">
               <div className="flex gap-3">
-                <button onClick={downloadCSV} disabled={isGenerating || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Export</button>
-                <button onClick={downloadPDF} disabled={isGeneratingPDF || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-white text-slate-900 border border-slate-200 rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-md hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
+                <button onClick={downloadCSV} disabled={isGenerating || hasInvalidRange || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Export</button>
+                <button onClick={downloadPDF} disabled={isGeneratingPDF || hasInvalidRange || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-white text-slate-900 border border-slate-200 rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-md hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
               </div>
             </div>
           </div>
@@ -830,31 +858,39 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         <div className="report-preview-dark bg-[#0f172a] rounded-2xl p-8 text-white shadow-xl space-y-8 flex flex-col sticky top-24 h-fit animate-in zoom-in duration-700">
            <div className="flex-1 space-y-8">
              <div className="flex items-center justify-between"><h3 className="text-xl font-semibold flex items-center gap-3"><Search className="text-indigo-400" /> Live Preview</h3><div className="p-2 bg-white/10 rounded-xl"><RefreshCw size={16} className="text-slate-400" /></div></div>
-             <div className="p-8 bg-white/5 rounded-xl border border-white/10 text-center space-y-6">
-               <div><p className="text-[9px] font-semibold text-slate-400 uppercase tracking-[0.2em] mb-1">Employees</p><p className="text-6xl font-semibold text-white">{employeeSummaries.length}</p></div>
-               <div className="grid grid-cols-2 gap-2">
-                 {[
-                   { label: 'Present', count: employeeSummaries.reduce((s, e) => s + e.presentDays, 0), color: 'text-emerald-400' },
-                   { label: 'Absent', count: employeeSummaries.reduce((s, e) => s + e.absentDays, 0), color: 'text-rose-400' },
-                   { label: 'Late', count: employeeSummaries.reduce((s, e) => s + e.lateDays, 0), color: 'text-amber-400' },
-                   { label: 'Leave', count: employeeSummaries.reduce((s, e) => s + e.leaveDays, 0), color: 'text-blue-400' },
-                 ].map(stat => (
-                   <div key={stat.label} className="bg-white/5 rounded-xl p-3 text-center">
-                     <p className={`text-lg font-bold ${stat.color}`}>{stat.count}</p>
-                     <p className="text-[9px] uppercase tracking-wider text-slate-400">{stat.label}</p>
-                   </div>
-                 ))}
+             {hasInvalidRange && (
+               <div role="alert" data-testid="reports-preview-invalid" className="flex items-start gap-2 p-4 bg-rose-500/10 border border-rose-400/30 rounded-xl text-rose-300">
+                 <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+                 <p className="text-[10px] font-bold uppercase tracking-wider leading-relaxed">{rangeErrorMessage} The preview and exports are disabled until the range is corrected.</p>
                </div>
-               <div className="h-px bg-white/10 w-1/2 mx-auto"></div>
-               <div>
-                 <p className="text-[8px] font-semibold text-indigo-400 uppercase tracking-widest mb-1">Avg. Attendance</p>
-                 <p className="text-3xl font-bold text-white">
-                   {employeeSummaries.length > 0
-                     ? `${Math.round(employeeSummaries.reduce((s, e) => s + e.attendancePercentage, 0) / employeeSummaries.length)}%`
-                     : '—'}
-                 </p>
+             )}
+             {!hasInvalidRange && (
+               <div className="p-8 bg-white/5 rounded-xl border border-white/10 text-center space-y-6">
+                 <div><p className="text-[9px] font-semibold text-slate-400 uppercase tracking-[0.2em] mb-1">Employees</p><p className="text-6xl font-semibold text-white">{employeeSummaries.length}</p></div>
+                 <div className="grid grid-cols-2 gap-2">
+                   {[
+                     { label: 'Present', count: employeeSummaries.reduce((s, e) => s + e.presentDays, 0), color: 'text-emerald-400' },
+                     { label: 'Absent', count: employeeSummaries.reduce((s, e) => s + e.absentDays, 0), color: 'text-rose-400' },
+                     { label: 'Late', count: employeeSummaries.reduce((s, e) => s + e.lateDays, 0), color: 'text-amber-400' },
+                     { label: 'Leave', count: employeeSummaries.reduce((s, e) => s + e.leaveDays, 0), color: 'text-blue-400' },
+                   ].map(stat => (
+                     <div key={stat.label} className="bg-white/5 rounded-xl p-3 text-center">
+                       <p className={`text-lg font-bold ${stat.color}`}>{stat.count}</p>
+                       <p className="text-[9px] uppercase tracking-wider text-slate-400">{stat.label}</p>
+                     </div>
+                   ))}
+                 </div>
+                 <div className="h-px bg-white/10 w-1/2 mx-auto"></div>
+                 <div>
+                   <p className="text-[8px] font-semibold text-indigo-400 uppercase tracking-widest mb-1">Avg. Attendance</p>
+                   <p className="text-3xl font-bold text-white">
+                     {employeeSummaries.length > 0
+                       ? `${Math.round(employeeSummaries.reduce((s, e) => s + e.attendancePercentage, 0) / employeeSummaries.length)}%`
+                       : '—'}
+                   </p>
+                 </div>
                </div>
-             </div>
+             )}
              <div className="space-y-4">
                <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-widest text-slate-500"><Activity size={14} className="text-indigo-400" /> Report Scope</div>
                <div className="bg-slate-900 border border-white/10 rounded-3xl p-4 space-y-2">

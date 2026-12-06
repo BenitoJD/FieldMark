@@ -540,7 +540,10 @@ async function main(): Promise<void> {
   if (fs.existsSync(spaIndex)) {
     app.use(express.static(env.staticDir, { index: false, setHeaders: staticCacheControl }));
     app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/')) return next();
+      // API paths must fall through to the JSON 404 handler below. Check the
+      // bare '/api' too: startsWith('/api/') left GET /api returning the SPA
+      // shell with a 200, which broke every API client expecting JSON.
+      if (req.path === '/api' || req.path.startsWith('/api/')) return next();
       // The SPA shell must always revalidate: it references hashed bundles.
       res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(spaIndex);
@@ -598,11 +601,20 @@ async function main(): Promise<void> {
     if (code === '22P02' || code === '22007' || code === '22008') {
       return res.status(400).json({ error: 'Invalid identifier or date format' });
     }
+    // PostgreSQL integrity errors: map to proper 4xx statuses with a stable,
+    // non-leaking message (raw "violates not-null constraint …" text must never
+    // surface as a 500).
+    if (code === '23502') {
+      return res.status(400).json({ error: 'A required field is missing' });
+    }
+    if (code === '23503') {
+      return res.status(400).json({ error: 'A referenced record does not exist' });
+    }
     if (code === '23514') {
       return res.status(400).json({ error: 'Invalid value (database constraint)' });
     }
     if (code === '23505') {
-      return res.status(400).json({ error: 'A record with this unique value already exists' });
+      return res.status(409).json({ error: 'A record with this unique value already exists' });
     }
     // Honour an explicit err.status/err.statusCode (http-errors, body-parser,
     // upstream middleware). 4xx gets a generic message so library text never

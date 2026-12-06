@@ -1,10 +1,55 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound, orgTodayKey } from '../util';
+import { asyncHandler, badRequest, forbidden, notFound, orgTodayKey, textField } from '../util';
 
 const router = Router();
 router.use(requireAuth);
+
+const LEAVE_STATUSES = ['PENDING_MANAGER', 'PENDING_HR', 'APPROVED', 'REJECTED', 'CANCELLED'];
+const DEFAULT_LEAVE_TYPES = ['ANNUAL', 'CASUAL', 'SICK', 'MATERNITY', 'PATERNITY', 'EARNED', 'UNPAID'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Validate a real YYYY-MM-DD calendar date and return it unchanged. */
+function leaveDate(value: unknown, field: string): string {
+  const date = textField(value, field, { required: true, max: 10 });
+  if (!date || !DATE_RE.test(date)) throw badRequest(field + ' must be formatted YYYY-MM-DD');
+  const parsed = new Date(date + 'T00:00:00Z');
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw badRequest(field + ' is not a valid calendar date');
+  }
+  return date;
+}
+
+/** Leave types configured for the organisation (seed defaults as fallback). */
+async function allowedLeaveTypes(orgId: string): Promise<string[]> {
+  try {
+    const { rows } = await query(
+      "select value from settings where organization_id = $1 and key = 'leave_types' limit 1",
+      [orgId],
+    );
+    const parsed = rows[0]?.value ? JSON.parse(rows[0].value) : null;
+    if (Array.isArray(parsed)) {
+      const ids = parsed
+        .map((t: any) => String(t?.id ?? t?.value ?? t ?? '').trim())
+        .filter(Boolean);
+      if (ids.length > 0) return ids;
+    }
+  } catch { /* malformed setting: fall back to the seed list */ }
+  return DEFAULT_LEAVE_TYPES;
+}
+
+/** total_days must be positive, sane and in half-day increments (client step=0.5). */
+function validateTotalDays(value: unknown, field = 'total_days'): number {
+  const days = Number(value);
+  if (!Number.isFinite(days) || days <= 0 || days > 366) {
+    throw badRequest(field + ' must be a positive number (max 366)');
+  }
+  if (!Number.isInteger(days * 2)) {
+    throw badRequest(field + ' must be in half-day increments (e.g. 1, 1.5)');
+  }
+  return days;
+}
 
 const READABLE = `id, organization_id, employee_id, employee_name, line_manager_id, to_char(applied_date, 'YYYY-MM-DD') as applied_date,
                   to_char(start_date, 'YYYY-MM-DD') as start_date, to_char(end_date, 'YYYY-MM-DD') as end_date, total_days, type, reason, status, manager_remarks,
@@ -164,26 +209,45 @@ router.post('/', asyncHandler(async (req, res) => {
   if (!b.start_date || !b.end_date || !b.type) {
     throw badRequest('start_date, end_date and type are required');
   }
-  if (String(b.end_date) < String(b.start_date)) {
+  const startDate = leaveDate(b.start_date, 'start_date');
+  const endDate = leaveDate(b.end_date, 'end_date');
+  if (endDate < startDate) {
     throw badRequest('end_date cannot be before start_date');
   }
-  // A bogus total_days would corrupt leave balances downstream.
-  if (b.total_days !== undefined && b.total_days !== null) {
-    const days = Number(b.total_days);
-    if (!Number.isFinite(days) || days <= 0 || days > 366) {
-      throw badRequest('total_days must be a positive number (max 366)');
-    }
+  // Past-dated requests are rejected in the ORGANISATION's timezone (Asia/Kolkata
+  // for Grace Wood): a UTC "today" is a day behind for early-morning submissions.
+  const today = await orgTodayKey(orgId);
+  if (startDate < today) {
+    throw badRequest('start_date cannot be in the past — the earliest allowed date is ' + today);
   }
-  // Inclusive day count from the dates, used when the client omits total_days
+  const leaveTypes = await allowedLeaveTypes(orgId);
+  const leaveType = textField(b.type, 'type', { required: true, max: 60 })!;
+  if (!leaveTypes.includes(leaveType)) {
+    throw badRequest('type must be one of: ' + leaveTypes.join(', '));
+  }
+  // A bogus total_days would corrupt leave balances downstream; enforce sane,
+  // half-day granularity values (the client's admin form uses step=0.5).
   const computedDays = Math.round(
-    (new Date(String(b.end_date)).getTime() - new Date(String(b.start_date)).getTime()) / 86400000
+    (Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / 86400000
   ) + 1;
+  const totalDays = b.total_days !== undefined && b.total_days !== null
+    ? validateTotalDays(b.total_days)
+    : validateTotalDays(computedDays);
+  const reason = textField(b.reason, 'reason', { max: 1000 });
+  // Admin "Create Leave" sends approver_remarks; the generic create path used to
+  // silently drop it so the HR view showed an empty remarks field. Persist it.
+  const approverRemarks = textField(b.approver_remarks, 'approver_remarks', { max: 1000 });
+  const managerRemarks = textField(b.manager_remarks, 'manager_remarks', { max: 1000 });
 
   // Initial status: per-department workflow decides whether HR or the line
   // manager approves first; fall back to PENDING_HR without a manager.
   let status = 'PENDING_MANAGER';
   if (ADMIN_OR_HR.includes(user.role) && b.status) {
-    status = String(b.status);
+    const requested = String(b.status);
+    if (!LEAVE_STATUSES.includes(requested)) {
+      throw badRequest('status must be one of: ' + LEAVE_STATUSES.join(', '));
+    }
+    status = requested;
   } else if (!subject.lineManagerId) {
     status = 'PENDING_HR';
   } else {
@@ -203,31 +267,33 @@ router.post('/', asyncHandler(async (req, res) => {
     : {};
   // applied_date defaults to TODAY in the organization's timezone (a UTC date
   // would be a day behind for late-night / early-morning submissions).
-  const appliedDate = b.applied_date ?? await orgTodayKey(orgId);
+  const appliedDate = b.applied_date ? leaveDate(b.applied_date, 'applied_date') : await orgTodayKey(orgId);
   const { rows } = await query(
     `insert into leaves
        (organization_id, employee_id, employee_name, line_manager_id, applied_date,
-        start_date, end_date, total_days, type, reason, status, decided_by, decided_by_name, decided_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        start_date, end_date, total_days, type, reason, status, manager_remarks, approver_remarks,
+        decided_by, decided_by_name, decided_at)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
      returning ${READABLE}`,
     [
       orgId, subject.id, subject.name, subject.lineManagerId ?? null,
       appliedDate,
-      b.start_date, b.end_date, b.total_days ?? computedDays, b.type,
-      b.reason ?? null, status, stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
+      startDate, endDate, totalDays, leaveType,
+      reason, status, managerRemarks, approverRemarks,
+      stamps.decided_by ?? null, stamps.decided_by_name ?? null, stamps.decided_at ?? null,
     ],
   );
   const created = rows[0];
   // In-app notifications: the approver is told a request is waiting; an
   // ADMIN/HR filing a pre-decided request notifies the requester.
   if (['PENDING_MANAGER', 'PENDING_HR'].includes(status)) {
-    await notifyLeaveApprovers(orgId, user.id, subject, status, created, String(b.type));
+    await notifyLeaveApprovers(orgId, user.id, subject, status, created, leaveType);
   } else if (['APPROVED', 'REJECTED'].includes(status) && subject.id !== user.id) {
     await notifyLeave(
       orgId,
       subject.id,
       'Leave request ' + String(status).toLowerCase(),
-      'Your ' + String(b.type) + ' leave from ' + created.start_date + ' to ' + created.end_date +
+      'Your ' + leaveType + ' leave from ' + created.start_date + ' to ' + created.end_date +
         ' was ' + String(status).toLowerCase() + ' by ' + (user.name ?? 'your approver') + '.',
       created.id,
     );
@@ -253,12 +319,33 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const leave = current[0];
   if (!leave) throw notFound('Leave request not found');
 
-  // Plain field edit (ADMIN/HR corrections only)
+  // Plain field edit (ADMIN/HR corrections only). A non-privileged caller is
+  // an authorization failure (403), not a malformed request (400).
   if (b.employee_id !== undefined || b.start_date !== undefined || b.end_date !== undefined || b.type !== undefined) {
-    if (!ADMIN_OR_HR.includes(user.role)) throw badRequest('Only ADMIN/HR can edit leave details');
+    if (!ADMIN_OR_HR.includes(user.role)) throw forbidden('Only ADMIN/HR can edit leave details');
     const values: Record<string, unknown> = {};
     for (const col of ['employee_id', 'employee_name', 'start_date', 'end_date', 'total_days', 'type', 'reason', 'status', 'manager_remarks', 'approver_remarks']) {
-      if (b[col] !== undefined) values[col] = b[col];
+      if (b[col] !== undefined && b[col] !== null) values[col] = b[col];
+    }
+    if (values.start_date !== undefined) values.start_date = leaveDate(values.start_date, 'start_date');
+    if (values.end_date !== undefined) values.end_date = leaveDate(values.end_date, 'end_date');
+    const nextStart = String(values.start_date ?? leave.start_date);
+    const nextEnd = String(values.end_date ?? leave.end_date);
+    if (nextEnd < nextStart) throw badRequest('end_date cannot be before start_date');
+    if (values.type !== undefined) {
+      const leaveTypes = await allowedLeaveTypes(orgId);
+      const type = textField(values.type, 'type', { required: true, max: 60 })!;
+      if (!leaveTypes.includes(type)) throw badRequest('type must be one of: ' + leaveTypes.join(', '));
+      values.type = type;
+    }
+    if (values.total_days !== undefined) values.total_days = validateTotalDays(values.total_days);
+    if (values.reason !== undefined) values.reason = textField(values.reason, 'reason', { max: 1000 });
+    if (values.manager_remarks !== undefined) values.manager_remarks = textField(values.manager_remarks, 'manager_remarks', { max: 1000 });
+    if (values.approver_remarks !== undefined) values.approver_remarks = textField(values.approver_remarks, 'approver_remarks', { max: 1000 });
+    if (values.status !== undefined) {
+      const next = String(values.status);
+      if (!LEAVE_STATUSES.includes(next)) throw badRequest('status must be one of: ' + LEAVE_STATUSES.join(', '));
+      values.status = next;
     }
     const keys = Object.keys(values);
     if (keys.length === 0) throw badRequest('Empty payload');
@@ -290,7 +377,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const isSelfCancel = nextStatus === 'CANCELLED' && isOwnRequest && !isHrAdmin;
   let soleApproverSelfDecision = false;
   if (isOwnRequest && !isSelfCancel) {
-    if (!isHrAdmin) throw badRequest('You cannot decide on your own leave request');
+    if (!isHrAdmin) throw forbidden('You cannot decide on your own leave request');
     const waitingForBoss =
       leave.status === 'PENDING_MANAGER' &&
       !!leave.line_manager_id &&
@@ -311,6 +398,12 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     soleApproverSelfDecision = true;
   }
 
+  // A plain EMPLOYEE may only ever cancel their own pending request; anything
+  // else is an authorization failure, not a bad request (403, not 400).
+  if (!isHrAdmin && !isManagerial && !isSelfCancel) {
+    throw forbidden('Only ADMIN, HR or the employee’s line manager can decide leave requests');
+  }
+
   const isLineManagerOfRequest =
     isManagerial && leave.status === 'PENDING_MANAGER' && leave.line_manager_id === user.id;
 
@@ -325,7 +418,15 @@ router.patch('/:id', asyncHandler(async (req, res) => {
       ['PENDING_HR', 'PENDING_MANAGER'].includes(leave.status)) ||
     (isHrAdmin && ['PENDING_MANAGER', 'PENDING_HR'].includes(nextStatus));
 
-  if (!allowed) throw badRequest(`Cannot move request from ${leave.status} to ${nextStatus}`);
+  if (!allowed) {
+    // A manager acting on someone who is not their direct report is a role
+    // authorization failure; an allowed actor choosing an invalid transition
+    // is a state error (400).
+    if (isManagerial && !isLineManagerOfRequest) {
+      throw forbidden('You can only decide leave requests for your direct reports');
+    }
+    throw badRequest(`Cannot move request from ${leave.status} to ${nextStatus}`);
+  }
 
   const stamps: Record<string, unknown> = { status: nextStatus };
   if (['APPROVED', 'REJECTED'].includes(nextStatus)) {
@@ -333,18 +434,27 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     stamps.decided_by_name = user.name;
     stamps.decided_at = new Date().toISOString();
     // The frontend sends the decision text as approver_remarks (and mirrors it
-    // into manager_remarks on rejection so either view shows it). Persist both.
-    stamps.approver_remarks = b.approver_remarks ?? b.manager_remarks ?? b.remarks ?? null;
+    // into manager_remarks on rejection so either view shows it). Persist both
+    // (length-capped like every other free-text field).
+    stamps.approver_remarks = textField(
+      b.approver_remarks ?? b.manager_remarks ?? b.remarks,
+      'approver_remarks',
+      { max: 1000 },
+    );
     if (soleApproverSelfDecision && !String(stamps.approver_remarks ?? '').trim()) {
       stamps.approver_remarks = 'Self-verified — no other active HR or admin in the organization.';
     }
     if (nextStatus === 'REJECTED') {
-      stamps.manager_remarks = b.manager_remarks ?? b.approver_remarks ?? b.remarks ?? null;
+      stamps.manager_remarks = textField(
+        b.manager_remarks ?? b.approver_remarks ?? b.remarks,
+        'manager_remarks',
+        { max: 1000 },
+      );
     } else if (b.manager_remarks !== undefined) {
-      stamps.manager_remarks = b.manager_remarks;
+      stamps.manager_remarks = textField(b.manager_remarks, 'manager_remarks', { max: 1000 });
     }
   } else {
-    stamps.manager_remarks = b.manager_remarks ?? null;
+    stamps.manager_remarks = textField(b.manager_remarks, 'manager_remarks', { max: 1000 });
   }
 
   const keys = Object.keys(stamps);

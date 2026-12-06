@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
+import { writeAudit, auditSnapshot } from '../audit';
 
 const router = Router();
 router.use(requireAuth);
@@ -123,6 +124,10 @@ router.post('/', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
   const b = req.body ?? {};
   if (!b.date) throw badRequest('date is required');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) {
+    throw badRequest('date must be formatted YYYY-MM-DD');
+  }
+  const remarks = textField(b.remarks, 'remarks', { max: 1000 });
 
   // Resolve the subject: self by default; ADMIN/HR may act on behalf of a
   // colleague by passing their profile id (UUID) or their employee code.
@@ -166,6 +171,26 @@ router.post('/', asyncHandler(async (req, res) => {
       return res.status(409).json({ error: 'Duplicate punch — already recorded' });
     }
   }
+  // Open-session guard: a stale tab (or a re-delivered offline punch) must not
+  // open a second concurrent session. The replay guard above only catches the
+  // exact same check-in instant; a punch one minute later used to create a
+  // second row with check_out NULL. Reject a new CHECK-IN while a session is
+  // already open for the same workday (completed/correction rows stay allowed).
+  if (b.check_in && !b.check_out) {
+    // Only real check-in sessions count: a manual ABSENT/LEAVE row also has
+    // check_out NULL but is not an open work session and must not block a
+    // legitimate check-in later that day.
+    const open = await query(
+      `select id from attendance
+       where organization_id = $1 and profile_id = $2 and date = $3::date
+         and check_in is not null and check_out is null
+       limit 1`,
+      [orgId, subject.id, b.date],
+    );
+    if (open.rows[0]) {
+      throw conflict('An attendance session is already open for this day — check out before checking in again');
+    }
+  }
   const { rows } = await query(
     `insert into attendance
        (organization_id, profile_id, employee_id, employee_name, date, check_in, check_out,
@@ -177,7 +202,7 @@ router.post('/', asyncHandler(async (req, res) => {
       b.date, b.check_in ?? null, b.check_out ?? null,
       status, b.duty_type ?? null, b.location ?? null,
       b.latitude ?? null, b.longitude ?? null, b.selfie ?? null,
-      b.remarks ?? null, b.reconcile ?? false,
+      remarks ?? null, b.reconcile ?? false,
     ],
   );
   const record = rows[0];
@@ -227,10 +252,23 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   for (const col of writable) {
     if (b[col] !== undefined) values[col] = b[col];
   }
+  if (values.remarks !== undefined) {
+    values.remarks = textField(values.remarks, 'remarks', { max: 1000 });
+  }
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('Empty payload');
 
   const isPrivileged = ADMIN_OR_HR.includes(user.role);
+  // Snapshot the old row first: the audit trail must contain what changed
+  // (attendance corrections/deletes previously left no audit_logs row at all).
+  const { rows: beforeRows } = await query(
+    `select ${READABLE} from attendance a where a.id = $1 and a.organization_id = $2 limit 1`,
+    [req.params.id, orgId],
+  );
+  const before = beforeRows[0];
+  if (!before) throw notFound('Record not found or not yours');
+  if (!isPrivileged && before.profile_id !== user.id) throw notFound('Record not found or not yours');
+
   // Params: $1 id, $2 org, [$3 profile when non-privileged], values after.
   const valStart = isPrivileged ? 3 : 4;
   const setSql = keys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
@@ -242,6 +280,14 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     ...keys.map(k => values[k]),
   ]);
   if (rows.length === 0) throw notFound('Record not found or not yours');
+  await writeAudit(
+    user,
+    'attendance',
+    req.params.id,
+    'UPDATE',
+    auditSnapshot(before),
+    auditSnapshot(rows[0]),
+  );
   res.json({ data: rows[0] });
 }));
 
@@ -250,11 +296,18 @@ router.patch('/:id', asyncHandler(async (req, res) => {
  */
 router.delete('/:id', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
+  const { rows: beforeRows } = await query(
+    `select ${READABLE} from attendance a where a.id = $1 and a.organization_id = $2 limit 1`,
+    [req.params.id, orgId],
+  );
+  const before = beforeRows[0];
+  if (!before) throw notFound('Record not found');
   const { rowCount } = await query(
     'delete from attendance where id = $1 and organization_id = $2',
     [req.params.id, orgId],
   );
   if (rowCount === 0) throw notFound('Record not found');
+  await writeAudit(req.user, 'attendance', req.params.id, 'DELETE', auditSnapshot(before), null);
   res.json({ success: true });
 }));
 

@@ -162,8 +162,9 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
     try {
       const punchTime = currentTimeHM();
       const today = todayYMD();
+      const isCheckOut = !!activeRecord && !activeRecord.checkOut;
 
-      if (activeRecord && !activeRecord.checkOut) {
+      if (isCheckOut) {
         // Clock Out
         await hrService.updateAttendance(activeRecord.id, {
           checkOut: punchTime,
@@ -205,6 +206,10 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
       }
       
       setStatus('success');
+      // Explicit confirmation for a successful online punch. The "Verified"
+      // overlay carries the camera/location verification, but users also need
+      // the same status feedback every other write flow gives.
+      showToast(isCheckOut ? 'Checked out successfully.' : 'Checked in successfully.', 'success');
       await refreshData();
       
       // Auto-close after success
@@ -231,8 +236,17 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         return;
       }
 
-      console.error(err);
       setStatus('idle');
+      const httpStatus = typeof err?.status === 'number' ? err.status : undefined;
+      if (httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500) {
+        // A 4xx is a deterministic rejection (duplicate punch, validation,
+        // permission). Show the server's own message instead of the generic
+        // "try again" text — retrying will never succeed.
+        console.warn('[Attendance] Punch rejected by server:', httpStatus, err?.message);
+        showToast(err?.message || 'Attendance punch was rejected. Please check your details and try again.', 'error');
+        return;
+      }
+      console.error(err);
       showToast("Failed to submit attendance. Please try again.", "error");
     }
   };

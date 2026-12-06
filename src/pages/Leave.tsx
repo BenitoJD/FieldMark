@@ -82,7 +82,12 @@ const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
 
-      {/* Subscription Warning */}
+      {/* Page heading: modules below start at h2 so the outline stays h1 > h2 > h3. */}
+      <div>
+        <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">Leave &amp; Time Off</h1>
+        <p className="text-sm text-slate-500 font-medium">Apply for leave, track balances and review approvals</p>
+      </div>
+
       {/* 1. Global Guidelines Display */}
       <LeaveGuidelines role={user.role} />
 

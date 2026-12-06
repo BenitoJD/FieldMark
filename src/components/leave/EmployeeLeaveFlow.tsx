@@ -7,6 +7,7 @@ import { hrService } from '../../services/hrService';
 import HelpButton from '../onboarding/HelpButton';
 import { LeaveBalance, LeaveRequest, Holiday, AppConfig, Shift, CustomLeaveType } from '../../types';
 import { DEFAULT_LEAVE_TYPES } from '../../constants';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 interface Props {
   user: any;
@@ -42,6 +43,8 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
   const [calculatedDays, setCalculatedDays] = useState(0);
   const [calculationDetails, setCalculationDetails] = useState<string>('');
   const [leaveTypes, setLeaveTypes] = useState<CustomLeaveType[]>(DEFAULT_LEAVE_TYPES);
+
+  const dialog = useDialogA11y({ open: showForm, onClose: () => setShowForm(false) });
 
   useEffect(() => {
     if (initialOpen) {
@@ -214,9 +217,9 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
 
       {showForm && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <h3 className="text-xl font-semibold uppercase tracking-tight">Submit Leave</h3>
+              <h2 id={dialog.titleId} className="text-xl font-semibold uppercase tracking-tight">Submit Leave</h2>
               <button onClick={() => setShowForm(false)} aria-label="Close leave form" title="Close"><X size={28} /></button>
             </div>
             <form onSubmit={handleSubmit} className="p-10 space-y-8">

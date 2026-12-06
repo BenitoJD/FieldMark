@@ -1,0 +1,116 @@
+ M server/src/auth.ts
+ M server/src/db/init.sql
+ M server/src/index.ts
+ M server/src/routes/attendance.routes.ts
+ M server/src/routes/employees.routes.ts
+ M server/src/routes/leaves.routes.ts
+ M server/src/routes/notifications.routes.ts
+ M server/src/routes/resources.routes.ts
+ M server/src/routes/uploads.routes.ts
+ M server/src/util.ts
+ M src/App.tsx
+ M src/components/Sidebar.tsx
+ M src/components/admin/AdminVerificationPanel.tsx
+ M src/components/announcements/AnnouncementCard.tsx
+ M src/components/announcements/AnnouncementFormModal.tsx
+ M src/components/attendance/LocationDisplay.tsx
+ M src/components/common/ConfirmHost.tsx
+ M src/components/dashboard/AdminDashboard.tsx
+ M src/components/dashboard/AnnouncementWidget.tsx
+ M src/components/dashboard/EmployeeDashboard.tsx
+ M src/components/dashboard/ManagerDashboard.tsx
+ M src/components/leave/AdminAllLeaves.tsx
+ M src/components/leave/AdminLeaveFlow.tsx
+ M src/components/leave/AdminLeaveFormModal.tsx
+ M src/components/leave/EmployeeLeaveFlow.tsx
+ M src/components/leave/EmployeeLeaveModule.tsx
+ M src/components/leave/HRLeaveModule.tsx
+ M src/components/leave/LeaveGuidelines.tsx
+ M src/components/leave/ManagerLeaveFlow.tsx
+ M src/components/leave/ManagerialLeaveModule.tsx
+ M src/components/notifications/AdminNotificationFormModal.tsx
+ M src/components/notifications/NotificationBell.tsx
+ M src/components/onboarding/HelpButton.tsx
+ M src/components/onboarding/SetupChecklist.tsx
+ M src/components/review/AdminReviewFormModal.tsx
+ M src/components/review/HRReviewModule.tsx
+ M src/components/search/SearchDialog.tsx
+ M src/components/settings/ThemeSelector.tsx
+ M src/context/ToastContext.tsx
+ M src/hooks/attendance/useAttendance.ts
+ M src/layouts/MainLayout.tsx
+ M src/pages/AdminNotifications.tsx
+ M src/pages/Announcements.tsx
+ M src/pages/Attendance.tsx
+ M src/pages/AttendanceLogs.tsx
+ M src/pages/EmployeeDirectory.tsx
+ M src/pages/Leave.tsx
+ M src/pages/Login.tsx
+ M src/pages/Organization.tsx
+ M src/pages/PerformanceReview.tsx
+ M src/pages/Reports.tsx
+ M src/services/api.ts
+ M src/services/attendance.service.ts
+ M src/services/notification.service.ts
+ M src/utils/attendanceUtils.ts
+?? reports/e2e/
+?? reports/fixes/
+?? server/src/audit.ts
+?? src/hooks/useDialogA11y.ts
+--- diffstat ---
+ server/src/auth.ts                                 |  23 +-
+ server/src/db/init.sql                             |  28 +++
+ server/src/index.ts                                |  16 +-
+ server/src/routes/attendance.routes.ts             |  57 ++++-
+ server/src/routes/employees.routes.ts              | 144 ++++++++---
+ server/src/routes/leaves.routes.ts                 | 166 ++++++++++---
+ server/src/routes/notifications.routes.ts          |  93 ++++++--
+ server/src/routes/resources.routes.ts              | 265 ++++++++++++++++++++-
+ server/src/routes/uploads.routes.ts                |  10 +-
+ server/src/util.ts                                 |  92 +++++++
+ src/App.tsx                                        |  31 +++
+ src/components/Sidebar.tsx                         |   6 +-
+ src/components/admin/AdminVerificationPanel.tsx    |  68 +++---
+ src/components/announcements/AnnouncementCard.tsx  |   2 +-
+ .../announcements/AnnouncementFormModal.tsx        |  26 +-
+ src/components/attendance/LocationDisplay.tsx      |  12 +-
+ src/components/common/ConfirmHost.tsx              |  19 +-
+ src/components/dashboard/AdminDashboard.tsx        |  12 +-
+ src/components/dashboard/AnnouncementWidget.tsx    |   2 +-
+ src/components/dashboard/EmployeeDashboard.tsx     |   9 +-
+ src/components/dashboard/ManagerDashboard.tsx      |  12 +-
+ src/components/leave/AdminAllLeaves.tsx            |  20 +-
+ src/components/leave/AdminLeaveFlow.tsx            |   7 +-
+ src/components/leave/AdminLeaveFormModal.tsx       |  10 +-
+ src/components/leave/EmployeeLeaveFlow.tsx         |   7 +-
+ src/components/leave/EmployeeLeaveModule.tsx       |  43 +++-
+ src/components/leave/HRLeaveModule.tsx             |   9 +-
+ src/components/leave/LeaveGuidelines.tsx           |   2 +-
+ src/components/leave/ManagerLeaveFlow.tsx          |   7 +-
+ src/components/leave/ManagerialLeaveModule.tsx     |   7 +-
+ .../notifications/AdminNotificationFormModal.tsx   |   7 +-
+ src/components/notifications/NotificationBell.tsx  |  52 +++-
+ src/components/onboarding/HelpButton.tsx           |  15 +-
+ src/components/onboarding/SetupChecklist.tsx       |   8 +-
+ src/components/review/AdminReviewFormModal.tsx     |   7 +-
+ src/components/review/HRReviewModule.tsx           |  10 +-
+ src/components/search/SearchDialog.tsx             |  66 ++++-
+ src/components/settings/ThemeSelector.tsx          |   2 +-
+ src/context/ToastContext.tsx                       |  81 ++++++-
+ src/hooks/attendance/useAttendance.ts              |  18 +-
+ src/layouts/MainLayout.tsx                         |  46 +++-
+ src/pages/AdminNotifications.tsx                   |   4 +-
+ src/pages/Announcements.tsx                        |  63 +++--
+ src/pages/Attendance.tsx                           |   4 +
+ src/pages/AttendanceLogs.tsx                       |  44 +++-
+ src/pages/EmployeeDirectory.tsx                    |  89 +++++--
+ src/pages/Leave.tsx                                |   7 +-
+ src/pages/Login.tsx                                |  54 ++++-
+ src/pages/Organization.tsx                         |  64 ++---
+ src/pages/PerformanceReview.tsx                    |   6 +
+ src/pages/Reports.tsx                              | 104 +++++---
+ src/services/api.ts                                |   5 +-
+ src/services/attendance.service.ts                 |  15 ++
+ src/services/notification.service.ts               |  11 +-
+ src/utils/attendanceUtils.ts                       |   4 +-
+ 55 files changed, 1619 insertions(+), 372 deletions(-)

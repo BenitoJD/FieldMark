@@ -7,6 +7,7 @@ import { teamLeaveRequests } from '../../utils/teamLeave';
 import { leaveDecisionLabel } from '../../utils/leaveApprovers';
 import { useToast } from '../../context/ToastContext';
 import HelpButton from '../onboarding/HelpButton';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 
 const STATUS_LABEL: Record<LeaveRequest['status'], string> = {
   PENDING_MANAGER: 'Awaiting manager',
@@ -36,6 +37,8 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
   const [showReview, setShowReview] = useState<LeaveRequest | null>(null);
   const [remarks, setRemarks] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const dialog = useDialogA11y({ open: showReview !== null, onClose: () => setShowReview(null) });
 
   // Pending = awaiting my decision. History = every other request from my team, in any status.
   const { pending: myPendingRequests, history } = teamLeaveRequests(requests, user.id, employees, teams);
@@ -127,9 +130,9 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
 
       {showReview && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
             <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><UserCheck size={20}/><h3 className="text-lg font-semibold uppercase tracking-tight">Evaluate Request</h3></div>
+              <div className="flex items-center gap-3"><UserCheck size={20}/><h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Evaluate Request</h2></div>
               <button onClick={() => setShowReview(null)} aria-label="Close review request" title="Close"><X size={24} /></button>
             </div>
             <div className="p-8 space-y-6">

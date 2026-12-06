@@ -55,6 +55,16 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+
+  const closePanel = (restoreFocus: boolean) => {
+    setIsOpen(false);
+    setShowPrefs(false);
+    if (restoreFocus) {
+      window.requestAnimationFrame(() => bellRef.current?.focus());
+    }
+  };
 
   // Close on outside click
   useEffect(() => {
@@ -69,14 +79,25 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
     return () => document.removeEventListener('mousedown', handleClick);
   }, [isOpen]);
 
-  // Close on Escape
+  // Escape closes the panel and returns focus to the bell (keyboard pattern).
   useEffect(() => {
     if (!isOpen) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { setIsOpen(false); setShowPrefs(false); }
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        closePanel(true);
+      }
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
+  }, [isOpen]);
+
+  // Move focus into the panel when it opens: keyboard and screen-reader users
+  // should land on the dialog content instead of guessing where it appeared.
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = window.setTimeout(() => panelRef.current?.focus({ preventScroll: true }), 0);
+    return () => window.clearTimeout(timer);
   }, [isOpen]);
 
   const handleNotificationClick = async (notification: AppNotification) => {
@@ -108,13 +129,18 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button */}
       <button
+        ref={bellRef}
         onClick={() => { setIsOpen(!isOpen); if (isOpen) setShowPrefs(false); }}
-        className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all relative"
+        className="p-2.5 rounded-xl text-slate-500 hover:text-primary hover:bg-slate-100 transition-all relative focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         title="Notifications"
+        aria-label={'Notifications' + (unreadCount > 0 ? ', ' + unreadCount + ' unread' : '')}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-controls="notification-panel"
       >
-        <Bell size={20} />
+        <Bell size={20} aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-rose-500 text-white text-[10px] font-bold px-1 leading-none">
+          <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-rose-500 text-white text-[10px] font-bold px-1 leading-none">
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
@@ -122,7 +148,14 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden">
+        <div
+          id="notification-panel"
+          ref={panelRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-label={showPrefs ? 'Notification preferences' : 'Notifications'}
+          className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden focus:outline-none"
+        >
           {showPrefs ? (
             <>
               {/* Preferences Header */}
@@ -130,7 +163,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
                 <button onClick={() => setShowPrefs(false)} aria-label="Back to notifications" title="Back" className="p-1 rounded-lg hover:bg-slate-100 transition-colors">
                   <ArrowLeft size={16} className="text-slate-500" />
                 </button>
-                <h3 className="font-semibold text-sm text-slate-800">Notification Preferences</h3>
+                <h2 className="font-semibold text-sm text-slate-800">Notification Preferences</h2>
               </div>
 
               {/* Preferences Content */}
@@ -180,7 +213,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
             <>
               {/* Notification Header */}
               <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-                <h3 className="font-semibold text-sm text-slate-800">Notifications</h3>
+                <h2 className="font-semibold text-sm text-slate-800">Notifications</h2>
                 <div className="flex items-center gap-2">
                   {unreadCount > 0 && (
                     <button
@@ -193,8 +226,9 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
                   )}
                   <button
                     onClick={() => setShowPrefs(true)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 transition-all"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                     title="Notification Preferences"
+                    aria-label="Notification preferences"
                   >
                     <Settings size={14} />
                   </button>

@@ -224,7 +224,10 @@ export async function getSelfieUrl(recordId: string, _expiresIn = 3600): Promise
 export function buildUserFromProfile(profile: any): import('../types').User {
   return {
     id: profile.id,
-    employeeId: profile.employee_id || '',
+    // /api/auth returns camelCase (employeeId) while raw profiles rows use
+    // snake_case (employee_id). Accept both so the signed-in user always gets
+    // their GW-#### code (the audit modal renders this for "ID: ...").
+    employeeId: profile.employeeId || profile.employee_id || '',
     name: profile.name || 'User',
     email: profile.email || '',
     role: (profile.role || 'EMPLOYEE').toString().toUpperCase() as any,

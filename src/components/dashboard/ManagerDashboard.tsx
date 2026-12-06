@@ -26,6 +26,7 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
         onNavigate={onNavigate} 
       />
 
+      <h2 className="sr-only">Dashboard summary</h2>
       <DashboardStats 
         leaveUsed={data.leaveUsed} 
         upcomingHoliday={data.upcomingHoliday} 
@@ -69,16 +70,17 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
           </div>
 
           {/* Team Directory Shortcut */}
-          <div 
-            className={`bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between transition-all cursor-pointer hover:bg-slate-50`} 
+          <button
+            type="button"
+            className="w-full text-left bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between transition-all cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             onClick={() => onNavigate('employees')}
           >
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
-                <Users size={24} />
+                <Users size={24} aria-hidden="true" />
               </div>
               <div>
-                <h4 className="font-semibold text-slate-900 leading-none">Team Directory</h4>
+                <span className="block font-semibold text-slate-900 leading-none">Team Directory</span>
                 <p className="text-[10px] font-bold text-slate-400 uppercase mt-1">
                   {data.teamInfo?.name || data.freshUser.department}
                 </p>
@@ -88,7 +90,7 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
               <p className="text-xs font-semibold text-emerald-600">{data.activeTeamMembers} Active</p>
               <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest">Out of {data.teamMembersCount}</p>
             </div>
-          </div>
+          </button>
 
           {/* Announcements Widget */}
           <AnnouncementWidget user={data.freshUser} onNavigate={onNavigate} />
