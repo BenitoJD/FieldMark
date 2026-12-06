@@ -161,7 +161,9 @@ function makeResourceRouter(def: ResourceDef): Router {
     // Per-resource validation (types/lengths/FKs/status enums) BEFORE touching
     // PostgreSQL, so bad input is a clean 400 instead of a raw 23502/23503 500.
     await validateResourceBody(def, req.user!, req.body ?? {}, 'create', null);
-    if (def.beforeWrite) await def.beforeWrite({ ...req.body }, null);
+    // Pass the real body: normalize hooks (e.g. the shift default rule) may
+    // promote a value that must be inserted, unlike a throwaway copy.
+    if (def.beforeWrite) await def.beforeWrite(req.body ?? {}, null);
     const values: Record<string, unknown> = { organization_id: orgId };
     for (const col of def.writable) {
       if (req.body?.[col] !== undefined) {
@@ -278,16 +280,26 @@ export const shiftsRouter = makeResourceRouter({
     }
   },
   beforeWrite: async (values, id) => {
+    // Creating the very first shift on a fresh organization: there is no
+    // default yet, so the first shift *becomes* the default. Previously the
+    // "at least one default" invariant rejected the first UI-created shift
+    // when the admin left "Set as Default Shift" unchecked.
+    if (id === null && values.is_default !== true) {
+      const { rows } = await query('select count(*)::int as count from shifts');
+      if (rows[0].count === 0) values.is_default = true;
+    }
     if (values.is_default === true) {
       await query("update shifts set is_default = false where is_default = true and id <> $1::uuid", [id ?? '00000000-0000-0000-0000-000000000000']);
     }
-    // Invariant: the organization always keeps one default shift.
+    // Invariant: while shifts exist, one of them must stay the default.
     if (values.is_default === false) {
       const { rows } = await query(
-        'select count(*)::int as count from shifts where is_default = true and id <> $1::uuid',
+        'select count(*)::int as total, count(*) filter (where is_default = true)::int as defaults from shifts where id <> $1::uuid',
         [id ?? '00000000-0000-0000-0000-000000000000']
       );
-      if (rows[0].count === 0) throw badRequest('At least one default shift is required');
+      if (rows[0].total > 0 && rows[0].defaults === 0) {
+        throw badRequest('At least one default shift is required — set another shift as default first');
+      }
     }
   },
   writable: ['name', 'start_time', 'end_time', 'late_grace_period', 'early_out_grace_period',
