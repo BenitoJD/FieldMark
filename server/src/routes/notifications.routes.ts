@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query, getOrgId, pool } from '../db';
+import { query, getOrgId, withTransaction } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
 import { asyncHandler, badRequest, notFound, forbidden, jsonbField, textField } from '../util';
 
@@ -131,9 +131,10 @@ router.post('/bulk', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) 
   if (missing.length > 0) throw badRequest(`Unknown recipient(s): ${missing.join(', ')}`);
 
   const inserted: any[] = [];
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  // withTransaction() (not a raw pool client) so the statement runs with the
+  // request's audit context: each notification INSERT is attributed to the
+  // admin/HR user who sent the bulk message.
+  await withTransaction(async (client) => {
     for (const userId of userIds) {
       const { rows } = await client.query(
         `insert into notifications (organization_id, user_id, type, title, message, priority,
@@ -145,13 +146,7 @@ router.post('/bulk', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) 
       );
       inserted.push(rows[0]);
     }
-    await client.query('COMMIT');
-  } catch (e) {
-    await client.query('ROLLBACK');
-    throw e;
-  } finally {
-    client.release();
-  }
+  });
   res.status(201).json({ data: inserted });
 }));
 

@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { NextFunction, Request, Response, Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db';
 import { signAccessToken, signRefreshToken, verifyToken, revokeToken, isTokenRevoked, requireAuth, JwtPayload, AuthUser } from '../auth';
-import { asyncHandler, badRequest, unauthorized, loginGuard, noteLoginFailure, clearLoginFailures } from '../util';
+import { asyncHandler, badRequest, unauthorized, loginLockStatus, respondLoginLocked, noteLoginFailure, clearLoginFailures } from '../util';
+import { recordAuditEvent, writeAuditEvent } from '../audit';
 
 const router = Router();
 
@@ -85,11 +86,45 @@ async function loadUser(id: string): Promise<AuthUser | null> {
   } : null;
 }
 
+/** Lower-cased email from the request body, if present (never the password). */
+function attemptedEmail(req: Request): string | null {
+  const value = (req.body ?? {}).email;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim().toLowerCase();
+  return trimmed.length > 0 ? trimmed.slice(0, 254) : null;
+}
+
+/**
+ * Login-lockout gate: records LOGIN_LOCKED (the security event an admin must
+ * see after a brute-force burst) and then answers 429 exactly like the shared
+ * loginGuard() middleware did. Kept separate from loginGuard because the audit
+ * writer is a database operation that middleware should not depend on.
+ */
+const loginLockoutGate = (req: Request, res: Response, next: NextFunction): void => {
+  const status = loginLockStatus(req);
+  if (!status.locked) return next();
+  const email = attemptedEmail(req);
+  recordAuditEvent({
+    action: 'LOGIN_LOCKED',
+    table: 'auth',
+    recordId: email ?? 'unknown',
+    actorEmail: email,
+    details: {
+      reason: 'too_many_failed_attempts',
+      failureCount: status.failureCount,
+      retryAfterSeconds: status.retryAfterSeconds,
+    },
+    req,
+  });
+  respondLoginLocked(res, status.retryAfterSeconds);
+};
+
 /**
  * POST /api/auth/login — email + password.
  * Rejects unverified, deactivated accounts and empty passwords.
+ * Every attempt (success or failure) is recorded as a semantic audit event.
  */
-router.post('/login', loginGuard, asyncHandler(async (req, res) => {
+router.post('/login', loginLockoutGate, asyncHandler(async (req, res) => {
   const { email, password } = req.body ?? {};
   if (!email || !password) throw badRequest('Email and password are required');
 
@@ -99,28 +134,82 @@ router.post('/login', loginGuard, asyncHandler(async (req, res) => {
     [String(email).trim()],
   );
   const account = rows[0];
+  const attempted = attemptedEmail(req);
   if (!account || !account.password_hash) {
     noteLoginFailure(req);
+    await writeAuditEvent({
+      action: 'LOGIN_FAILED',
+      table: 'auth',
+      recordId: attempted ?? 'unknown',
+      actorEmail: attempted,
+      details: { reason: 'unknown_email', email: attempted },
+      req,
+    });
     throw unauthorized('Invalid email or password');
   }
   if (account.status === 'INACTIVE') {
     noteLoginFailure(req);
+    await writeAuditEvent({
+      action: 'LOGIN_FAILED',
+      table: 'auth',
+      recordId: account.id,
+      actorId: account.id,
+      actorEmail: account.email,
+      actorRole: account.role,
+      organizationId: account.organization_id ?? null,
+      details: { reason: 'account_inactive', email: account.email },
+      req,
+    });
     throw unauthorized('Account is deactivated. Contact your administrator.');
   }
   if (!account.verified) {
     noteLoginFailure(req);
+    await writeAuditEvent({
+      action: 'LOGIN_FAILED',
+      table: 'auth',
+      recordId: account.id,
+      actorId: account.id,
+      actorEmail: account.email,
+      actorRole: account.role,
+      organizationId: account.organization_id ?? null,
+      details: { reason: 'account_unverified', email: account.email },
+      req,
+    });
     throw unauthorized('Account is not verified. Contact your administrator.');
   }
 
   const ok = await bcrypt.compare(String(password), account.password_hash);
   if (!ok) {
     noteLoginFailure(req);
+    await writeAuditEvent({
+      action: 'LOGIN_FAILED',
+      table: 'auth',
+      recordId: account.id,
+      actorId: account.id,
+      actorEmail: account.email,
+      actorRole: account.role,
+      organizationId: account.organization_id ?? null,
+      details: { reason: 'bad_password', email: account.email },
+      req,
+    });
     throw unauthorized('Invalid email or password');
   }
   clearLoginFailures(req);
 
   const user = await loadUser(account.id);
   if (!user) throw unauthorized('Invalid email or password');
+
+  await writeAuditEvent({
+    action: 'LOGIN_SUCCESS',
+    table: 'auth',
+    recordId: account.id,
+    actorId: account.id,
+    actorEmail: account.email,
+    actorRole: account.role,
+    organizationId: account.organization_id ?? null,
+    details: { email: account.email, role: account.role },
+    req,
+  });
 
   // Full profile, so the first screen after login already shows the right
   // designation, department, team and manager.
@@ -142,14 +231,40 @@ router.post('/refresh', asyncHandler(async (req, res) => {
   try {
     payload = verifyToken(String(refreshToken));
   } catch {
+    recordAuditEvent({
+      action: 'LOGIN_FAILED', table: 'auth', recordId: 'refresh',
+      details: { reason: 'refresh_token_invalid' }, req,
+    });
     throw unauthorized('Invalid refresh token');
   }
-  if (payload.type !== 'refresh') throw unauthorized('Not a refresh token');
+  if (payload.type !== 'refresh') {
+    recordAuditEvent({
+      action: 'LOGIN_FAILED', table: 'auth', recordId: payload.sub ?? 'refresh',
+      actorId: payload.sub ?? null,
+      details: { reason: 'refresh_token_wrong_type' }, req,
+    });
+    throw unauthorized('Not a refresh token');
+  }
   // A revoked refresh token must never mint a new pair (logout / rotation).
-  if (await isTokenRevoked(payload.jti)) throw unauthorized('Refresh token has been revoked');
+  if (await isTokenRevoked(payload.jti)) {
+    recordAuditEvent({
+      action: 'LOGIN_FAILED', table: 'auth', recordId: payload.sub ?? 'refresh',
+      actorId: payload.sub ?? null,
+      details: { reason: 'refresh_token_revoked' }, req,
+    });
+    throw unauthorized('Refresh token has been revoked');
+  }
 
   const profile = await profileRow(payload.sub);
   if (!profile || profile.status === 'INACTIVE' || !profile.verified) {
+    recordAuditEvent({
+      action: 'LOGIN_FAILED', table: 'auth', recordId: payload.sub ?? 'refresh',
+      actorId: payload.sub ?? null,
+      actorEmail: profile?.email ?? null,
+      actorRole: profile?.role ?? null,
+      organizationId: profile?.organization_id ?? null,
+      details: { reason: 'refresh_account_unusable' }, req,
+    });
     throw unauthorized('Session cannot be refreshed');
   }
   const authUser = await loadUser(payload.sub);
@@ -225,6 +340,19 @@ router.post('/change-password', requireAuth, asyncHandler(async (req, res) => {
 
   const hash = await bcrypt.hash(String(newPassword), 10);
   await query('update profiles set password_hash = $1 where id = $2', [hash, req.user!.id]);
+  // Semantic event for the security timeline; the row trigger already recorded
+  // the profiles UPDATE (with password_hash redacted).
+  await writeAuditEvent({
+    action: 'PASSWORD_CHANGE',
+    table: 'profiles',
+    recordId: req.user!.id,
+    actorId: req.user!.id,
+    actorEmail: req.user!.email,
+    actorRole: req.user!.role,
+    organizationId: req.user!.organizationId,
+    details: { email: req.user!.email, self_service: true },
+    req,
+  });
   res.json({ success: true });
 }));
 
@@ -235,6 +363,16 @@ router.post('/change-password', requireAuth, asyncHandler(async (req, res) => {
  * of the 30-day refresh token cannot be replayed after sign-out.
  */
 router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
+  const revokedRefreshToken = (() => {
+    const refreshToken = req.body?.refreshToken;
+    if (!refreshToken) return false;
+    try {
+      const payload = verifyToken(String(refreshToken));
+      return payload.type === 'refresh' && payload.sub === req.user!.id;
+    } catch {
+      return false;
+    }
+  })();
   if (req.tokenPayload) await revokeToken(req.tokenPayload);
   const refreshToken = req.body?.refreshToken;
   if (refreshToken) {
@@ -246,6 +384,20 @@ router.post('/logout', requireAuth, asyncHandler(async (req, res) => {
       }
     } catch { /* malformed/expired refresh token: nothing to revoke */ }
   }
+  await writeAuditEvent({
+    action: 'LOGOUT',
+    table: 'auth',
+    recordId: req.user!.id,
+    actorId: req.user!.id,
+    actorEmail: req.user!.email,
+    actorRole: req.user!.role,
+    organizationId: req.user!.organizationId,
+    details: {
+      access_token_revoked: Boolean(req.tokenPayload?.jti),
+      refresh_token_revoked: revokedRefreshToken,
+    },
+    req,
+  });
   res.json({ success: true });
 }));
 

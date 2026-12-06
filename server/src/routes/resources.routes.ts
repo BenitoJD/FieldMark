@@ -3,7 +3,7 @@ import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
 import {
   asyncHandler, badRequest, notFound, forbidden,
-  jsonbParam, parseIntegerQuery, textField,
+  jsonbParam, textField,
 } from '../util';
 
 /**
@@ -530,19 +530,6 @@ export const reviewsRouter = makeResourceRouter({
   orderBy: 'created desc',
 });
 
-export const auditRouter = Router();
-auditRouter.use(requireAuth, requireRole(...ADMIN_OR_HR));
-auditRouter.get('/', asyncHandler(async (req, res) => {
-  const orgId = await getOrgId();
-  // limit/offset are validated (malformed/negative values are a 400; a huge
-  // limit is clamped) instead of reaching PostgreSQL as "LIMIT -1" and
-  // returning a raw 500 "LIMIT must not be negative".
-  const limit = parseIntegerQuery(req.query.limit, 'limit', 200, 1, 1000);
-  const offset = parseIntegerQuery(req.query.offset, 'offset', 0, 0, 1000000);
-  const { rows } = await query(
-    `select * from audit_logs where organization_id = $1
-      order by occurred_at desc limit $2 offset $3`,
-    [orgId, limit, offset],
-  );
-  res.json({ data: rows, limit, offset });
-}));
+// The audit API lives in ./audit.routes.ts (mounted at /api/audit): a unified
+// feed over every <table>_audit mirror plus the central semantic events. It is
+// read-only by construction — only GET handlers exist there.

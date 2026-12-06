@@ -409,3 +409,249 @@ create table if not exists revoked_tokens (
   created     timestamptz not null default now()
 );
 create index if not exists idx_revoked_tokens_expires on revoked_tokens(expires_at);
+
+-- ============================================================
+-- AUDIT TRAIL v2 — semantic event columns + per-table audit mirrors
+-- ============================================================
+-- Two complementary layers:
+--   1. audit_logs (defined above) — CENTRAL, semantic events only (logins,
+--      logouts, password changes/resets, exports, access denials). It also
+--      keeps the historical row-change rows written before this migration.
+--   2. <table>_audit — one row-level history table per business table,
+--      populated by the generic audit_row_change() trigger. Every insert,
+--      update and delete of a business row is mirrored with old/new values,
+--      the changed field list, and actor/request attribution.
+--
+-- Everything below is idempotent: initSchema() re-runs this file on every
+-- boot against databases that already hold production data. The action
+-- constraint is only rebuilt when its definition is the old 3-action one.
+-- ============================================================
+
+alter table audit_logs add column if not exists request_id text;
+alter table audit_logs add column if not exists ip text;
+alter table audit_logs add column if not exists user_agent text;
+alter table audit_logs add column if not exists actor_email text;
+
+do $$
+declare
+  existing_def text;
+begin
+  select pg_get_constraintdef(c.oid) into existing_def
+    from pg_constraint c
+   where c.conrelid = 'audit_logs'::regclass
+     and c.conname = 'audit_logs_action_check';
+  if existing_def is null then
+    alter table audit_logs add constraint audit_logs_action_check check (action in (
+      'INSERT', 'UPDATE', 'DELETE',
+      'LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGIN_LOCKED', 'LOGOUT',
+      'PASSWORD_CHANGE', 'PASSWORD_RESET', 'EXPORT', 'ACCESS_DENIED'
+    ));
+  elsif existing_def not like '%LOGIN_SUCCESS%' then
+    alter table audit_logs drop constraint audit_logs_action_check;
+    alter table audit_logs add constraint audit_logs_action_check check (action in (
+      'INSERT', 'UPDATE', 'DELETE',
+      'LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGIN_LOCKED', 'LOGOUT',
+      'PASSWORD_CHANGE', 'PASSWORD_RESET', 'EXPORT', 'ACCESS_DENIED'
+    ));
+  end if;
+end $$;
+
+-- ------------------------------------------------------------
+-- Payload safety
+-- ------------------------------------------------------------
+-- Audit rows must never balloon or contain credentials:
+--   * password/secret/token-ish columns are stored as [redacted]
+--   * any single text value over 2000 chars is truncated (selfie base64,
+--     long remarks, data: URLs)
+--   * a row whose JSON still exceeds 64 KB is replaced by a summary object
+-- The trigger still records the change itself in every case.
+create or replace function audit_sanitize_payload(payload jsonb) returns jsonb as $fn$
+declare
+  cleaned jsonb := '{}'::jsonb;
+  key_name text;
+  value jsonb;
+  text_value text;
+begin
+  if payload is null or jsonb_typeof(payload) <> 'object' then
+    return payload;
+  end if;
+  for key_name in select jsonb_object_keys(payload) loop
+    value := payload -> key_name;
+    if key_name ~* '(password|passwd|secret|token|authorization|credential|api[_-]?key)' then
+      cleaned := cleaned || jsonb_build_object(key_name, '[redacted]');
+    elsif jsonb_typeof(value) = 'string' then
+      text_value := value #>> '{}';
+      if length(text_value) > 2000 then
+        cleaned := cleaned || jsonb_build_object(
+          key_name, left(text_value, 2000) || '...[truncated]'
+        );
+      else
+        cleaned := cleaned || jsonb_build_object(key_name, value);
+      end if;
+    else
+      cleaned := cleaned || jsonb_build_object(key_name, value);
+    end if;
+  end loop;
+  if octet_length(cleaned::text) > 65536 then
+    return jsonb_build_object(
+      '_truncated', true,
+      '_reason', 'payload_exceeds_64kb',
+      '_original_bytes', octet_length(payload::text)
+    );
+  end if;
+  return cleaned;
+end;
+$fn$ language plpgsql immutable;
+
+-- ------------------------------------------------------------
+-- Generic row-change trigger
+-- ------------------------------------------------------------
+-- Reads the actor from the request-scoped PostgreSQL settings applied by
+-- server/src/db.ts (set_config(..., true) on the same session/transaction that
+-- runs the statement):
+--   app.actor_id, app.actor_email, app.actor_role,
+--   app.organization_id, app.request_id, app.ip, app.user_agent
+-- Cron/seed/system writes run without a context and are stored with a NULL
+-- actor (rendered as "System" in the UI).
+--
+-- There is deliberately NO trigger on any *_audit table and none on
+-- audit_logs, so the trigger can never recurse.
+create or replace function audit_row_change() returns trigger as $fn$
+declare
+  old_raw jsonb;
+  new_raw jsonb;
+  old_row jsonb;
+  new_row jsonb;
+  changed text[];
+  actor uuid;
+  actor_email text;
+  actor_role text;
+  request_id text;
+  client_ip text;
+  org uuid;
+  rec text;
+begin
+  if tg_op in ('UPDATE', 'DELETE') then
+    old_raw := to_jsonb(old);
+  end if;
+  if tg_op in ('INSERT', 'UPDATE') then
+    new_raw := to_jsonb(new);
+  end if;
+
+  if tg_op = 'UPDATE' then
+    -- Real field changes only: the BEFORE UPDATE touch_updated() trigger always
+    -- rewrites updated, which would otherwise pollute every changed_fields list.
+    select coalesce(array_agg(key order by key), '{}'::text[])
+      into changed
+      from (
+        select key
+          from jsonb_each(new_raw) n
+         where key not in ('created', 'updated')
+           and (not (old_raw ? key) or (old_raw -> key) is distinct from n.value)
+        union
+        select key
+          from jsonb_each(old_raw) o
+         where key not in ('created', 'updated')
+           and not (new_raw ? key)
+      ) diff;
+  end if;
+
+  old_row := audit_sanitize_payload(old_raw);
+  new_row := audit_sanitize_payload(new_raw);
+
+  if tg_op = 'DELETE' then
+    rec := old.id::text;
+    if tg_table_name = 'organizations' then
+      org := old.id;
+    else
+      org := old.organization_id;
+    end if;
+  else
+    rec := new.id::text;
+    if tg_table_name = 'organizations' then
+      org := new.id;
+    else
+      org := new.organization_id;
+    end if;
+  end if;
+
+  begin
+    actor := nullif(btrim(current_setting('app.actor_id', true)), '')::uuid;
+  exception when others then
+    actor := null;
+  end;
+  actor_email := nullif(btrim(current_setting('app.actor_email', true)), '');
+  actor_role := nullif(btrim(current_setting('app.actor_role', true)), '');
+  request_id := nullif(btrim(current_setting('app.request_id', true)), '');
+  client_ip := nullif(btrim(current_setting('app.ip', true)), '');
+
+  execute format(
+    'insert into %I (operation, record_id, old_data, new_data, changed_fields,
+                     actor_id, actor_email, actor_role, organization_id,
+                     request_id, ip)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)',
+    tg_table_name || '_audit'
+  ) using tg_op, rec, old_row, new_row, changed,
+          actor, actor_email, actor_role, org, request_id, client_ip;
+
+  -- AFTER trigger: the return value is ignored.
+  return null;
+end;
+$fn$ language plpgsql;
+
+-- ------------------------------------------------------------
+-- Per-table audit tables + triggers
+-- ------------------------------------------------------------
+-- One mirror per business table. Only the tables listed here get a trigger;
+-- tables added later must be added to BOTH this array and
+-- server/src/auditTables.ts.
+do $audit$
+declare
+  audited text[] := array[
+    'profiles', 'organizations', 'attendance', 'leaves', 'announcements',
+    'notifications', 'teams', 'shifts', 'settings', 'review_cycles',
+    'performance_reviews', 'location_pings'
+  ];
+  t text;
+  audit_table text;
+begin
+  foreach t in array audited loop
+    audit_table := t || '_audit';
+
+    execute format($ddl$
+      create table if not exists %I (
+        id              uuid primary key default gen_random_uuid(),
+        occurred_at     timestamptz not null default now(),
+        operation       text not null,
+        record_id       text not null,
+        old_data        jsonb,
+        new_data        jsonb,
+        changed_fields  text[],
+        actor_id        uuid,
+        actor_email     text,
+        actor_role      text,
+        organization_id uuid,
+        request_id      text,
+        ip              text
+      )
+    $ddl$, audit_table);
+
+    execute format('create index if not exists %I on %I (occurred_at desc)',
+                   audit_table || '_occurred_idx', audit_table);
+    execute format('create index if not exists %I on %I (record_id)',
+                   audit_table || '_record_idx', audit_table);
+    execute format('create index if not exists %I on %I (actor_id)',
+                   audit_table || '_actor_idx', audit_table);
+    execute format('create index if not exists %I on %I (organization_id, occurred_at desc)',
+                   audit_table || '_org_time_idx', audit_table);
+
+    execute format('drop trigger if exists %I on %I',
+                   'trg_' || t || '_audit', t);
+    execute format(
+      'create trigger %I after insert or update or delete on %I
+         for each row execute function audit_row_change()',
+      'trg_' || t || '_audit', t);
+  end loop;
+end
+$audit$;
+

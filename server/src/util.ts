@@ -221,17 +221,38 @@ function loginKey(req: Request): string {
   return `${req.ip}|${String(req.body?.email ?? '').trim().toLowerCase()}`;
 }
 
-export function loginGuard(req: Request, res: Response, next: NextFunction): void {
+/** Whether this IP+email pair is currently locked out (and for how long). */
+export interface LoginLockStatus {
+  locked: boolean;
+  retryAfterSeconds: number;
+  /** Failures recorded inside the current window (0 when unknown). */
+  failureCount: number;
+}
+
+export function loginLockStatus(req: Request): LoginLockStatus {
   const entry = failedLogins.get(loginKey(req));
   const now = Date.now();
   if (entry && entry.resetAt > now && entry.count >= LOGIN_MAX_FAILURES) {
-    const retryAfter = Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
-    res.setHeader('Retry-After', String(retryAfter));
-    res.setHeader('Cache-Control', 'no-store');
-    res.status(429).json({ error: 'Too many failed attempts — try again in 15 minutes' });
-    return;
+    return {
+      locked: true,
+      retryAfterSeconds: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)),
+      failureCount: entry.count,
+    };
   }
-  next();
+  return { locked: false, retryAfterSeconds: 0, failureCount: entry?.count ?? 0 };
+}
+
+/** Standard 429 response for a locked-out login attempt. */
+export function respondLoginLocked(res: Response, retryAfterSeconds: number): void {
+  res.setHeader('Retry-After', String(retryAfterSeconds));
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(429).json({ error: 'Too many failed attempts — try again in 15 minutes' });
+}
+
+export function loginGuard(req: Request, res: Response, next: NextFunction): void {
+  const status = loginLockStatus(req);
+  if (!status.locked) return next();
+  respondLoginLocked(res, status.retryAfterSeconds);
 }
 
 export function noteLoginFailure(req: Request): void {

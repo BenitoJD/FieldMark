@@ -1,134 +1,179 @@
-import { api } from './api';
-import { employeeService } from './employee.service';
+import { api, apiFetch } from './api';
+import { downloadFile } from '../utils/downloadFile';
 
-// Reads the database audit trail written by the server on every write.
-//
-// The server scopes the log by organization (SUPER_ADMIN aside) and gates it to
-// ADMIN/HR. There is no write path here on purpose — audit history cannot be
-// altered through the API by anyone.
+/**
+ * Audit Trail client service.
+ *
+ * The server exposes a READ-ONLY, org-scoped feed over:
+ *   - `<table>_audit` row history (source: 'table'), written by DB triggers
+ *   - central `audit_logs` semantic events (source: 'event'): logins, logouts,
+ *     password changes/resets, exports, access denials
+ *
+ * Filtering and pagination are done server-side — the client only builds the
+ * query string. There is no write path (the API has no mutation endpoints).
+ */
 
-export type AuditAction = 'INSERT' | 'UPDATE' | 'DELETE';
+/** Row actions plus the semantic security-event actions. */
+export type AuditAction =
+  | 'INSERT'
+  | 'UPDATE'
+  | 'DELETE'
+  | 'LOGIN_SUCCESS'
+  | 'LOGIN_FAILED'
+  | 'LOGIN_LOCKED'
+  | 'LOGOUT'
+  | 'PASSWORD_CHANGE'
+  | 'PASSWORD_RESET'
+  | 'EXPORT'
+  | 'ACCESS_DENIED';
+
+export type AuditSource = 'table' | 'event';
 
 export interface AuditEntry {
   id: string;
-  occurredAt: string;
-  actorId: string | null;
-  actorName: string;
-  actorRole: string;
-  organizationId: string | null;
-  organizationName: string;
-  tableName: string;
+  /** 'table' = row-history trigger row, 'event' = semantic `audit_logs` row. */
+  source: AuditSource;
+  /** Business table or semantic group ('auth', 'authz', 'audit'). */
+  table: string;
   recordId: string;
-  action: AuditAction;
+  action: AuditAction | string;
+  actorId: string | null;
+  actorEmail: string | null;
+  actorRole: string | null;
   changedFields: string[];
   oldData: Record<string, unknown> | null;
   newData: Record<string, unknown> | null;
+  occurredAt: string;
+  requestId: string | null;
+  ip: string | null;
+  organizationId: string | null;
 }
 
 export interface AuditFilters {
-  organizationId?: string;
+  /** Business table name (validated server-side against the allowlist). */
   tableName?: string;
-  action?: AuditAction;
+  action?: string;
   actorId?: string;
-  /** ISO date; entries on or after this instant. */
-  since?: string;
+  /** Case-insensitive partial match on the actor email. */
+  actorEmail?: string;
+  /** Partial match on the affected record id. */
+  recordId?: string;
+  /** ISO timestamp or YYYY-MM-DD (inclusive). */
+  from?: string;
+  /** ISO timestamp or YYYY-MM-DD (inclusive, whole day). */
+  to?: string;
+  /** Free-text search across record id, actor, table, changed fields, JSON. */
   search?: string;
+  order?: 'asc' | 'desc';
   limit?: number;
+  offset?: number;
 }
 
-/** Tables the server records changes for. */
+export interface AuditFeed {
+  data: AuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+  order: 'asc' | 'desc';
+}
+
+/** One option in the "Table" filter (audited table or semantic-event group). */
+export interface AuditedTableOption {
+  table: string;
+  label: string;
+  count: number;
+  source: AuditSource;
+}
+
+/** Tables the server records row history for (mirrors server/src/auditTables.ts). */
 export const AUDITED_TABLES = [
-  'leaves',
-  'attendance',
   'profiles',
   'organizations',
+  'attendance',
+  'leaves',
+  'announcements',
+  'notifications',
+  'teams',
+  'shifts',
   'settings',
+  'review_cycles',
+  'performance_reviews',
+  'location_pings',
 ] as const;
 
-// Actor names resolve against the directory once per page load, not per row.
-let actorNamesPromise: Promise<Map<string, string>> | null = null;
-
-function loadActorNames(): Promise<Map<string, string>> {
-  if (!actorNamesPromise) {
-    actorNamesPromise = employeeService
-      .getEmployees()
-      .then(emps => new Map(emps.map(e => [e.id, e.name])))
-      .catch(() => new Map<string, string>());
-  }
-  return actorNamesPromise;
-}
-
-// The log is scoped to the caller's organization — resolve its display name once.
-async function loadOrgName(): Promise<string> {
-  try {
-    const data = await api.get<{ organization: any }>('/api/auth/me');
-    return data?.organization?.name || 'Unknown';
-  } catch { return 'Unknown'; }
+/** Append only the filters the user actually set (never empty params). */
+export function buildAuditQuery(filters: AuditFilters = {}): string {
+  const params = new URLSearchParams();
+  const set = (key: string, value: string | number | undefined) => {
+    if (value === undefined || value === null) return;
+    const text = String(value).trim();
+    if (text !== '') params.set(key, text);
+  };
+  set('table', filters.tableName);
+  set('action', filters.action);
+  set('actorId', filters.actorId);
+  set('actorEmail', filters.actorEmail);
+  set('recordId', filters.recordId);
+  set('from', filters.from);
+  set('to', filters.to);
+  set('q', filters.search);
+  set('order', filters.order);
+  set('limit', filters.limit);
+  set('offset', filters.offset);
+  const query = params.toString();
+  return query ? '?' + query : '';
 }
 
 export const auditService = {
-  async getAuditLog(filters: AuditFilters = {}): Promise<AuditEntry[]> {
-    const limit = filters.limit ?? 200;
-
-    let rows: any[];
+  /** Fetch one page of the unified audit feed. */
+  async getAuditLog(filters: AuditFilters = {}): Promise<AuditFeed> {
     try {
-      const { data } = await api.get<{ data: any[] }>(`/api/audit?limit=${limit}`);
-      rows = data ?? [];
-    } catch (e: any) {
-      console.error('[AuditService] Failed to load audit log:', e?.message || e);
-      throw new Error('Could not load the audit log.');
+      const feed = await api.get<AuditFeed>('/api/audit' + buildAuditQuery(filters));
+      return {
+        data: Array.isArray(feed?.data) ? feed.data : [],
+        total: Number(feed?.total ?? 0),
+        limit: Number(feed?.limit ?? filters.limit ?? 100),
+        offset: Number(feed?.offset ?? filters.offset ?? 0),
+        order: feed?.order === 'asc' ? 'asc' : 'desc',
+      };
+    } catch (err: any) {
+      console.error('[AuditService] Failed to load the audit trail:', err?.message || err);
+      throw new Error('Could not load the audit trail.');
     }
-
-    if (rows.length === 0) return [];
-
-    const [actorMap, orgName] = await Promise.all([loadActorNames(), loadOrgName()]);
-
-    const entries: AuditEntry[] = rows.map((r: any) => ({
-      id: r.id,
-      occurredAt: r.occurred_at,
-      actorId: r.actor_id,
-      // A null actor means the write came from a server-side automation —
-      // real, and worth naming plainly.
-      actorName: r.actor_id
-        ? (actorMap.get(r.actor_id) ?? 'Deleted user')
-        : 'System / automated job',
-      actorRole: r.actor_role || 'UNKNOWN',
-      organizationId: r.organization_id,
-      organizationName: r.organization_id ? orgName : '—',
-      tableName: r.table_name,
-      recordId: r.record_id,
-      action: r.action,
-      changedFields: r.changed_fields ?? [],
-      oldData: r.old_data,
-      newData: r.new_data,
-    }));
-
-    // The /api/audit endpoint only takes ?limit — the remaining filters are
-    // applied client-side over the (bounded) page.
-    let filtered = entries;
-    if (filters.organizationId) filtered = filtered.filter(e => e.organizationId === filters.organizationId);
-    if (filters.tableName)      filtered = filtered.filter(e => e.tableName === filters.tableName);
-    if (filters.action)         filtered = filtered.filter(e => e.action === filters.action);
-    if (filters.actorId)        filtered = filtered.filter(e => e.actorId === filters.actorId);
-    if (filters.since)          filtered = filtered.filter(e => e.occurredAt >= filters.since!);
-
-    if (!filters.search?.trim()) return filtered;
-
-    // Client-side text match across the fields a person would actually search.
-    const needle = filters.search.trim().toLowerCase();
-    return filtered.filter(e =>
-      e.actorName.toLowerCase().includes(needle) ||
-      e.organizationName.toLowerCase().includes(needle) ||
-      e.tableName.toLowerCase().includes(needle) ||
-      e.recordId.toLowerCase().includes(needle) ||
-      e.changedFields.some(f => f.toLowerCase().includes(needle)) ||
-      JSON.stringify(e.newData ?? {}).toLowerCase().includes(needle),
-    );
   },
 
-  /** Full history for one record, oldest first — the "what happened to this leave" view. */
+  /** Audited tables + counts for the filter dropdown. */
+  async getTables(): Promise<AuditedTableOption[]> {
+    try {
+      const response = await api.get<{ data: AuditedTableOption[] }>('/api/audit/tables');
+      return Array.isArray(response?.data) ? response.data : [];
+    } catch (err: any) {
+      console.error('[AuditService] Failed to load audited tables:', err?.message || err);
+      return [];
+    }
+  },
+
+  /** Full history of one record, oldest first. */
   async getRecordHistory(tableName: string, recordId: string): Promise<AuditEntry[]> {
-    const entries = await auditService.getAuditLog({ tableName, limit: 500 });
-    return entries.filter(e => e.recordId === recordId).reverse();
+    const response = await api.get<{ data: AuditEntry[] }>(
+      '/api/audit/record/' + encodeURIComponent(tableName) + '/' + encodeURIComponent(recordId),
+    );
+    return Array.isArray(response?.data) ? response.data : [];
+  },
+
+  /** One entry's detail. */
+  async getEntry(id: string): Promise<AuditEntry | null> {
+    const response = await api.get<{ data: AuditEntry }>('/api/audit/' + encodeURIComponent(id));
+    return response?.data ?? null;
+  },
+
+  /**
+   * Download the current filtered view as CSV (server-generated, and itself
+   * recorded as an EXPORT audit event).
+   */
+  async exportCsv(filters: AuditFilters = {}): Promise<void> {
+    const csv = await apiFetch<string>('/api/audit/export.csv' + buildAuditQuery(filters));
+    const stamp = new Date().toISOString().slice(0, 10);
+    await downloadFile('audit-trail-' + stamp + '.csv', csv, 'text/csv');
   },
 };

@@ -79,6 +79,9 @@ const ROUTE_TABLE: RouteEntry[] = [
   // -- Attendance audit --
   { regex: /^#\/attendance-audit\/?$/,        path: 'attendance-audit', paramNames: [] },
 
+  // -- Audit trail (org-wide, ADMIN/HR) --
+  { regex: /^#\/audit\/?$/,                  path: 'audit',           paramNames: [] },
+
   // -- Leave (specific request) --
   { regex: /^#\/leave\/([^/]+)$/,             path: 'leave',           paramNames: ['openLeaveId'] },
   // -- Leave list --
@@ -120,6 +123,7 @@ const REVERSE_MAP: Record<string, HashBuilder> = {
   },
   'attendance-logs':      (p) => p?.filterEmployeeId ? `#/attendance/${p.filterEmployeeId}` : '#/attendance',
   'attendance-audit':     () => '#/attendance-audit',
+  'audit':                () => '#/audit',
   'leave':                (p) => p?.openLeaveId ? `#/leave/${p.openLeaveId}` : '#/leaves',
   'performance-review':   () => '#/reviews',
   'reports':              () => '#/reports',

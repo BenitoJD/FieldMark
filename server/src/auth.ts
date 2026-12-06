@@ -2,8 +2,9 @@ import { NextFunction, Request, Response } from 'express';
 import { randomUUID } from 'crypto';
 import jwt from 'jsonwebtoken';
 import { env } from './env';
-import { query } from './db';
-import { forbidden, unauthorized } from './util';
+import { query, runWithAuditContext } from './db';
+import { recordAuditEvent } from './audit';
+import { forbidden, requestPath, unauthorized } from './util';
 
 export interface AuthUser {
   id: string;
@@ -197,12 +198,49 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     const user = await loadUser(payload.sub);
     if (!user) throw unauthorized('Account no longer exists');
-    if (user.status === 'INACTIVE') throw forbidden('Account is deactivated');
-    if (!user.verified) throw forbidden('Account is not verified');
+    if (user.status === 'INACTIVE') {
+      recordAuditEvent({
+        action: 'ACCESS_DENIED', table: 'authz', recordId: user.id,
+        actorId: user.id, actorEmail: user.email, actorRole: user.role,
+        organizationId: user.organizationId,
+        details: { reason: 'account_inactive', method: req.method, path: requestPath(req) },
+        req,
+      });
+      throw forbidden('Account is deactivated');
+    }
+    if (!user.verified) {
+      recordAuditEvent({
+        action: 'ACCESS_DENIED', table: 'authz', recordId: user.id,
+        actorId: user.id, actorEmail: user.email, actorRole: user.role,
+        organizationId: user.organizationId,
+        details: { reason: 'account_unverified', method: req.method, path: requestPath(req) },
+        req,
+      });
+      throw forbidden('Account is not verified');
+    }
 
     req.user = user;
     req.tokenPayload = payload;
-    next();
+    // Run the rest of the request inside the audit context: every db.query() /
+    // withTransaction() downstream applies these values to its own Postgres
+    // session, so the row triggers can attribute writes to this actor.
+    runWithAuditContext(
+      {
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        organizationId: user.organizationId,
+        requestId:
+          (req as Request & { requestId?: string; id?: string }).requestId ??
+          (req as Request & { id?: string }).id ??
+          null,
+        ip: req.ip ?? null,
+        userAgent: typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent'].slice(0, 500)
+          : null,
+      },
+      () => next(),
+    );
   } catch (err) {
     next(err);
   }
@@ -212,6 +250,21 @@ export const requireRole = (...roles: string[]) =>
   (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) return next(unauthorized());
     if (!roles.includes(req.user.role)) {
+      // Authenticated-but-unauthorized is a security signal worth keeping.
+      // 401s are NOT logged here: they are noise (expired/absent tokens).
+      recordAuditEvent({
+        action: 'ACCESS_DENIED', table: 'authz', recordId: req.user.id,
+        actorId: req.user.id, actorEmail: req.user.email, actorRole: req.user.role,
+        organizationId: req.user.organizationId,
+        details: {
+          reason: 'role_required',
+          requiredRoles: roles,
+          role: req.user.role,
+          method: req.method,
+          path: requestPath(req),
+        },
+        req,
+      });
       return next(forbidden(`Requires role: ${roles.join(' or ')}`));
     }
     next();

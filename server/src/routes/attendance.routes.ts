@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
-import { writeAudit, auditSnapshot } from '../audit';
 
 const router = Router();
 router.use(requireAuth);
@@ -259,8 +258,8 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (keys.length === 0) throw badRequest('Empty payload');
 
   const isPrivileged = ADMIN_OR_HR.includes(user.role);
-  // Snapshot the old row first: the audit trail must contain what changed
-  // (attendance corrections/deletes previously left no audit_logs row at all).
+  // Existence/ownership check. The profiles/attendance AFTER trigger records
+  // the change (old + new values) using the current request's actor context.
   const { rows: beforeRows } = await query(
     `select ${READABLE} from attendance a where a.id = $1 and a.organization_id = $2 limit 1`,
     [req.params.id, orgId],
@@ -280,14 +279,6 @@ router.patch('/:id', asyncHandler(async (req, res) => {
     ...keys.map(k => values[k]),
   ]);
   if (rows.length === 0) throw notFound('Record not found or not yours');
-  await writeAudit(
-    user,
-    'attendance',
-    req.params.id,
-    'UPDATE',
-    auditSnapshot(before),
-    auditSnapshot(rows[0]),
-  );
   res.json({ data: rows[0] });
 }));
 
@@ -307,7 +298,6 @@ router.delete('/:id', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res)
     [req.params.id, orgId],
   );
   if (rowCount === 0) throw notFound('Record not found');
-  await writeAudit(req.user, 'attendance', req.params.id, 'DELETE', auditSnapshot(before), null);
   res.json({ success: true });
 }));
 

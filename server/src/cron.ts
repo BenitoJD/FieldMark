@@ -12,6 +12,7 @@
 import cron, { ScheduledTask } from 'node-cron';
 import { query, getOrgId } from './db';
 import { env } from './env';
+import { AUDITED_TABLES } from './auditTables';
 import { cleanupRevokedTokens } from './auth';
 import { getOrgTimeZone, orgTimeParts, toDateKeyInTimeZone } from './util';
 
@@ -280,6 +281,7 @@ const RETENTION_BATCH_SIZE = 100_000;
 
 export async function pruneOldData(): Promise<void> {
   if (env.auditRetentionDays > 0) {
+    // 1. Central semantic-event log.
     const { rowCount } = await query(
       `delete from audit_logs
         where id in (
@@ -289,9 +291,40 @@ export async function pruneOldData(): Promise<void> {
         )`,
       [env.auditRetentionDays],
     );
+    // 2. Every per-table audit mirror, same retention window and batch size.
+    //    Table names come from the fixed AUDITED_TABLES allowlist (never user
+    //    input); an older/broken mirror table is skipped, never fatal.
+    let mirrorsDeleted = 0;
+    const perTable: string[] = [];
+    for (const def of AUDITED_TABLES) {
+      const auditTable = def.table + '_audit';
+      try {
+        const result = await query(
+          `delete from ${auditTable}
+            where id in (
+              select id from ${auditTable}
+              where occurred_at < now() - ($1::int * interval '1 day')
+              limit ${RETENTION_BATCH_SIZE}
+            )`,
+          [env.auditRetentionDays],
+        );
+        const deleted = result.rowCount ?? 0;
+        if (deleted > 0) {
+          mirrorsDeleted += deleted;
+          perTable.push(auditTable + '=' + deleted);
+        }
+      } catch (err) {
+        console.warn(
+          '[cron] retention: could not prune ' + auditTable + ': ' +
+          (err instanceof Error ? err.message : String(err)),
+        );
+      }
+    }
     console.log(
-      '[cron] retention: deleted ' + (rowCount ?? 0) + ' audit_logs row(s) older than ' +
-      env.auditRetentionDays + ' days',
+      '[cron] retention: deleted ' + (rowCount ?? 0) + ' audit_logs row(s) and ' +
+      mirrorsDeleted + ' per-table audit row(s) older than ' +
+      env.auditRetentionDays + ' days' +
+      (perTable.length > 0 ? ' (' + perTable.join(', ') + ')' : ''),
     );
   }
   if (env.pingRetentionDays > 0) {
@@ -343,7 +376,7 @@ export function startCron(): void {
     },
     {
       name: 'data-retention',
-      pattern: '30 3 * * *', // daily 03:30: audit_logs + location_pings retention
+      pattern: '30 3 * * *', // daily 03:30: audit_logs + *_audit mirrors + location_pings
       jitterMs: 60_000,
       run: pruneOldData,
     },
@@ -359,7 +392,8 @@ export function startCron(): void {
 
   console.log(
     '[cron] scheduled: auto-close+reminders (5min), auto-absent (1min), ' +
-    'review transitions (daily), revoked-token cleanup (hourly), data retention (daily)',
+    'review transitions (daily), revoked-token cleanup (hourly), data retention (daily: ' +
+    'audit_logs + ' + AUDITED_TABLES.length + ' *_audit mirrors + location_pings)',
   );
 }
 

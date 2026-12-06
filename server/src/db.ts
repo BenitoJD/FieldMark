@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { Pool, PoolClient, QueryResult, QueryResultRow, PoolConfig } from 'pg';
 import { env } from './env';
 
@@ -38,18 +39,115 @@ pool.on('error', (err) => {
   );
 });
 
+// ── request-scoped audit context ───────────────────────────────────────────
+/**
+ * Who/what is executing the current request, propagated through async calls
+ * with AsyncLocalStorage. The per-table audit triggers read the actor from
+ * PostgreSQL session settings (app.actor_id, …); this context is what lets
+ * db.query() apply those settings to the same session/transaction that runs
+ * the statement.
+ *
+ * Cron jobs, seeds and other out-of-request work simply have no store: their
+ * writes are audited with a NULL actor ("System").
+ */
+export interface AuditContext {
+  actorId?: string | null;
+  actorEmail?: string | null;
+  actorRole?: string | null;
+  organizationId?: string | null;
+  requestId?: string | null;
+  ip?: string | null;
+  userAgent?: string | null;
+}
+
+const auditContextStorage = new AsyncLocalStorage<AuditContext>();
+
+/** Run `fn` (usually the rest of an Express middleware chain) with an audit context. */
+export function runWithAuditContext<T>(context: AuditContext, fn: () => T): T {
+  return auditContextStorage.run(context, fn);
+}
+
+/** The audit context of the current async execution, if any. */
+export function getAuditContext(): AuditContext | undefined {
+  return auditContextStorage.getStore();
+}
+
+/**
+ * Apply all audit settings to *this* Postgres session with is_local = true, so
+ * they live exactly as long as the surrounding transaction (or implicit
+ * transaction) and never leak onto another request when the pool reuses the
+ * connection.
+ *
+ * Values are always parameters — never string-interpolated.
+ */
+async function applyAuditSettings(client: PoolClient, context: AuditContext): Promise<void> {
+  await client.query(
+    `select set_config('app.actor_id', $1, true),
+            set_config('app.actor_email', $2, true),
+            set_config('app.actor_role', $3, true),
+            set_config('app.organization_id', $4, true),
+            set_config('app.request_id', $5, true),
+            set_config('app.ip', $6, true),
+            set_config('app.user_agent', $7, true)`,
+    [
+      context.actorId ?? '',
+      context.actorEmail ?? '',
+      context.actorRole ?? '',
+      context.organizationId ?? '',
+      context.requestId ?? '',
+      context.ip ?? '',
+      context.userAgent ?? '',
+    ],
+  );
+}
+
+/**
+ * Run one statement with the current audit context applied.
+ * A dedicated client + explicit transaction is required: set_config(..., true)
+ * is transaction-local, so the statement must share the transaction that sets
+ * it. Without a context the fast pool path is byte-for-byte the previous
+ * behaviour.
+ */
+async function queryWithAuditContext<T extends QueryResultRow>(
+  text: string,
+  params: unknown[],
+  context: AuditContext,
+): Promise<QueryResult<T>> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await applyAuditSettings(client, context);
+    const result = await client.query<T>(text, params as any[]);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* connection already broken — release destroys it below */
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
 export async function query<T extends QueryResultRow = QueryResultRow>(
   text: string,
   params: unknown[] = [],
 ): Promise<QueryResult<T>> {
-  return pool.query<T>(text, params as any[]);
+  const context = auditContextStorage.getStore();
+  if (!context) return pool.query<T>(text, params as any[]);
+  return queryWithAuditContext<T>(text, params, context);
 }
 
 /** Run a series of statements on one connection inside a transaction. */
 export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect();
+  const context = auditContextStorage.getStore();
   try {
     await client.query('BEGIN');
+    if (context) await applyAuditSettings(client, context);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

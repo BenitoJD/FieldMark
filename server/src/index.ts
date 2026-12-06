@@ -18,7 +18,8 @@ import leavesRoutes from './routes/leaves.routes';
 import notificationsRoutes from './routes/notifications.routes';
 import settingsRoutes from './routes/settings.routes';
 import organizationsRoutes from './routes/organizations.routes';
-import { shiftsRouter, teamsRouter, announcementsRouter, reviewCyclesRouter, reviewsRouter, auditRouter } from './routes/resources.routes';
+import { shiftsRouter, teamsRouter, announcementsRouter, reviewCyclesRouter, reviewsRouter } from './routes/resources.routes';
+import auditRoutes from './routes/audit.routes';
 import { GUIDES, renderGuideHtml } from './guides';
 import {
   HttpError,
@@ -100,7 +101,13 @@ const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/organizations\/current$/, ['GET', 'PATCH']],
   [/^\/api\/(shifts|teams|announcements|review-cycles|reviews)$/, ['GET', 'POST']],
   [/^\/api\/(shifts|teams|announcements|review-cycles|reviews)\/[^/]+$/, ['PATCH', 'DELETE']],
+  // Audit Trail is read-only: GET everywhere, and any other method on these
+  // paths is answered with 405 + Allow (never a silent SPA fallback).
   [/^\/api\/audit$/, ['GET']],
+  [/^\/api\/audit\/tables$/, ['GET']],
+  [/^\/api\/audit\/export\.csv$/, ['GET']],
+  [/^\/api\/audit\/record\/[^/]+\/[^/]+$/, ['GET']],
+  [/^\/api\/audit\/[^/]+$/, ['GET']],
 ];
 
 function allowedMethodsForApiPath(pathname: string): string[] | null {
@@ -493,7 +500,7 @@ async function main(): Promise<void> {
   app.use('/api/announcements', announcementsRouter);
   app.use('/api/review-cycles', reviewCyclesRouter);
   app.use('/api/reviews', reviewsRouter);
-  app.use('/api/audit', auditRouter);
+  app.use('/api/audit', auditRoutes);
 
   // Liveness: process is up; deliberately does NOT touch the database.
   // Version/uptime make a deployed instance identifiable from any monitor.

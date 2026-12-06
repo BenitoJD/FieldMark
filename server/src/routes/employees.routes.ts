@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query, getOrgId, withTransaction } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
-import { writeAudit } from '../audit';
+import { writeAuditEvent } from '../audit';
 
 /** Roles that may read compensation. Everyone else gets the field omitted. */
 const SALARY_ROLES = ADMIN_OR_HR;
@@ -152,7 +152,8 @@ router.post('/', requireWrite, asyncHandler(async (req, res) => {
   );
 
   const created = await query(`${SELECT_PROFILE} where id = $1`, [rows[0].id]);
-  await writeAudit(req.user, 'profiles', rows[0].id, 'INSERT', null, toClient(created.rows[0]));
+  // Row history: the profiles AFTER INSERT trigger records this create with
+  // the request's actor context (db.ts) — no explicit duplicate row here.
   res.status(201).json({ employee: toClient(created.rows[0]) });
 }));
 
@@ -231,7 +232,22 @@ router.patch('/:id', requireWrite, asyncHandler(async (req, res) => {
 
   const updated = await query(`${SELECT_PROFILE} where id = $1`, [req.params.id]);
   if (updated.rows.length === 0) throw notFound('Employee not found');
-  await writeAudit(req.user, 'profiles', req.params.id, 'UPDATE', null, toClient(updated.rows[0]));
+  // The profiles AFTER UPDATE trigger records the row change; an admin setting
+  // a password from the edit form additionally gets a semantic PASSWORD_RESET
+  // event (never the password itself).
+  if (b.password !== undefined) {
+    await writeAuditEvent({
+      action: 'PASSWORD_RESET',
+      table: 'profiles',
+      recordId: req.params.id,
+      actorId: req.user!.id,
+      actorEmail: req.user!.email,
+      actorRole: req.user!.role,
+      organizationId: req.user!.organizationId,
+      details: { target_email: updated.rows[0].email, source: 'employee_update' },
+      req,
+    });
+  }
   res.json({ employee: toClient(updated.rows[0]) });
 }));
 
@@ -258,7 +274,9 @@ router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
     await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
     await client.query(`delete from performance_reviews where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
     await client.query('delete from notifications where user_id = $1', [id]);
-    await client.query('delete from audit_logs where actor_id = $1', [id]);
+    // NOTE: audit history intentionally survives employee deletion. Deleting
+    // the actor's audit rows would have let a deleted account erase the trail
+    // of what it did (and the admin-side history of its own offboarding).
     // Clear references so FKs don't dangle
     await client.query('update profiles set line_manager_id = null where line_manager_id = $1', [id]);
     await client.query('update teams set leader_id = null where leader_id = $1', [id]);
@@ -315,8 +333,22 @@ router.post('/:id/reset-password', requireWrite, asyncHandler(async (req, res) =
   const password = req.body?.password;
   if (!password || String(password).length < 8) throw badRequest('password must be at least 8 characters');
   const hash = await bcrypt.hash(String(password), 10);
-  const { rowCount } = await query('update profiles set password_hash = $1 where id = $2', [hash, req.params.id]);
+  const { rows, rowCount } = await query(
+    'update profiles set password_hash = $1 where id = $2 returning id, email, role',
+    [hash, req.params.id],
+  );
   if (rowCount === 0) throw notFound('Employee not found');
+  await writeAuditEvent({
+    action: 'PASSWORD_RESET',
+    table: 'profiles',
+    recordId: req.params.id,
+    actorId: req.user!.id,
+    actorEmail: req.user!.email,
+    actorRole: req.user!.role,
+    organizationId: req.user!.organizationId,
+    details: { target_email: rows[0]?.email ?? null, source: 'admin_reset' },
+    req,
+  });
   res.json({ success: true });
 }));
 

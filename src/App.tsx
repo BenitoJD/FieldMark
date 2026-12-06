@@ -30,6 +30,7 @@ const Organization = lazyWithReload(() => import('./pages/Organization'));
 const PerformanceReview = lazyWithReload(() => import('./pages/PerformanceReview'));
 const Announcements = lazyWithReload(() => import('./pages/Announcements'));
 const AdminNotifications = lazyWithReload(() => import('./pages/AdminNotifications'));
+const AuditTrail = lazyWithReload(() => import('./pages/AuditTrail'));
 
 import { getCurrentRoute, navigateToRoute, replaceRoute, DeepLinkRoute } from './utils/deeplink';
 import { ConfirmHost } from './components/common/ConfirmHost';
@@ -49,6 +50,7 @@ const suspenseFallback = (
 const ROLE_GATED_ROUTES: Record<string, string[]> = {
   'attendance-audit': ['ADMIN', 'HR', 'MANAGER'],
   'admin-notifications': ['ADMIN', 'HR'],
+  audit: ['ADMIN', 'HR'],
   organization: ['ADMIN', 'HR'],
   reports: ['ADMIN', 'HR'],
   settings: ['ADMIN', 'HR'],
@@ -74,6 +76,7 @@ const PAGE_TITLES: Record<string, string> = {
   leave: 'Leave',
   announcements: 'Announcements',
   'admin-notifications': 'Notifications',
+  audit: 'Audit Trail',
   'performance-review': 'Performance Reviews',
   settings: 'Settings',
   reports: 'Reports',
@@ -243,6 +246,7 @@ const AppContent: React.FC = () => {
       case 'leave': return <Leave user={user} autoOpen={navParams?.autoOpen} openLeaveId={navParams?.openLeaveId} />;
       case 'announcements': return <Announcements user={user} />;
       case 'admin-notifications': return <AdminNotifications user={user} />;
+      case 'audit': return <AuditTrail />;
       case 'performance-review': return <PerformanceReview user={user} />;
       case 'settings': return <Settings user={user} />;
       case 'reports': return <Reports user={user} />;
