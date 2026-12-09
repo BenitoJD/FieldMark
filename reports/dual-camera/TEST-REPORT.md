@@ -9,8 +9,8 @@ Android 16 emulator (API 36, Google APIs, arm64), JDK 21, Android SDK 36.
 | Suite | Result |
 |---|---|
 | TypeScript (`tsc --noEmit`) | **clean** |
-| Unit / component (Vitest) | **122 / 122 passed** across 14 files |
-| API + real Postgres | **18 / 18 checks passed** |
+| Unit / component (Vitest) | **127 / 127 passed** across 15 files |
+| API + real Postgres | **24 / 24 checks passed** |
 | Browser E2E (real SPA + API) | **7 / 7 scenarios passed** |
 | Native Android emulator E2E | **8 / 8 checks passed** |
 | Android debug APK compile | **BUILD SUCCESSFUL** |
@@ -48,7 +48,7 @@ DATABASE_URL=postgres://benito@127.0.0.1:5432/fieldmark_dualcam_test \
   node scripts/test-dual-camera-api.mjs
 ```
 
-All 18 checks passed:
+All 24 checks passed:
 
 1. API boots, applies the schema migration and seeds a fresh database.
 2. Admin login.
@@ -70,6 +70,15 @@ All 18 checks passed:
 16. Unknown record is **404**.
 17. Deleting a record removes its private photo folder.
 18. The deleted photo URL becomes **404**.
+19. A session-scoped ping token is issued for the open attendance row.
+20. A batch of location pings is accepted with only that token.
+21. The location trail returns the stored points.
+22. An invalid ping token is rejected with **401**.
+23. After check-out, the old token can flush only pings captured inside the
+    session; post-check-out points are dropped.
+24. A FACTORY punch at 14:30 IST is derived as **LATE** while a 09:00 IST punch
+    is **PRESENT**, even when the client posted `PRESENT` — proving the server
+    owns late detection and uses the organisation timezone.
 
 Machine-readable report: [`api-integration.json`](api-integration.json).
 

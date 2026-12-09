@@ -344,7 +344,7 @@ may appear in HR a little later.
 |---|---|---|
 | Typecheck | `npx tsc --noEmit` | clean |
 | Unit / component | `npx vitest run` | 122 tests, 14 files, all pass |
-| API + Postgres | `DATABASE_URL=... node scripts/test-dual-camera-api.mjs` | 18/18 checks |
+| API + Postgres | `DATABASE_URL=... node scripts/test-dual-camera-api.mjs` | 24/24 checks |
 | Browser E2E | `NODE_PATH=$(npm root -g) node reports/e2e/spec-dual-camera.cjs` | 7/7 scenarios |
 | Native emulator | `node reports/e2e/native-emulator.cjs` | 8/8 checks |
 | Android compile | `./gradlew :app:assembleDebug` | BUILD SUCCESSFUL |

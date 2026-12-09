@@ -1,6 +1,13 @@
 import { Router } from 'express';
-import { query, getOrgId } from '../db';
-import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
+import type { NextFunction, Request, Response } from 'express';
+import { query, getOrgId, runWithAuditContext } from '../db';
+import {
+  requireAuth,
+  ADMIN_OR_HR,
+  signPingToken,
+  verifyPingToken,
+  type AuthUser,
+} from '../auth';
 import { asyncHandler, badRequest } from '../util';
 
 /** Reverse geocode coordinates to a human-readable place (OpenStreetMap Nominatim). */
@@ -22,51 +29,221 @@ async function reverseGeocode(lat: number, lng: number): Promise<string | null> 
   }
 }
 
-const router = Router();
-router.use(requireAuth);
+interface NormalizedPing {
+  latitude: number;
+  longitude: number;
+  accuracy: number | null;
+  captured_at: string | null;
+}
 
-/** POST /api/pings — record a duty-period location ping (caller = the employee). */
-router.post('/', asyncHandler(async (req, res) => {
+const router = Router();
+
+/**
+ * POST /api/pings/token — mint a session-scoped token for the native duty
+ * location worker. It can only POST pings for this one attendance row, so the
+ * worker keeps logging every 15 minutes after the WebView (and its 15-minute
+ * access token) is gone.
+ */
+router.post('/token', requireAuth, asyncHandler(async (req, res) => {
   const user = req.user!;
   const orgId = await getOrgId();
-  const b = req.body ?? {};
-  if (typeof b.latitude !== 'number' || typeof b.longitude !== 'number') {
-    throw badRequest('latitude and longitude numbers are required');
-  }
-  if (b.latitude < -90 || b.latitude > 90 || b.longitude < -180 || b.longitude > 180) {
-    throw badRequest('latitude must be within ±90 and longitude within ±180');
-  }
-  // Ping must belong to an OPEN attendance session of the caller.
-  const { rows: open } = await query(
+  const { rows } = await query<{ id: string }>(
     `select id from attendance
-     where organization_id = $1 and profile_id = $2 and check_out is null
+     where organization_id = $1 and profile_id = $2
+       and check_out is null and check_in is not null
      order by check_in desc limit 1`,
     [orgId, user.id],
   );
-  if (open.length === 0) throw badRequest('No open duty session — ping rejected');
-  const { rows } = await query(
-    `insert into location_pings
-       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy)
-     values ($1,$2,$3,$4,$5,$6,$7) returning id, captured_at`,
-    // employee_id = profile UUID (same convention as attendance).
-    [orgId, user.id, user.id, open[0].id, b.latitude, b.longitude, b.accuracy ?? null],
-  );
-  // Resolve the place name in the background so the trail shows real
-  // locations; Nominatim throttling delays the address, never the ping.
-  void reverseGeocode(b.latitude, b.longitude).then((address) => {
-    if (address) {
-      query('update location_pings set address = $1 where id = $2', [address, rows[0].id])
-        .catch(() => { /* address stays null; coordinates remain the fallback */ });
-    }
+  if (!rows[0]) throw badRequest('No open duty session — ping token not issued');
+  const signed = signPingToken(user.id, orgId, rows[0].id);
+  res.json({
+    token: signed.token,
+    expiresAt: signed.expiresAt,
+    attendanceId: rows[0].id,
+    intervalSeconds: 900,
   });
-  res.status(201).json({ data: rows[0] });
+}));
+
+/**
+ * Accepts either a normal access token or a ping token. For a ping token the
+ * request is run inside an audit context with the employee as actor, and the
+ * attendance id is carried on req.pingAttendanceId.
+ */
+const requirePingAuth = (req: Request, res: Response, next: NextFunction): void => {
+  const header = req.headers.authorization;
+  if (header?.startsWith('Bearer ')) {
+    const ping = verifyPingToken(header.slice(7));
+    if (ping) {
+      const user: AuthUser = {
+        id: ping.sub,
+        email: null,
+        name: null,
+        role: 'EMPLOYEE',
+        status: 'ACTIVE',
+        verified: true,
+        organizationId: ping.org,
+        teamId: null,
+        shiftId: null,
+        lineManagerId: null,
+        employeeId: null,
+        designation: null,
+        department: null,
+        avatar: null,
+      };
+      req.user = user;
+      (req as Request & { pingAttendanceId?: string }).pingAttendanceId = ping.attendance;
+      runWithAuditContext(
+        {
+          actorId: ping.sub,
+          actorEmail: null,
+          actorRole: 'EMPLOYEE',
+          organizationId: ping.org,
+          requestId:
+            (req as Request & { requestId?: string; id?: string }).requestId ??
+            (req as Request & { id?: string }).id ??
+            null,
+          ip: req.ip ?? null,
+          userAgent: typeof req.headers['user-agent'] === 'string'
+            ? req.headers['user-agent'].slice(0, 500)
+            : null,
+        },
+        () => next(),
+      );
+      return;
+    }
+  }
+  requireAuth(req, res, next).catch(next);
+};
+
+/**
+ * POST /api/pings — record one or many duty-period location pings.
+ *
+ * Body:
+ *   { latitude, longitude, accuracy?, capturedAt? }       (legacy single ping)
+ *   { pings: [{ latitude, longitude, accuracy?, capturedAt? }, ...] }  (batch)
+ *
+ * The native worker batches its local queue here. A ping token remains usable
+ * after check-out so the worker can flush pings captured before check-out;
+ * those pings are constrained to the session window. A normal access token
+ * still requires an open session.
+ */
+router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
+  const user = req.user!;
+  const orgId = user.organizationId || (await getOrgId());
+  const b = req.body ?? {};
+  const isBatch = Array.isArray(b.pings);
+  const raw: any[] = isBatch ? b.pings : [b];
+  if (raw.length < 1 || raw.length > 200) {
+    throw badRequest('pings must contain between 1 and 200 entries');
+  }
+
+  let normalized: NormalizedPing[] = raw.map((p: any) => {
+    const latitude = Number(p?.latitude);
+    const longitude = Number(p?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      throw badRequest('latitude and longitude numbers are required for every ping');
+    }
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      throw badRequest('latitude must be within ±90 and longitude within ±180');
+    }
+    let captured_at: string | null = null;
+    if (p?.capturedAt !== undefined && p?.capturedAt !== null && p?.capturedAt !== '') {
+      const parsed = Date.parse(String(p.capturedAt));
+      if (!Number.isFinite(parsed)) throw badRequest('capturedAt must be a valid timestamp');
+      // Client clocks can be ahead; never store a future capture time.
+      captured_at = new Date(Math.min(parsed, Date.now())).toISOString();
+    }
+    const accuracyRaw = Number(p?.accuracy);
+    const accuracy = Number.isFinite(accuracyRaw) && accuracyRaw >= 0 ? accuracyRaw : null;
+    return { latitude, longitude, accuracy, captured_at };
+  });
+
+  const pingAttendanceId = (req as Request & { pingAttendanceId?: string }).pingAttendanceId;
+  let attendanceId: string;
+  let sessionStartMs: number | null = null;
+  let sessionEndMs: number | null = null;
+
+  if (pingAttendanceId) {
+    // A ping token is bound to one attendance row. Accept it while the session
+    // is open, and after check-out only for pings captured inside the session
+    // (the worker's final offline flush).
+    const { rows } = await query<{ id: string; check_in: Date | null; check_out: Date | null }>(
+      `select id, check_in, check_out from attendance
+       where id = $1 and organization_id = $2 and profile_id = $3 limit 1`,
+      [pingAttendanceId, orgId, user.id],
+    );
+    if (!rows[0]) throw badRequest('Ping session not found');
+    attendanceId = rows[0].id;
+    sessionStartMs = rows[0].check_in ? new Date(rows[0].check_in).getTime() : null;
+    sessionEndMs = rows[0].check_out ? new Date(rows[0].check_out).getTime() : null;
+  } else {
+    // Legacy/foreground path: the caller must have an open session.
+    const { rows } = await query<{ id: string; check_in: Date | null }>(
+      `select id, check_in from attendance
+       where organization_id = $1 and profile_id = $2
+         and check_out is null and check_in is not null
+       order by check_in desc limit 1`,
+      [orgId, user.id],
+    );
+    if (!rows[0]) throw badRequest('No open duty session — ping rejected');
+    attendanceId = rows[0].id;
+    sessionStartMs = rows[0].check_in ? new Date(rows[0].check_in).getTime() : null;
+  }
+
+  if (sessionStartMs !== null) {
+    normalized = normalized.filter((p) => {
+      const at = p.captured_at ? Date.parse(p.captured_at) : Date.now();
+      const notBefore = at >= sessionStartMs! - 60_000;
+      const notAfter = sessionEndMs === null || at <= sessionEndMs + 60_000;
+      return notBefore && notAfter;
+    });
+  }
+  if (normalized.length === 0) {
+    return res.status(201).json({ inserted: 0, data: [] });
+  }
+
+  const { rows } = await query<{ id: string; captured_at: Date }>(
+    `insert into location_pings
+       (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, captured_at)
+     select $1, $2, $3, $4,
+            r.latitude, r.longitude, r.accuracy, coalesce(r.captured_at, now())
+       from jsonb_to_recordset($5::jsonb)
+         as r(latitude double precision, longitude double precision,
+              accuracy double precision, captured_at timestamptz)
+     returning id, captured_at`,
+    [
+      orgId,
+      user.id,
+      user.id,
+      attendanceId,
+      JSON.stringify(normalized.map((p) => ({
+        latitude: p.latitude,
+        longitude: p.longitude,
+        accuracy: p.accuracy,
+        captured_at: p.captured_at,
+      }))),
+    ],
+  );
+
+  // Human-readable address for the legacy single-ping path only; a batch from
+  // the background worker should not hammer Nominatim.
+  if (!isBatch && rows[0]) {
+    void reverseGeocode(normalized[0].latitude, normalized[0].longitude).then((address) => {
+      if (address) {
+        query('update location_pings set address = $1 where id = $2', [address, rows[0].id])
+          .catch(() => { /* address stays null; coordinates remain the fallback */ });
+      }
+    });
+  }
+
+  res.status(201).json({ inserted: rows.length, data: rows });
 }));
 
 /**
  * GET /api/pings?employeeId=GW-1001&date=2026-11-29 — the day's trail.
  * Employees see only their own; MANAGER also directs; ADMIN/HR anyone.
  */
-router.get('/', asyncHandler(async (req, res) => {
+router.get('/', requireAuth, asyncHandler(async (req, res) => {
   const user = req.user!;
   const orgId = await getOrgId();
   const params: unknown[] = [orgId];

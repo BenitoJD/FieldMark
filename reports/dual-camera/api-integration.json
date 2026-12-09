@@ -1,11 +1,11 @@
 {
   "suite": "dual-camera-api",
-  "startedAt": "2026-12-09T13:40:14.528Z",
-  "durationMs": 1078,
+  "startedAt": "2026-12-09T14:53:26.906Z",
+  "durationMs": 1088,
   "database": "postgres://benito@127.0.0.1:5432/fieldmark_dualcam_test",
   "counts": {
-    "total": 18,
-    "pass": 18,
+    "total": 24,
+    "pass": 24,
     "fail": 0
   },
   "checks": [
@@ -22,7 +22,7 @@
       "detail": "JWT issued"
     },
     {
-      "name": "Clean test day",
+      "name": "Clean test days",
       "status": "PASS",
       "ms": 0,
       "detail": "0 prior row(s) removed"
@@ -31,13 +31,19 @@
       "name": "POST /api/attendance",
       "status": "PASS",
       "ms": 0,
-      "detail": "f3e6509c-941c-4bf5-8092-9e29f4ce50db"
+      "detail": "5e42e730-63f2-4065-9f97-d6f9350ff8c2"
+    },
+    {
+      "name": "Server derives status from shift + org timezone",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "FACTORY 14:30 IST → LATE · OFFICE 09:00 IST → PRESENT"
     },
     {
       "name": "Upload check-in front + rear",
       "status": "PASS",
       "ms": 0,
-      "detail": "selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkin-selfie.png · selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkin-context.png"
+      "detail": "selfies/5e42e730-63f2-4065-9f97-d6f9350ff8c2/checkin-selfie.png · selfies/5e42e730-63f2-4065-9f97-d6f9350ff8c2/checkin-context.png"
     },
     {
       "name": "GET /api/attendance exposes both photos",
@@ -58,6 +64,30 @@
       "detail": "url + contextUrl"
     },
     {
+      "name": "Ping token is issued for the open session",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "48h, one attendance row"
+    },
+    {
+      "name": "Batch pings accepted with the session token",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "2 rows"
+    },
+    {
+      "name": "Ping trail returns the stored points",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "2 rows"
+    },
+    {
+      "name": "Invalid ping token rejected",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "401"
+    },
+    {
       "name": "Replacing a photo removes the old extension",
       "status": "PASS",
       "ms": 0,
@@ -67,7 +97,7 @@
       "name": "Upload check-out front + rear",
       "status": "PASS",
       "ms": 0,
-      "detail": "selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkout-selfie.png · selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkout-context.png"
+      "detail": "selfies/5e42e730-63f2-4065-9f97-d6f9350ff8c2/checkout-selfie.png · selfies/5e42e730-63f2-4065-9f97-d6f9350ff8c2/checkout-context.png"
     },
     {
       "name": "Check-out pair coexists with the check-in pair",
@@ -80,6 +110,12 @@
       "status": "PASS",
       "ms": 0,
       "detail": "68 + 68 bytes"
+    },
+    {
+      "name": "Closed-session flush keeps only in-session pings",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "1 inserted, 1 dropped"
     },
     {
       "name": "Private photos reject unauthenticated access",
@@ -118,5 +154,5 @@
       "detail": "folder removed + URL 404"
     }
   ],
-  "recordId": "f3e6509c-941c-4bf5-8092-9e29f4ce50db"
+  "recordId": "5e42e730-63f2-4065-9f97-d6f9350ff8c2"
 }

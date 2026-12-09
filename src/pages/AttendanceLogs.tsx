@@ -1,6 +1,6 @@
 
 import { todayYMD, toYMD } from '../utils/date';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { appConfirm } from '../utils/appConfirm';
 import {
   Clock, MapPin, History, Search, RefreshCw, ChevronRight, ExternalLink,
@@ -64,6 +64,8 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
   
   // Local Override State for Calculation (Not saved to DB, just for calculating status)
   const [tempShift, setTempShift] = useState({ start: '09:00', end: '18:00', grace: 0 });
+  // Guards against a slow shift lookup for record A overwriting record B.
+  const detailRequestRef = useRef(0);
 
   // Manual Absent State
   const [showAbsentModal, setShowAbsentModal] = useState(false);
@@ -156,6 +158,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
   };
 
   const handleOpenDetail = async (log: Attendance) => {
+    const requestId = ++detailRequestRef.current;
     setSelectedLog(log);
 
     // Initialize Edit State with proper formatting
@@ -170,13 +173,29 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
     // Resolve per-employee shift for this log's employee
     const emp = employees.find(e => e.id === log.employeeId);
     const shift = await hrService.resolveShiftForEmployee(log.employeeId, emp?.shiftId, log.date);
+    if (detailRequestRef.current !== requestId) return;
 
     // Initialize Temp Shift: per-employee shift > global config
-    setTempShift({
-      start: ensureTimeFormat(shift?.startTime || config?.officeStartTime || '09:00'),
-      end: ensureTimeFormat(shift?.endTime || config?.officeEndTime || '18:00'),
-      grace: shift?.lateGracePeriod ?? config?.lateGracePeriod ?? 0
-    });
+    const start = ensureTimeFormat(shift?.startTime || config?.officeStartTime || '09:00');
+    const end = ensureTimeFormat(shift?.endTime || config?.officeEndTime || '18:00');
+    const grace = shift?.lateGracePeriod ?? config?.lateGracePeriod ?? 0;
+    setTempShift({ start, end, grace });
+
+    // A saved PRESENT record used to keep showing Present until the admin
+    // manually pressed Recalculate Status. Derive the shift-based status as
+    // soon as the shift loads, so a late punch is visible immediately.
+    // ABSENT / LEAVE / EARLY_OUT and manual edits made while the lookup was
+    // running are deliberately left alone.
+    const checkIn = ensureTimeFormat(log.checkIn);
+    if (
+      isAdmin &&
+      log.status === 'PRESENT' &&
+      checkIn &&
+      start &&
+      calculatePunctuality(checkIn, start, grace) === 'LATE'
+    ) {
+      setEditState(prev => (prev.status === 'PRESENT' ? { ...prev, status: 'LATE' } : prev));
+    }
   };
 
   const handleManualAbsent = async () => {
@@ -700,6 +719,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                              Recalculate Status
                           </button>
                        </div>
+                       <p className="text-[8px] font-medium text-primary/75 leading-relaxed">
+                          Status is calculated from the shift and check-in when the record opens. Use Recalculate after changing the parameters; Save Corrections to persist it.
+                       </p>
                     </div>
                   )}
 

@@ -161,13 +161,18 @@ async function main() {
   const token = login.json.accessToken;
   record('Admin login', () => 'JWT issued');
 
-  // ── reset our test day ───────────────────────────────────────────────────
+  // ── reset our test days ──────────────────────────────────────────────────
   const testDate = '2001-01-01';
-  const existing = await api('/api/attendance?since=' + testDate + '&until=' + testDate + '&maxRows=1000', { token });
-  for (const row of existing.json?.data ?? []) {
-    await api('/api/attendance/' + row.id, { method: 'DELETE', token });
+  const onTimeDate = '2001-01-02';
+  let removed = 0;
+  for (const day of [testDate, onTimeDate]) {
+    const existing = await api('/api/attendance?since=' + day + '&until=' + day + '&maxRows=1000', { token });
+    for (const row of existing.json?.data ?? []) {
+      await api('/api/attendance/' + row.id, { method: 'DELETE', token });
+      removed += 1;
+    }
   }
-  record('Clean test day', () => (existing.json?.data?.length ?? 0) + ' prior row(s) removed');
+  record('Clean test days', () => removed + ' prior row(s) removed');
 
   // ── check-in row ─────────────────────────────────────────────────────────
   const created = await api('/api/attendance', {
@@ -177,12 +182,39 @@ async function main() {
       date: testDate,
       check_in: testDate + 'T09:00:00.000Z',
       status: 'PRESENT',
-      duty_type: 'OFFICE',
+      duty_type: 'FACTORY',
     },
   });
   assert(created.status === 201 && created.json?.data?.id, 'attendance create failed: ' + created.status + ' ' + JSON.stringify(created.json));
   const recordId = created.json.data.id;
+  assert(
+    created.json.data.status === 'LATE',
+    'server should derive LATE for a FACTORY punch at 14:30 IST against 09:00+10m, got ' + created.json.data.status,
+  );
   record('POST /api/attendance', () => recordId);
+
+  // Late detection is not OFFICE-only and does not trust the client's stale
+  // status. Verify the other side of the boundary too, in the org timezone.
+  const onTime = await api('/api/attendance', {
+    method: 'POST',
+    token,
+    body: {
+      date: onTimeDate,
+      check_in: onTimeDate + 'T03:30:00.000Z', // 09:00 Asia/Kolkata
+      status: 'PRESENT',
+      duty_type: 'OFFICE',
+    },
+  });
+  assert(onTime.status === 201, 'on-time attendance create failed: ' + onTime.status + ' ' + JSON.stringify(onTime.json));
+  assert(
+    onTime.json.data.status === 'PRESENT',
+    'server should derive PRESENT for a 09:00 IST punch, got ' + onTime.json.data.status,
+  );
+  await api('/api/attendance/' + onTime.json.data.id, { method: 'DELETE', token });
+  record(
+    'Server derives status from shift + org timezone',
+    () => 'FACTORY 14:30 IST → LATE · OFFICE 09:00 IST → PRESENT',
+  );
 
   // ── dual photo uploads ───────────────────────────────────────────────────
   const captureMeta = {
@@ -228,6 +260,45 @@ async function main() {
   assert(urlResponse.status === 200, 'selfie-url failed: ' + urlResponse.status);
   assert(urlResponse.json?.url && urlResponse.json?.contextUrl, 'selfie-url response missing url/contextUrl');
   record('GET /api/uploads/selfie-url returns both check-in URLs', () => 'url + contextUrl');
+
+  // ── location ping token + batch (native worker contract) ────────────────
+  const pingTokenResponse = await api('/api/pings/token', { method: 'POST', token });
+  assert(pingTokenResponse.status === 200, 'ping token request failed: ' + pingTokenResponse.status + ' ' + JSON.stringify(pingTokenResponse.json));
+  assert(pingTokenResponse.json?.token && pingTokenResponse.json?.attendanceId, 'ping token response missing token/attendanceId');
+  const pingToken = pingTokenResponse.json.token;
+  assert(pingTokenResponse.json.attendanceId === recordId, 'ping token bound to the wrong attendance row');
+  record('Ping token is issued for the open session', () => '48h, one attendance row');
+
+  const batchResponse = await api('/api/pings', {
+    method: 'POST',
+    token: pingToken,
+    body: {
+      pings: [
+        { latitude: 23.8, longitude: 90.4, accuracy: 20, capturedAt: testDate + 'T10:00:00.000Z' },
+        { latitude: 23.81, longitude: 90.41, accuracy: 25, capturedAt: testDate + 'T10:15:00.000Z' },
+      ],
+    },
+  });
+  assert(batchResponse.status === 201, 'batch ping failed: ' + batchResponse.status + ' ' + JSON.stringify(batchResponse.json));
+  assert(batchResponse.json?.inserted === 2, 'expected 2 inserted pings, got ' + JSON.stringify(batchResponse.json));
+  record('Batch pings accepted with the session token', () => '2 rows');
+
+  const pingTrail = await api('/api/pings?date=' + testDate, { token });
+  assert(pingTrail.status === 200, 'ping trail failed: ' + pingTrail.status);
+  const trailRows = pingTrail.json?.data ?? [];
+  assert(trailRows.length >= 2, 'ping trail missing rows: ' + trailRows.length);
+  assert(trailRows.some((p) => Number(p.latitude) === 23.8), 'ping trail missing the first point');
+  record('Ping trail returns the stored points', () => trailRows.length + ' rows');
+
+  const badPingToken = await api('/api/pings', {
+    method: 'POST',
+    token: 'not-a-ping-token',
+    body: { latitude: 23.8, longitude: 90.4 },
+  });
+  assert(badPingToken.status === 401, 'invalid ping token should be 401, got ' + badPingToken.status);
+  record('Invalid ping token rejected', () => '401');
+
+
 
   // Replacing a photo with a different extension must not leave the old file
   // behind (the row now points at the .jpg; the earlier .png must be gone).
@@ -277,6 +348,26 @@ async function main() {
   assert(outFront.status === 200 && outRear.status === 200, 'check-out download failed');
   assert(outFront.bytes.equals(PNG_1PX) && outRear.bytes.equals(PNG_1PX_ALT), 'check-out bytes do not match');
   record('Check-out tokenized downloads', () => outFront.bytes.length + ' + ' + outRear.bytes.length + ' bytes');
+
+  // The worker may be offline at check-out; its final flush uses the old
+  // session token and is accepted only for pings captured inside the session.
+  const closedFlush = await api('/api/pings', {
+    method: 'POST',
+    token: pingToken,
+    body: {
+      pings: [
+        { latitude: 23.82, longitude: 90.42, accuracy: 15, capturedAt: testDate + 'T12:00:00.000Z' },
+        { latitude: 24.0, longitude: 91.0, accuracy: 15, capturedAt: testDate + 'T20:00:00.000Z' },
+      ],
+    },
+  });
+  assert(closedFlush.status === 201, 'closed-session flush failed: ' + closedFlush.status + ' ' + JSON.stringify(closedFlush.json));
+  assert(closedFlush.json?.inserted === 1, 'closed-session flush should keep only the in-session ping, got ' + JSON.stringify(closedFlush.json));
+  const closedTrail = await api('/api/pings?date=' + testDate, { token });
+  const closedRows = closedTrail.json?.data ?? [];
+  assert(closedRows.some((p) => Number(p.latitude) === 23.82), 'in-session flush ping missing');
+  assert(closedRows.every((p) => Number(p.latitude) !== 24.0), 'post-check-out ping was stored');
+  record('Closed-session flush keeps only in-session pings', () => '1 inserted, 1 dropped');
 
   // ── security / validation ────────────────────────────────────────────────
   const noAuth = await fetch(BASE + '/api/uploads/photo/' + recordId + '/checkin/selfie');

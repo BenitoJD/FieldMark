@@ -16,6 +16,67 @@ const READABLE = `id, organization_id, profile_id, employee_id, employee_name, t
                   checkout_capture_mode, checkout_capture_skew_ms, checkout_capture_meta,
                   remarks, reconcile, created, updated`;
 
+const minutesOfDay = (value: string | null | undefined): number | null => {
+  if (!value) return null;
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null;
+  return hour * 60 + minute;
+};
+
+/**
+ * Authoritative check-in status.
+ *
+ * The client calculates an optimistic status before the punch is sent, but it
+ * can have a stale shift assignment or no config at all (fresh launch, offline
+ * queue replay). The server resolves the employee's current shift for the
+ * organisation timezone and derives PRESENT/LATE from the real punch time.
+ * Manual ABSENT/LEAVE/EARLY_OUT entries are never overwritten here.
+ */
+async function derivePunchStatus(
+  organizationId: string,
+  profileId: string,
+  checkIn: string,
+): Promise<'PRESENT' | 'LATE' | null> {
+  const { rows } = await query<{
+    local_time: string | null;
+    start_time: string | null;
+    grace: number | string | null;
+  }>(
+    `select
+       to_char($3::timestamptz at time zone o.timezone, 'HH24:MI') as local_time,
+       to_char(coalesce(
+         s.start_time,
+         (nullif(st.value, '')::jsonb ->> 'officeStartTime')::time
+       ), 'HH24:MI') as start_time,
+       coalesce(
+         s.late_grace_period,
+         (nullif(st.value, '')::jsonb ->> 'lateGracePeriod')::int,
+         0
+       ) as grace
+     from organizations o
+     join profiles p on p.organization_id = o.id and p.id = $2
+     left join shifts s on s.id = coalesce(
+       p.shift_id,
+       (select d.id from shifts d
+        where d.organization_id = o.id and d.is_default = true limit 1)
+     )
+     left join settings st on st.organization_id = o.id and st.key = 'app_config'
+     where o.id = $1
+     limit 1`,
+    [organizationId, profileId, checkIn],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const punch = minutesOfDay(row.local_time);
+  const shiftStart = minutesOfDay(row.start_time);
+  if (punch === null || shiftStart === null) return null;
+  const grace = Number.isFinite(Number(row.grace)) ? Math.max(0, Math.trunc(Number(row.grace))) : 0;
+  return punch > shiftStart + grace ? 'LATE' : 'PRESENT';
+}
+
 /**
  * GET /api/attendance?since=&until=&employeeId=&maxRows=&profileId=
  * Scope:
@@ -155,7 +216,7 @@ router.post('/', asyncHandler(async (req, res) => {
     subject = { id: subjectRows[0].id, name: subjectRows[0].name ?? '', lineManagerId: subjectRows[0].line_manager_id };
   }
 
-  const status = b.status ?? 'PRESENT';
+  let status = b.status ?? 'PRESENT';
   if (!ADMIN_OR_HR.includes(user.role)) {
     // "Today" in both the organisation's timezone and UTC: the client stamps
     // dates in UTC, so an early-morning IST punch (before 05:30) still carries
@@ -202,6 +263,15 @@ router.post('/', asyncHandler(async (req, res) => {
       throw conflict('An attendance session is already open for this day — check out before checking in again');
     }
   }
+
+  // The server owns late detection for check-ins. This closes the gaps where
+  // the client had not loaded its shift/config yet, had a stale shift id, or
+  // the punch replayed from the offline queue much later.
+  if (b.check_in && (status === 'PRESENT' || status === 'LATE')) {
+    const derived = await derivePunchStatus(orgId, subject.id, String(b.check_in));
+    if (derived) status = derived;
+  }
+
   const { rows } = await query(
     `insert into attendance
        (organization_id, profile_id, employee_id, employee_name, date, check_in, check_out,

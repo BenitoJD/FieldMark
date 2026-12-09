@@ -5,6 +5,8 @@ import NotificationBell from '../components/notifications/NotificationBell';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLocationPings } from '../hooks/attendance/useLocationPings';
+import { DutyTrackingNotice } from '../components/attendance/DutyTrackingNotice';
+import { stopDutyTracking } from '../services/locationPings/tracking';
 import { attendanceService } from '../services/attendance.service';
 import { apiClient } from '../services/api.client';
 import { useSearch } from '../context/SearchContext';
@@ -20,17 +22,25 @@ interface MainLayoutProps {
 
 const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNavigate }) => {
   const { user, logout } = useAuth();
-  const [activeSessionId, setActiveSessionId] = React.useState<string | null>(null);
+  // undefined = "not resolved yet"; null = confirmed no open session.
+  // Never stop a background worker while the session lookup is merely
+  // pending or failed offline.
+  const [activeSessionId, setActiveSessionId] = React.useState<string | null | undefined>(undefined);
 
   // Duty-period location pings: while the user has an open attendance session,
   // capture GPS every 15 minutes. Stops automatically at check-out.
   React.useEffect(() => {
     if (!user) { setActiveSessionId(null); return; }
+    setActiveSessionId(undefined);
     let mounted = true;
     const check = () => {
       attendanceService.getActiveAttendance(user.id)
         .then((r) => { if (mounted) setActiveSessionId(r?.id ?? null); })
-        .catch(() => { if (mounted) setActiveSessionId(null); });
+        .catch(() => {
+          // Offline / transient failure: keep the current value (or unknown)
+          // instead of stopping a worker that may still be valid.
+          if (mounted) setActiveSessionId((current) => (current === undefined ? undefined : current));
+        });
     };
     check();
     const unsub = apiClient.subscribe(check);
@@ -90,6 +100,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
   };
 
   const handleLogout = async () => {
+    // Do not leave a background GPS worker running for a signed-out account.
+    await stopDutyTracking();
     await logout();
     onNavigate('dashboard'); // Reset path on logout
   };
@@ -190,6 +202,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
         {/* Content */}
         <div id="main-content" className="flex-1 p-6 md:p-12 w-full pb-28 md:pb-12 overflow-x-hidden">
           <div className="max-w-4xl mx-auto w-full">
+            {activeSessionId && <DutyTrackingNotice active={!!activeSessionId} />}
             {children}
           </div>
 

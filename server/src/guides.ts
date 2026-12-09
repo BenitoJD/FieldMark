@@ -51,7 +51,7 @@ export const GUIDES: Record<string, Guide> = {
       'Attendance Audit lists every day, grouped newest first, with status badges.',
       'Search by name/date/status; filter by employee or department.',
       'Tap any record to open Modify Audit Record: selfie, GPS trail, punch times, status.',
-      'Recalculate Status re-derives Present/Late/Early Out from the punch times and shift rules — it does not save until you press Save Corrections.',
+      'The status is calculated from the saved shift and check-in as soon as the record opens. Recalculate Status previews a different shift start/grace; neither change is saved until you press Save Corrections.',
       'Mark Absent creates a manual absence for someone who never punched in.',
       'Use Delete Record to remove a wrong record — you will be asked to confirm.',
     ],

@@ -12,7 +12,7 @@ import {
 } from '../../services/attendance.service';
 import { Attendance, AppConfig, Shift } from '../../types';
 import { useToast } from '../../context/ToastContext';
-import { mergeCheckOutRemarks } from '../../utils/attendanceUtils';
+import { calculatePunctuality, mergeCheckOutRemarks } from '../../utils/attendanceUtils';
 import type { CaptureMetadata, CaptureMode } from '../../services/dualCamera/types';
 
 /** The photo pair + integrity metadata for one punch. */
@@ -191,23 +191,17 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         });
       } else {
         // Clock In
+        // Same shift/grace rule for Office, Client Site and Workshop punches.
+        // This is an optimistic value only; the server re-derives it from the
+        // employee's stored shift and the organisation timezone.
         let punchStatus: Attendance['status'] = 'PRESENT';
-        
-        // Late Calculation Logic (Strict Mode Enforced)
+
         // Priority: employee shift > global appConfig
         const shiftStart = employeeShift?.startTime || appConfig?.officeStartTime;
         const shiftGrace = employeeShift?.lateGracePeriod ?? appConfig?.lateGracePeriod ?? 0;
 
-        if (dutyType === 'OFFICE' && shiftStart) {
-          const [pH, pM] = punchTime.split(':').map(Number);
-          const [sH, sM] = shiftStart.split(':').map(Number);
-
-          const punchMins = pH * 60 + pM;
-          const startMins = sH * 60 + sM + shiftGrace;
-
-          if (punchMins > startMins) {
-            punchStatus = 'LATE';
-          }
+        if (shiftStart) {
+          punchStatus = calculatePunctuality(punchTime, shiftStart, shiftGrace);
         }
         
         await hrService.saveAttendance({

@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-12-09T14:34:54.552Z",
+  "source": "Android 16 emulator · WorkManager DutyPingWorker",
+  "date": "2026-12-09",
+  "rows": [
+    {
+      "id": "fb082d7f-256a-4690-b6b0-ea7cae79fe35",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 23.8103,
+      "longitude": 90.41249833333333,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:17:00.117Z"
+    },
+    {
+      "id": "5077ba93-7455-456a-990e-6a45fdc762ee",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 23.899998333333333,
+      "longitude": 90.5,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:22:47.429Z"
+    },
+    {
+      "id": "adcc7fcd-ad0f-4929-be7b-5ace3e57fea7",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 23.899998333333333,
+      "longitude": 90.5,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:22:47.429Z"
+    },
+    {
+      "id": "40f1153a-c660-433a-9a4a-144cfe820532",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 24.1,
+      "longitude": 90.7,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:29:28.819Z"
+    },
+    {
+      "id": "2eb8f89b-b63e-4756-9608-46fa3dcb3d17",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 24.199998333333333,
+      "longitude": 90.79999833333333,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:30:56.110Z"
+    },
+    {
+      "id": "4731698d-ef90-40f5-8585-fa779dffc428",
+      "employee_id": "c8c471cd-3a94-425b-8177-fb9b641b8b7e",
+      "attendance_id": "e2ad74f9-360f-4cf8-99b4-b2557242ed47",
+      "latitude": 24.3,
+      "longitude": 90.9,
+      "accuracy": 5,
+      "address": null,
+      "captured_at": "2026-12-09T14:32:04.423Z"
+    }
+  ]
+}

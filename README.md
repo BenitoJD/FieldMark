@@ -1,10 +1,10 @@
 # Grace Wood Industry HR
 
 Internal HR system for **Grace Wood Industry** — attendance with **front + rear
-dual-camera** proof and GPS check-in, leave management, performance reviews,
-team directory, reports, and an organization admin console. PWA-capable
-(installable on phones) with an offline check-in queue that syncs when
-connectivity returns.
+dual-camera** proof, GPS check-in and a durable **15-minute duty location
+trail**, leave management, performance reviews, team directory, reports, and an
+organization admin console. PWA-capable (installable on phones) with an offline
+check-in queue that syncs when connectivity returns.
 
 Built on React 19 + TypeScript (Vite) with a plain **Postgres** database behind
 an **Express** API — no third-party backend platform. No email is sent
@@ -77,6 +77,10 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 | Dual-camera capture engine (native / simultaneous / sequential / single) | `src/services/dualCamera/` |
 | Android Camera2 dual-camera plugin | `android/app/src/main/java/com/gracewood/industry/dualcam/` |
 | Camera Lab diagnostics + JSON report (`#/camera-lab`) | `src/pages/DualCameraLab.tsx` |
+| Duty location worker (15 min, app closed) | `android/app/src/main/java/com/gracewood/industry/pings/` |
+| Duty location guide and test results | `docs/DUTY-LOCATION.md`, `reports/location-tracking/` |
+| Android launcher icon (adaptive + legacy) | `scripts/generate-android-icons.py`, `reports/android-icon/` |
+| Release certification + Android smoke | `reports/release-certification/`, `reports/android-smoke/` |
 | Dual-camera guide and test results | `docs/DUAL-CAMERA.md`, `reports/dual-camera/` |
 | Container image (multi-stage, non-root, tini) | `Dockerfile`, `.dockerignore` |
 | Prod stack, TLS, backups, CI/CD | `deploy/`, `.github/workflows/` |
@@ -104,6 +108,21 @@ attendance preview) reports native Camera2 support and video inputs, captures a
 test pair and exports a JSON report. See
 **[docs/DUAL-CAMERA.md](docs/DUAL-CAMERA.md)** for the architecture, API,
 native plugin, deployment and field-test procedure.
+
+### Duty location trail
+
+While a duty session is open, the Android app logs a GPS point every 15 minutes
+(and immediately at check-in) through a **WorkManager** worker, so the trail
+keeps going when the app is backgrounded, closed, or its process is killed.
+The server issues a session-scoped ping token; points are queued privately on
+the device and posted in batches, so offline time is not lost. The app asks for
+**background location ("Allow all the time")** and shows a dashboard notice
+until it is granted — without it, Android pauses the trail when the app is
+closed. A browser/PWA can only log while the tab is open.
+
+Force-stopping the app or aggressive OEM battery savers can still delay
+Android scheduling; see **[docs/DUTY-LOCATION.md](docs/DUTY-LOCATION.md)** for
+the guarantees, troubleshooting and the physical-device checklist.
 
 ### Attendance offline behavior
 

@@ -15,6 +15,12 @@ const API_URL: string =
   (typeof __API_URL__ === 'string' && __API_URL__) ||
   window.location.origin;
 
+/** Absolute API origin. The native background worker needs this because it
+ *  has no WebView/window to fall back to. */
+export function getApiBaseUrl(): string {
+  return API_URL;
+}
+
 const TOKEN_KEY = 'gw-auth-tokens';
 
 export interface AuthTokens {

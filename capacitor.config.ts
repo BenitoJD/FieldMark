@@ -9,6 +9,15 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
   },
+  plugins: {
+    // Capacitor 8's SystemBars injects CSS before documentElement exists on
+    // some WebView/API combinations, logging "Cannot read properties of null".
+    // Native inset handling lets the WebView's own env(safe-area-inset-*)
+    // values drive layout and avoids that startup-only console error.
+    SystemBars: {
+      insetsHandling: 'native',
+    },
+  },
 };
 
 export default config;

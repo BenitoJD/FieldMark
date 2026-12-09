@@ -82,6 +82,54 @@ export function verifyFileToken(token: string, recordId: string): boolean {
   }
 }
 
+/**
+ * Long-lived, session-scoped token for the native duty-location worker.
+ *
+ * The WebView's 15-minute access token is useless to a worker that keeps
+ * running after the app is closed. This token can only POST location pings,
+ * is bound to one attendance row, and the API additionally verifies that each
+ * ping falls inside that session (including a final flush after check-out).
+ */
+export interface PingTokenPayload {
+  sub: string;
+  org: string | null;
+  attendance: string;
+  type: 'ping';
+  jti?: string;
+  iat?: number;
+  exp?: number;
+}
+
+export function signPingToken(
+  profileId: string,
+  organizationId: string,
+  attendanceId: string,
+  ttlSeconds = 48 * 60 * 60,
+): { token: string; expiresAt: string } {
+  const token = jwt.sign(
+    { sub: profileId, org: organizationId, attendance: attendanceId, type: 'ping' },
+    env.jwtSecret,
+    { expiresIn: ttlSeconds, jwtid: randomUUID(), algorithm: JWT_ALGORITHM } as jwt.SignOptions,
+  );
+  const decoded = jwt.decode(token) as { exp?: number } | null;
+  return {
+    token,
+    expiresAt: decoded?.exp ? new Date(decoded.exp * 1000).toISOString() : new Date(Date.now() + ttlSeconds * 1000).toISOString(),
+  };
+}
+
+export function verifyPingToken(token: string): PingTokenPayload | null {
+  try {
+    const payload = jwt.verify(token, env.jwtSecret, { algorithms: [JWT_ALGORITHM] }) as any;
+    if (payload?.type !== 'ping' || typeof payload.sub !== 'string' || typeof payload.attendance !== 'string') {
+      return null;
+    }
+    return payload as PingTokenPayload;
+  } catch {
+    return null;
+  }
+}
+
 // ── Token revocation (jti deny-list) ───────────────────────────────────────
 // Every access/refresh token carries a random `jti`. Revoking a token stores
 // its id in `revoked_tokens` (durable and shared between API instances) and in

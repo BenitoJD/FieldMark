@@ -12,6 +12,11 @@ import { preflightNativePermissions } from '../utils/nativePermissions';
 import { buildCaptureMetadata } from '../services/dualCamera/engine';
 import type { DualCaptureResult } from '../services/dualCamera/types';
 import { navigateToRoute } from '../utils/deeplink';
+import {
+  requestBackgroundLocationPermission,
+  startDutyTracking,
+  stopDutyTracking,
+} from '../services/locationPings/tracking';
 
 // UI Components
 import { AttendanceHeader } from '../components/attendance/AttendanceHeader';
@@ -128,6 +133,14 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
     if (status === 'success') setReview(null);
   }, [status]);
 
+  // If this screen is opened with an open session (for example after the app
+  // was force-stopped and reopened directly on Attendance), make sure the
+  // durable worker is running. MainLayout is not mounted on this route.
+  useEffect(() => {
+    if (!activeRecord?.id || activeRecord.checkOut) return;
+    void startDutyTracking({ attendanceId: activeRecord.id });
+  }, [activeRecord?.id, activeRecord?.checkOut]);
+
   // 4. Handlers
   const handleOpenReview = async () => {
     if (!canPunch) return;
@@ -187,6 +200,19 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
       review.punch.location,
       review.capture,
     );
+    if (outcome === 'success' || outcome === 'queued') {
+      if (isCheckOut) {
+        // Stop the periodic worker; the plugin schedules a final flush for
+        // pings captured before check-out.
+        void stopDutyTracking();
+      } else {
+        // Start immediately rather than waiting for MainLayout to mount.
+        void startDutyTracking();
+        // Mandatory for Android to keep logging while the app is closed.
+        void requestBackgroundLocationPermission();
+      }
+    }
+
     // A hard failure (4xx rejection, storage full, unknown error) keeps the
     // old photos from being re-submitted minutes later. Start a fresh capture
     // so the next attempt describes the same moment it is saved.

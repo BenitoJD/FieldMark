@@ -1,7 +1,7 @@
 {
   "suite": "dual-camera-e2e",
-  "startedAt": "2026-12-09T13:49:40.206Z",
-  "durationMs": 22160,
+  "startedAt": "2026-12-09T14:52:46.901Z",
+  "durationMs": 21593,
   "base": "http://127.0.0.1:3001",
   "api": "http://127.0.0.1:8090",
   "counts": {
@@ -14,43 +14,43 @@
       "id": "D1",
       "title": "Desktop two webcams: simultaneous capture, review, persistence and audit UI",
       "status": "PASS",
-      "ms": 3435
+      "ms": 3170
     },
     {
       "id": "D2",
       "title": "Android phone: sequential front→rear capture with real gap",
       "status": "PASS",
-      "ms": 3360
+      "ms": 3368
     },
     {
       "id": "D3",
       "title": "Laptop one webcam: single-camera fallback, front only",
       "status": "PASS",
-      "ms": 2032
+      "ms": 2012
     },
     {
       "id": "D4",
       "title": "Camera Lab: capability report and manual test capture",
       "status": "PASS",
-      "ms": 1948
+      "ms": 1892
     },
     {
       "id": "D5",
       "title": "Check-out UI stores a second pair without overwriting check-in",
       "status": "PASS",
-      "ms": 5495
+      "ms": 5423
     },
     {
       "id": "D6",
       "title": "Offline check-in queues both photos and syncs them on reconnect",
       "status": "PASS",
-      "ms": 3320
+      "ms": 3400
     },
     {
       "id": "D7",
       "title": "Retake both restarts the engine and saves only the fresh pair",
       "status": "PASS",
-      "ms": 2218
+      "ms": 2149
     }
   ],
   "screenshots": [

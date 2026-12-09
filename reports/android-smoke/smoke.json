@@ -1,0 +1,124 @@
+{
+  "routes": [
+    {
+      "name": "dashboard",
+      "hash": "#/dashboard",
+      "len": 1042,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "profile",
+      "hash": "#/profile",
+      "len": 1133,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "employees",
+      "hash": "#/employees",
+      "len": 1028,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "attendance logs",
+      "hash": "#/attendance",
+      "len": 655,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "attendance audit",
+      "hash": "#/attendance-audit",
+      "len": 4070,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "leave",
+      "hash": "#/leaves",
+      "len": 945,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "announcements",
+      "hash": "#/announcements",
+      "len": 346,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "admin notifications",
+      "hash": "#/admin-notifications",
+      "len": 518,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "reviews",
+      "hash": "#/reviews",
+      "len": 649,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "settings",
+      "hash": "#/settings",
+      "len": 1133,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "reports",
+      "hash": "#/reports",
+      "len": 1392,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "organization",
+      "hash": "#/organization",
+      "len": 708,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    },
+    {
+      "name": "camera lab",
+      "hash": "#/camera-lab",
+      "len": 2628,
+      "head": "Skip to content Grace Wood Admin HR MANAGER Dashboard My Profile My Attendance Attendance ",
+      "exceptions": 0,
+      "console": 0,
+      "http": 0
+    }
+  ],
+  "exceptions": [],
+  "consoleErrors": [],
+  "httpErrors": []
+}
