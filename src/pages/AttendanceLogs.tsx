@@ -12,6 +12,10 @@ import { Attendance, Employee, AppConfig } from '../types';
 import { consolidateAttendance, calculatePunctuality, calculateDuration, isNoLocationRecord } from '../utils/attendanceUtils';
 import { downloadFile } from '../utils/downloadFile';
 import { csvCell } from '../utils/csv';
+import {
+  OVERTIME_STATUS_LABELS, approvedOvertimeMinutesOf, formatOvertime, overtimeHours,
+  overtimeMinutesOf, overtimeStatusOf,
+} from '../utils/overtime';
 import HelpButton from '../components/onboarding/HelpButton';
 import LocationTrail from '../components/attendance/LocationTrail';
 import { CaptureProofGallery } from '../components/attendance/CaptureProofGallery';
@@ -318,6 +322,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
         'Check In': log.checkIn || '',
         'Check Out': log.checkOut || '',
         Duration_Hrs: calculateDuration(log.checkIn || '', log.checkOut || ''),
+        Overtime_Hrs: overtimeHours(overtimeMinutesOf(log)).toFixed(2),
         Location: log.location?.address || '',
         Latitude: hasLocation ? log.location?.lat ?? '' : '',
         Longitude: hasLocation ? log.location?.lng ?? '' : '',
@@ -421,6 +426,11 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
       setIsGeneratingPDF(false);
     }
   };
+
+  // Approval context for the open attendance record.
+  const selectedOvertimeStatus = selectedLog ? overtimeStatusOf(selectedLog) : 'PENDING';
+  const selectedOvertimeMinutes = selectedLog ? overtimeMinutesOf(selectedLog) : 0;
+  const selectedOvertimeApproved = selectedLog ? approvedOvertimeMinutesOf(selectedLog) : 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
@@ -592,6 +602,14 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                     {isNoLocationRecord(log) && (
                       <span className="px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest bg-amber-50 text-amber-600">
                         No location
+                      </span>
+                    )}
+                    {overtimeMinutesOf(log) > 0 && (
+                      <span
+                        className="px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest bg-indigo-50 text-indigo-600"
+                        title="Time worked beyond the scheduled shift length"
+                      >
+                        OT {formatOvertime(overtimeMinutesOf(log))}
                       </span>
                     )}
                     {(log.contextPhoto || log.checkoutContextPhoto) && (
@@ -787,6 +805,52 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       onChange={e => setEditState({...editState, checkOut: e.target.value})}
                     />
                  </div>
+              </div>
+
+              <div className="p-5 bg-emerald-50 border border-emerald-100 rounded-2xl space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[9px] font-semibold text-emerald-700 uppercase tracking-widest">Recorded Overtime</p>
+                    <p className="text-[10px] font-medium text-emerald-600 mt-0.5">
+                      Time worked beyond the scheduled shift length. Auto-closed sessions are excluded.
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-lg font-bold text-emerald-700 whitespace-nowrap">
+                      {formatOvertime(selectedOvertimeMinutes)}
+                    </p>
+                    {selectedOvertimeStatus === 'APPROVED' && selectedOvertimeApproved !== selectedOvertimeMinutes && (
+                      <p className="text-[9px] font-semibold text-emerald-700">
+                        Approved {formatOvertime(selectedOvertimeApproved)}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span
+                    className={`px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${
+                      selectedOvertimeStatus === 'APPROVED'
+                        ? 'bg-emerald-100 text-emerald-700'
+                        : selectedOvertimeStatus === 'REJECTED'
+                          ? 'bg-rose-100 text-rose-700'
+                          : 'bg-amber-100 text-amber-700'
+                    }`}
+                  >
+                    {OVERTIME_STATUS_LABELS[selectedOvertimeStatus]}
+                  </span>
+                  <span className="text-[9px] font-medium text-emerald-700">
+                    {selectedOvertimeStatus === 'APPROVED'
+                      ? `Approved by ${selectedLog.overtimeDecidedByName || 'ADMIN/HR'}`
+                      : selectedOvertimeStatus === 'REJECTED'
+                        ? `Rejected${selectedLog.overtimeDecidedByName ? ' by ' + selectedLog.overtimeDecidedByName : ''}`
+                        : selectedOvertimeMinutes > 0
+                          ? 'Awaiting ADMIN/HR approval'
+                          : 'No approvable overtime'}
+                  </span>
+                </div>
+                {selectedLog.overtimeNote && (
+                  <p className="text-[9px] font-medium text-emerald-700 italic">Note: {selectedLog.overtimeNote}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">

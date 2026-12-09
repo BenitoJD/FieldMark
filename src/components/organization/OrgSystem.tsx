@@ -1,17 +1,65 @@
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Globe, Moon, MapPin, Building2, Tag } from 'lucide-react';
+import { Globe, Moon, MapPin, Building2, Tag, Timer } from 'lucide-react';
 import { AppConfig } from '../../types';
 import { COUNTRIES, getFlagEmoji } from '../../data/countries';
 import { TIMEZONE_OPTIONS } from '../../constants';
 import { api, uploadFile, getFileUrl } from '../../services/api';
 import { convertFileToWebP } from '../../utils/imageConvert';
+import { OVERTIME_DEFAULTS } from '../../utils/overtime';
 import { useToast } from '../../context/ToastContext';
 
 interface Props {
   config: AppConfig;
   onSave: (config: AppConfig) => Promise<void>;
 }
+
+/**
+ * Number field for the auto-saving settings form. It keeps a local draft and
+ * commits on blur/Enter so a multi-digit value is not saved digit-by-digit.
+ */
+const NumberSetting: React.FC<{
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onCommit: (value: number) => void;
+}> = ({ id, label, value, min, max, onCommit }) => {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = Number(draft);
+    const clamped = Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.trunc(parsed))) : min;
+    setDraft(String(clamped));
+    if (clamped !== value) onCommit(clamped);
+  };
+
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="text-[8px] font-semibold text-slate-400 uppercase tracking-widest">{label}</label>
+      <input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={5}
+        inputMode="numeric"
+        className="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl font-bold text-sm outline-none focus:ring-4 focus:ring-blue-50"
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') (event.target as HTMLInputElement).blur();
+        }}
+      />
+    </div>
+  );
+};
 
 export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
   const { showToast } = useToast();
@@ -235,6 +283,53 @@ export const OrgSystem: React.FC<Props> = ({ config, onSave }) => {
                       <input type="checkbox" aria-label="Allow check-in without location" className="w-5 h-5 accent-indigo-600 rounded-lg shrink-0" checked={config.allowCheckInWithoutLocation !== false} onChange={e => handleChange('allowCheckInWithoutLocation', e.target.checked)} />
                    </div>
                    <p className="text-[9px] text-slate-400">When a phone cannot get a location, the employee can still check in with a selfie and a reason. The record is flagged in Attendance Logs.</p>
+               </div>
+
+               <div className="space-y-4 p-6 bg-slate-50 rounded-[2rem] border border-slate-100">
+                   <div className="flex items-center justify-between gap-4">
+                      <h4 className="font-semibold text-slate-900 text-sm flex items-center gap-2"><Timer size={16} className="text-amber-500"/> Overtime Tracking</h4>
+                      <input type="checkbox" aria-label="Enable overtime tracking" className="w-5 h-5 accent-indigo-600 rounded-lg shrink-0" checked={config.overtimeEnabled !== false} onChange={e => handleChange('overtimeEnabled', e.target.checked)} />
+                   </div>
+                   <p className="text-[9px] text-slate-400 leading-relaxed">
+                      Overtime is time worked beyond an employee's scheduled shift length, derived from the attendance punches — no separate timesheet. Sessions closed automatically by the system are excluded.
+                   </p>
+                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <NumberSetting
+                        id="overtime-minimum"
+                        label="Minimum (min)"
+                        value={config.overtimeMinimumMinutes ?? OVERTIME_DEFAULTS.minimumMinutes}
+                        min={0}
+                        max={1440}
+                        onCommit={value => handleChange('overtimeMinimumMinutes', value)}
+                      />
+                      <NumberSetting
+                        id="overtime-grace"
+                        label="Grace (min)"
+                        value={config.overtimeGraceMinutes ?? OVERTIME_DEFAULTS.graceMinutes}
+                        min={0}
+                        max={1440}
+                        onCommit={value => handleChange('overtimeGraceMinutes', value)}
+                      />
+                      <NumberSetting
+                        id="overtime-rounding"
+                        label="Round down (min)"
+                        value={config.overtimeRoundingMinutes ?? OVERTIME_DEFAULTS.roundingMinutes}
+                        min={0}
+                        max={1440}
+                        onCommit={value => handleChange('overtimeRoundingMinutes', value)}
+                      />
+                      <NumberSetting
+                        id="overtime-max"
+                        label="Session cap (min)"
+                        value={config.overtimeMaxMinutesPerDay ?? OVERTIME_DEFAULTS.maxMinutesPerDay}
+                        min={0}
+                        max={1440}
+                        onCommit={value => handleChange('overtimeMaxMinutesPerDay', value)}
+                      />
+                   </div>
+                   <p className="text-[8px] font-medium text-slate-400">
+                      Extra time shorter than the minimum is not recorded. A cap of 0 means no cap.
+                   </p>
                </div>
              </div>
          </div>

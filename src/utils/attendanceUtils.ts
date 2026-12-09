@@ -82,8 +82,11 @@ export const consolidateAttendance = (logs: Attendance[]): Attendance[] => {
       if (log.remarks && !existing.remarks?.includes(log.remarks)) {
         existing.remarks = existing.remarks ? `${existing.remarks} | ${log.remarks}` : log.remarks;
       }
+
+      // 4. Overtime is counted per session; summing keeps a split day's total.
+      existing.overtimeMinutes = (existing.overtimeMinutes || 0) + (log.overtimeMinutes || 0);
       
-      // 4. Update ID to latest to ensure operations work on a valid record (optional choice)
+      // 5. Update ID to latest to ensure operations work on a valid record (optional choice)
       existing.id = log.id; 
     }
   });

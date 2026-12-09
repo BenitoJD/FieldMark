@@ -11,6 +11,7 @@ import { User, Employee, Attendance, LeaveRequest, AppConfig, Holiday, Shift, Em
 import { consolidateAttendance, getDateRangeFromPreset, calculateEmployeeSummaries, findEmployee, toLocalYMD } from '../utils/attendanceUtils';
 import { csvCell } from '../utils/csv';
 import { downloadFile } from '../utils/downloadFile';
+import { overtimeHours, overtimeMinutesOf } from '../utils/overtime';
 import HelpButton from '../components/onboarding/HelpButton';
 import { useToast } from '../context/ToastContext';
 
@@ -64,7 +65,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
   const [enabledColumns, setEnabledColumns] = useState<Record<string, boolean>>({
     'Employee_ID': true, 'Name': true, 'Date': true, 'Status_Type': true,
-    'Check_In': true, 'Check_Out': true, 'Location': true, 'Latitude': true, 'Longitude': true, 'Remarks': true
+    'Check_In': true, 'Check_Out': true, 'Overtime_Hrs': true,
+    'Location': true, 'Latitude': true, 'Longitude': true, 'Remarks': true
   });
 
   const columnOptions = [
@@ -74,6 +76,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
     { key: 'Status_Type', label: 'Status', icon: CheckCircle2 },
     { key: 'Check_In', label: 'Clock In', icon: Clock },
     { key: 'Check_Out', label: 'Clock Out', icon: Clock },
+    { key: 'Overtime_Hrs', label: 'Overtime calc (hrs)', icon: Clock },
     { key: 'Location', label: 'GPS Address', icon: MapPin },
     { key: 'Latitude', label: 'Latitude', icon: Search },
     { key: 'Longitude', label: 'Longitude', icon: Search },
@@ -347,6 +350,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         Status_Type: row.status || row.type || 'N/A',
         Check_In: row.checkIn || 'N/A',
         Check_Out: row.checkOut || 'N/A',
+        Overtime_Hrs: overtimeHours(overtimeMinutesOf(row)).toFixed(2),
         Location: row.location?.address || 'N/A',
         Latitude: row.location?.lat || 'N/A',
         Longitude: row.location?.lng || 'N/A',

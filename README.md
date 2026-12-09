@@ -2,8 +2,8 @@
 
 Internal HR system for **Grace Wood Industry** — attendance with **front + rear
 dual-camera** proof, GPS check-in and a durable **15-minute duty location
-trail**, leave management, performance reviews, team directory, reports, and an
-organization admin console. PWA-capable (installable on phones) with an offline
+trail**, overtime derived from attendance, leave management, performance
+reviews, team directory, reports, and an organization admin console. PWA-capable (installable on phones) with an offline
 check-in queue that syncs when connectivity returns.
 
 Built on React 19 + TypeScript (Vite) with a plain **Postgres** database behind
@@ -78,6 +78,8 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 | Android Camera2 dual-camera plugin | `android/app/src/main/java/com/gracewood/industry/dualcam/` |
 | Camera Lab diagnostics + JSON report (`#/camera-lab`) | `src/pages/DualCameraLab.tsx` |
 | Duty location worker (15 min, app closed) | `android/app/src/main/java/com/gracewood/industry/pings/` |
+| Overtime calculation + policy | `server/src/overtime.ts` → `GET /api/attendance` |
+| Overtime page + CSV export (`#/overtime`) | `src/pages/Overtime.tsx` |
 | Duty location guide and test results | `docs/DUTY-LOCATION.md`, `reports/location-tracking/` |
 | Android launcher icon (adaptive + legacy) | `scripts/generate-android-icons.py`, `reports/android-icon/` |
 | Release certification + Android smoke | `reports/release-certification/`, `reports/android-smoke/` |
@@ -123,6 +125,50 @@ closed. A browser/PWA can only log while the tab is open.
 Force-stopping the app or aggressive OEM battery savers can still delay
 Android scheduling; see **[docs/DUTY-LOCATION.md](docs/DUTY-LOCATION.md)** for
 the guarantees, troubleshooting and the physical-device checklist.
+
+### Overtime
+
+Overtime is **derived from the attendance you already capture** — there is no
+separate timesheet or punch flow. For each session the API compares the time
+worked with the employee's scheduled shift length and applies the organisation
+policy (Organization → System → **Overtime Tracking**):
+
+- **Minimum** — extra time below this many minutes is not recorded (default 30)
+- **Grace** — ignore the first N minutes of extra time (default 0)
+- **Rounding** — round counted overtime *down* to this step (default 15)
+- **Session cap** — maximum counted minutes per attendance session, 0 = no cap
+  (default 240)
+
+Overtime starts only **after the employee completes the full shift length**, so
+a late arrival pushes the overtime start forward: on a 09:00–18:00 (9-hour)
+shift, someone arriving at 11:00 reaches zero overtime at 20:00 and starts
+earning it after that.
+
+Every calculated entry starts as **Pending**. On the **Overtime** page
+(`#/overtime`) an ADMIN or HR user can approve it (optionally reducing the
+payable minutes) or reject it, with an optional note. Approval freezes
+`overtime_approved_minutes` — later shift or policy changes cannot silently
+change an approved figure — and changing the punch window (date/check-in/
+check-out) resets the entry to Pending. Rows that existed before this feature
+was deployed start as Pending. Employees and managers see the status
+but cannot decide it; the API enforces ADMIN/HR on the approval endpoint. The
+moment a check-out creates overtime, every active ADMIN/HR receives an in-app
+**Overtime needs approval** notification that opens the Overtime page. The
+employee receives a matching **Overtime approved** / **Overtime rejected**
+notification with the approved amount. Both respect the organisation's
+ATTENDANCE notification toggle and appear in the notification bell with a
+status-specific icon and deep link.
+
+The result appears as an `OT` badge and approval status in attendance logs, in
+the attendance CSV/PDF exports, as a calculated **Overtime calc (hrs)** column
+in Reports, and on the **Overtime** page with period/employee/approval filters,
+per-employee totals and a CSV export that includes status, approved hours and
+the deciding admin.
+
+Sessions closed automatically by the nightly cron (`[System: Auto-Closed]` /
+`[System: Max Time Reached]`) are excluded, so a forgotten check-out is not
+counted as overtime. Overtime is tracked in **hours only** — payroll rates are
+not calculated by this module.
 
 ### Attendance offline behavior
 

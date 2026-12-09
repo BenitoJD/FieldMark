@@ -41,6 +41,11 @@ const APP_CONFIG = {
   lateGracePeriod: 10,
   earlyOutGracePeriod: 15,
   defaultReportRecipient: '',
+  overtimeEnabled: true,
+  overtimeMinimumMinutes: 30,
+  overtimeGraceMinutes: 0,
+  overtimeRoundingMinutes: 15,
+  overtimeMaxMinutesPerDay: 240,
   dutyLabel1: 'Client Site',
   dutyLabel2: 'Workshop',
 };

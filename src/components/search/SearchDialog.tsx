@@ -36,6 +36,7 @@ const APP_ITEMS: SearchItem[] = [
   { type: 'workspace', title: 'My Profile', description: 'Personal details and password', hash: '#/profile' },
   { type: 'attendance', title: 'Check In / Check Out', description: 'Quick attendance punch with selfie and GPS', hash: '#/attendance/quick-office' },
   { type: 'attendance', title: 'My Attendance', description: 'Your check-in history', hash: '#/attendance-logs' },
+  { type: 'attendance', title: 'Overtime', description: 'Extra hours derived from attendance', hash: '#/overtime' },
   { type: 'people', title: 'Team Directory', description: 'Employees, teams and contact details', hash: '#/employees' },
   { type: 'people', title: 'Performance', description: 'Review cycles and assessments', hash: '#/reviews' },
   { type: 'admin', title: 'Attendance Audit', description: 'Organization-wide attendance records', hash: '#/attendance-audit' },

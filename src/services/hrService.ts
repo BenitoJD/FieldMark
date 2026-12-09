@@ -34,6 +34,7 @@ export const hrService = {
   getActiveAttendanceWithReconciliation: attendanceService.getActiveAttendanceWithReconciliation,
   saveAttendance: attendanceService.saveAttendance,
   updateAttendance: attendanceService.updateAttendance,
+  updateOvertimeApproval: attendanceService.updateOvertimeApproval,
   deleteAttendance: attendanceService.deleteAttendance,
   uploadCheckoutProof: attendanceService.uploadCheckoutProof,
   retryPendingPhotos: attendanceService.retryPendingPhotos,

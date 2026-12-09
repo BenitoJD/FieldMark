@@ -1,7 +1,11 @@
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Bell, Megaphone, CalendarDays, Clock, ClipboardCheck, Info, CheckCheck, Settings, ArrowLeft, Building2, ArrowUpCircle } from 'lucide-react';
+import {
+  Bell, Megaphone, CalendarDays, Clock, ClipboardCheck, Info, CheckCheck, Settings,
+  ArrowLeft, Building2, ArrowUpCircle, CheckCircle2, XCircle,
+} from 'lucide-react';
 import { useNotifications } from '../../hooks/notifications/useNotifications';
+import { useAuth } from '../../context/AuthContext';
 import { AppNotification, NotificationType, EmailDigestFrequency } from '../../types';
 
 interface NotificationBellProps {
@@ -28,6 +32,36 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   UPGRADE_REQUEST: 'Upgrade Request',
 };
 
+const TYPE_TONES: Record<NotificationType, string> = {
+  ANNOUNCEMENT: 'bg-blue-50',
+  LEAVE: 'bg-green-50',
+  ATTENDANCE: 'bg-amber-50',
+  REVIEW: 'bg-purple-50',
+  SYSTEM: 'bg-slate-100',
+  NEW_REGISTRATION: 'bg-emerald-50',
+  UPGRADE_REQUEST: 'bg-orange-50',
+};
+
+/**
+ * Overtime notifications carry a metadata.kind. Give them a clearer icon than
+ * the generic attendance clock so an approval decision is recognisable at a
+ * glance in the bell.
+ */
+const OVERTIME_VISUALS: Record<string, { icon: React.ReactNode; tone: string }> = {
+  OVERTIME_PENDING: { icon: <Clock size={16} className="text-amber-600" />, tone: 'bg-amber-50' },
+  OVERTIME_APPROVED: { icon: <CheckCircle2 size={16} className="text-emerald-600" />, tone: 'bg-emerald-50' },
+  OVERTIME_REJECTED: { icon: <XCircle size={16} className="text-rose-600" />, tone: 'bg-rose-50' },
+};
+
+const visualFor = (notification: AppNotification): { icon: React.ReactNode; tone: string } => {
+  const kind = typeof notification.metadata?.kind === 'string' ? notification.metadata.kind : '';
+  if (OVERTIME_VISUALS[kind]) return OVERTIME_VISUALS[kind];
+  return {
+    icon: typeIcons[notification.type] ?? <Info size={16} className="text-slate-500" />,
+    tone: TYPE_TONES[notification.type] ?? 'bg-slate-50',
+  };
+};
+
 const DIGEST_OPTIONS: { value: EmailDigestFrequency; label: string }[] = [
   { value: 'IMMEDIATE', label: 'Immediate' },
   { value: 'DAILY', label: 'Daily' },
@@ -52,6 +86,8 @@ function timeAgo(dateStr: string): string {
 
 const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
   const { notifications, unreadCount, markAsRead, markAllAsRead, userPreferences, updatePreferences } = useNotifications();
+  const { user } = useAuth();
+  const canManageNotifications = user?.role === 'ADMIN' || user?.role === 'HR';
   const [isOpen, setIsOpen] = useState(false);
   const [showPrefs, setShowPrefs] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -101,8 +137,13 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
   }, [isOpen]);
 
   const handleNotificationClick = async (notification: AppNotification) => {
-    if (!notification.isRead) {
-      await markAsRead(notification.id);
+    try {
+      if (!notification.isRead) {
+        await markAsRead(notification.id);
+      }
+    } catch (e) {
+      // Navigation should still work if the mark-as-read call fails.
+      console.warn('[NotificationBell] Could not mark notification as read:', e);
     }
     if (notification.actionUrl) {
       onNavigate(notification.actionUrl);
@@ -154,7 +195,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
           tabIndex={-1}
           role="dialog"
           aria-label={showPrefs ? 'Notification preferences' : 'Notifications'}
-          className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden focus:outline-none"
+          className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-100 z-50 overflow-hidden focus:outline-none animate-in fade-in slide-in-from-top-2 duration-200"
         >
           {showPrefs ? (
             <>
@@ -242,50 +283,66 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
                     No notifications
                   </div>
                 ) : (
-                  displayNotifications.map(notification => (
-                    <button
-                      key={notification.id}
-                      onClick={() => handleNotificationClick(notification)}
-                      className={`w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 ${
-                        notification.priority === 'URGENT' ? 'bg-rose-50/50' : ''
-                      }`}
-                    >
-                      {/* Type Icon */}
-                      <div className="mt-0.5 shrink-0">
-                        {typeIcons[notification.type]}
-                      </div>
-
-                      {/* Content */}
-                      <div className="flex-1 min-w-0">
-                        <p className={`text-sm leading-snug truncate ${!notification.isRead ? 'font-semibold text-slate-800' : 'text-slate-600'}`}>
-                          {notification.title}
-                        </p>
-                        {notification.message && (
-                          <p className="text-xs text-slate-400 mt-0.5 truncate">{notification.message}</p>
-                        )}
-                        <p className="text-[10px] text-slate-400 mt-1">{timeAgo(notification.created)}</p>
-                      </div>
-
-                      {/* Unread dot */}
-                      {!notification.isRead && (
-                        <div className="mt-1.5 shrink-0">
-                          <div className="w-2 h-2 rounded-full bg-blue-500" />
+                  displayNotifications.map(notification => {
+                    const visual = visualFor(notification);
+                    return (
+                      <button
+                        key={notification.id}
+                        onClick={() => handleNotificationClick(notification)}
+                        title={notification.message ? `${notification.title} — ${notification.message}` : notification.title}
+                        className={`w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-slate-50 transition-colors border-b border-slate-50 last:border-0 ${
+                          notification.priority === 'URGENT'
+                            ? 'bg-rose-50/60'
+                            : !notification.isRead
+                              ? 'bg-primary-light/20'
+                              : ''
+                        }`}
+                      >
+                        {/* Type / outcome icon */}
+                        <div className={`mt-0.5 shrink-0 w-8 h-8 rounded-xl flex items-center justify-center ${visual.tone}`}>
+                          {visual.icon}
                         </div>
-                      )}
-                    </button>
-                  ))
+
+                        {/* Content */}
+                        <div className="flex-1 min-w-0">
+                          <p className={`text-sm leading-snug line-clamp-2 ${!notification.isRead ? 'font-semibold text-slate-800' : 'text-slate-600'}`}>
+                            {notification.title}
+                          </p>
+                          {notification.message && (
+                            <p className="text-[11px] leading-snug text-slate-400 mt-0.5 line-clamp-2">
+                              {notification.message}
+                            </p>
+                          )}
+                          <p className="text-[10px] text-slate-400 mt-1 flex items-center gap-1.5">
+                            <span>{timeAgo(notification.created)}</span>
+                            <span aria-hidden="true" className="text-slate-300">·</span>
+                            <span>{TYPE_LABELS[notification.type] || 'Notification'}</span>
+                          </p>
+                        </div>
+
+                        {/* Unread dot */}
+                        {!notification.isRead && (
+                          <div className="mt-2 shrink-0">
+                            <div className="w-2 h-2 rounded-full bg-blue-500" />
+                          </div>
+                        )}
+                      </button>
+                    );
+                  })
                 )}
               </div>
 
-              {/* Footer */}
-              <div className="border-t border-slate-100 px-4 py-2.5">
-                <button
-                  onClick={() => { onNavigate('announcements'); setIsOpen(false); }}
-                  className="text-xs text-primary hover:text-primary/80 font-medium transition-colors"
-                >
-                  View All Announcements
-                </button>
-              </div>
+              {/* Footer — only admins have an organisation-wide notification console. */}
+              {canManageNotifications && (
+                <div className="border-t border-slate-100 px-4 py-2.5">
+                  <button
+                    onClick={() => { onNavigate('admin-notifications'); setIsOpen(false); }}
+                    className="text-xs text-primary hover:text-primary/80 font-medium transition-colors"
+                  >
+                    Manage notifications
+                  </button>
+                </div>
+              )}
             </>
           )}
         </div>

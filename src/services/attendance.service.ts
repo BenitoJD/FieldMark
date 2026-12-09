@@ -2,7 +2,7 @@
 import { todayYMD, toYMD } from '../utils/date';
 import { api, uploadFile } from './api';
 import { apiClient, dedupe } from './api.client';
-import { Attendance } from '../types';
+import { Attendance, OvertimeStatus } from '../types';
 import { workdaySessionManager } from './workday/workdaySessionManager';
 import { ReconcileResult } from './workday/workdaySessionManager.types';
 import { convertToWebP } from '../utils/imageConvert';
@@ -392,6 +392,12 @@ const mapAttendance = (r: any): Attendance => ({
   checkoutCaptureSkewMs:
     r.checkout_capture_skew_ms != null ? Number(r.checkout_capture_skew_ms) : undefined,
   checkoutCaptureMeta: asCaptureMeta(r.checkout_capture_meta),
+  overtimeMinutes: r.overtime_minutes != null ? Number(r.overtime_minutes) : 0,
+  overtimeStatus: (r.overtime_status || 'PENDING') as OvertimeStatus,
+  overtimeApprovedMinutes: r.overtime_approved_minutes != null ? Number(r.overtime_approved_minutes) : undefined,
+  overtimeDecidedByName: r.overtime_decided_by_name || undefined,
+  overtimeDecidedAt: r.overtime_decided_at || undefined,
+  overtimeNote: r.overtime_note || undefined,
   remarks: r.remarks || '',
   dutyType: r.duty_type as any,
   organizationId: r.organization_id,
@@ -641,6 +647,19 @@ export const attendanceService = {
     if (data.remarks !== undefined) updates.remarks = data.remarks;
     if (data.status)   updates.status = data.status;
     await api.patch(`/api/attendance/${id.trim()}`, updates);
+    attendanceService.clearCache();
+    apiClient.notify();
+  },
+
+  async updateOvertimeApproval(
+    id: string,
+    decision: { status: OvertimeStatus; approvedMinutes?: number; note?: string },
+  ) {
+    await api.patch(`/api/attendance/${id.trim()}/overtime`, {
+      status: decision.status,
+      ...(decision.approvedMinutes !== undefined ? { approvedMinutes: decision.approvedMinutes } : {}),
+      ...(decision.note ? { note: decision.note } : {}),
+    });
     attendanceService.clearCache();
     apiClient.notify();
   },

@@ -23,6 +23,7 @@ const Dashboard = lazyWithReload(() => import('./pages/Dashboard'));
 const EmployeeDirectory = lazyWithReload(() => import('./pages/EmployeeDirectory'));
 const Attendance = lazyWithReload(() => import('./pages/Attendance'));
 const AttendanceLogs = lazyWithReload(() => import('./pages/AttendanceLogs'));
+const Overtime = lazyWithReload(() => import('./pages/Overtime'));
 const Leave = lazyWithReload(() => import('./pages/Leave'));
 const Settings = lazyWithReload(() => import('./pages/Settings'));
 const Reports = lazyWithReload(() => import('./pages/Reports'));
@@ -74,6 +75,7 @@ const PAGE_TITLES: Record<string, string> = {
   attendance: 'Attendance',
   'attendance-logs': 'My Attendance',
   'attendance-audit': 'Attendance Audit',
+  overtime: 'Overtime',
   leave: 'Leave',
   announcements: 'Announcements',
   'admin-notifications': 'Notifications',
@@ -245,6 +247,7 @@ const AppContent: React.FC = () => {
         );
       case 'attendance-logs': return <AttendanceLogs user={user} viewMode="MY" filterEmployeeId={navParams?.filterEmployeeId} />;
       case 'attendance-audit': return <AttendanceLogs user={user} viewMode="AUDIT" />;
+      case 'overtime': return <Overtime user={user} />;
       case 'leave': return <Leave user={user} autoOpen={navParams?.autoOpen} openLeaveId={navParams?.openLeaveId} />;
       case 'announcements': return <Announcements user={user} />;
       case 'admin-notifications': return <AdminNotifications user={user} />;

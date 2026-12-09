@@ -5,6 +5,7 @@ import { query, getOrgId } from '../db';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
+import { computeOvertimeMinutes, formatOvertimeMinutes, resolveOvertimePolicy } from '../overtime';
 
 const router = Router();
 router.use(requireAuth);
@@ -14,6 +15,8 @@ const READABLE = `id, organization_id, profile_id, employee_id, employee_name, t
                   context_photo, capture_mode, capture_skew_ms, capture_meta,
                   checkout_selfie, checkout_context_photo,
                   checkout_capture_mode, checkout_capture_skew_ms, checkout_capture_meta,
+                  overtime_status, overtime_approved_minutes, overtime_decided_by,
+                  overtime_decided_at, overtime_note,
                   remarks, reconcile, created, updated`;
 
 const minutesOfDay = (value: string | null | undefined): number | null => {
@@ -78,6 +81,123 @@ async function derivePunchStatus(
 }
 
 /**
+ * Shift length for one employee, in minutes, using the same resolution as the
+ * attendance reads: assigned shift → organisation default shift → app_config
+ * office hours → 09:00–18:00. Used when a check-out creates overtime that
+ * needs an approval notification.
+ */
+async function loadShiftMinutes(orgId: string, profileId: string | null): Promise<number | null> {
+  if (!profileId) return null;
+  const { rows } = await query<{ shift_minutes: string | number | null }>(
+    `select greatest(0, (
+       (extract(epoch from (
+          coalesce(s.end_time, (nullif(st.value, '')::jsonb ->> 'officeEndTime')::time, time '18:00')
+          - coalesce(s.start_time, (nullif(st.value, '')::jsonb ->> 'officeStartTime')::time, time '09:00')
+       ))::numeric + 86400) % 86400
+     ) / 60) as shift_minutes
+       from profiles p
+       left join shifts s on s.id = coalesce(
+         p.shift_id,
+         (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+       )
+       left join settings st on st.organization_id = p.organization_id and st.key = 'app_config'
+      where p.id = $1 and p.organization_id = $2
+      limit 1`,
+    [profileId, orgId],
+  );
+  const raw = rows[0]?.shift_minutes;
+  if (raw == null) return null;
+  const minutes = Number(raw);
+  return Number.isFinite(minutes) ? minutes : null;
+}
+
+async function loadOvertimePolicy(orgId: string) {
+  const { rows } = await query<{ value: string | null }>(
+    'select value from settings where organization_id = $1 and key = $2 limit 1',
+    [orgId, 'app_config'],
+  );
+  return resolveOvertimePolicy(rows[0]?.value ?? null);
+}
+
+/** Respect the org's notification type toggles for attendance events. */
+async function attendanceNotificationsEnabled(orgId: string): Promise<boolean> {
+  const { rows } = await query<{ value: string | null }>(
+    `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
+    [orgId],
+  );
+  if (!rows[0]?.value) return true;
+  try {
+    const enabled: string[] = JSON.parse(rows[0].value).enabledTypes ?? [];
+    return enabled.length === 0 || enabled.includes('ATTENDANCE');
+  } catch {
+    return true;
+  }
+}
+
+/** "2026-06-01" → "1 Jun 2026" (UTC, so the date key never shifts). */
+function formatNotificationDate(value: string): string {
+  const date = new Date(value + 'T00:00:00Z');
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
+  });
+}
+
+/**
+ * Tell every active ADMIN/HR (except the employee themselves) that a completed
+ * session has overtime waiting for a decision. Fire-and-forget: a notification
+ * failure must never fail the check-out.
+ */
+async function notifyOvertimePending(params: {
+  orgId: string;
+  record: {
+    id: string;
+    profile_id: string | null;
+    employee_name: string | null;
+    date: string;
+  };
+  minutes: number;
+  /** The person who performed the check-out — no self-notification. */
+  actorId?: string | null;
+}): Promise<void> {
+  try {
+    if (!(await attendanceNotificationsEnabled(params.orgId))) return;
+    const employee = params.record.employee_name || 'An employee';
+    const date = formatNotificationDate(params.record.date);
+    const amount = formatOvertimeMinutes(params.minutes);
+    const metadata = JSON.stringify({
+      kind: 'OVERTIME_PENDING',
+      overtimeMinutes: params.minutes,
+      employeeName: employee,
+      date: params.record.date,
+    });
+    await query(
+      `insert into notifications
+         (organization_id, user_id, type, title, message, priority,
+          reference_type, reference_id, action_url, metadata)
+       select $1, p.id, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5, 'overtime', $6::jsonb
+         from profiles p
+        where p.organization_id = $1
+          and p.role in ('ADMIN','HR')
+          and p.status = 'ACTIVE'
+          and ($2::uuid is null or p.id <> $2::uuid)
+          and ($7::uuid is null or p.id <> $7::uuid)`,
+      [
+        params.orgId,
+        params.record.profile_id,
+        'Overtime needs approval',
+        `${employee} · ${date} · ${amount} overtime awaiting your decision.`,
+        String(params.record.id),
+        metadata,
+        params.actorId ?? null,
+      ],
+    );
+  } catch (e) {
+    console.warn('[attendance] overtime pending notification failed:', e);
+  }
+}
+
+/**
  * GET /api/attendance?since=&until=&employeeId=&maxRows=&profileId=
  * Scope:
  *  - ADMIN/HR: whole org
@@ -124,10 +244,52 @@ router.get('/', asyncHandler(async (req, res) => {
   params.push(maxRows);
 
   const { rows } = await query(
-    `select ${READABLE} from attendance a where ${where}
-     order by a.date desc, a.created desc limit $${params.length}`,
+    `select ${READABLE}, ot.shift_minutes, od.overtime_decided_by_name
+       from attendance a
+       left join lateral (
+         select greatest(0, (
+           (extract(epoch from (
+              coalesce(s.end_time, (nullif(st.value, '')::jsonb ->> 'officeEndTime')::time, time '18:00')
+              - coalesce(s.start_time, (nullif(st.value, '')::jsonb ->> 'officeStartTime')::time, time '09:00')
+           ))::numeric + 86400) % 86400
+         ) / 60) as shift_minutes
+           from profiles p
+           left join shifts s on s.id = coalesce(
+             p.shift_id,
+             (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+           )
+           left join settings st on st.organization_id = p.organization_id and st.key = 'app_config'
+          where p.id = a.profile_id and p.organization_id = a.organization_id
+       ) ot on true
+       left join lateral (
+         select d.name as overtime_decided_by_name
+           from profiles d
+          where d.id = a.overtime_decided_by
+       ) od on true
+      where ${where}
+      order by a.date desc, a.created desc limit $${params.length}`,
     params,
   );
+
+  // Overtime is derived, not stored: every read uses the employee's current
+  // shift and the organisation's current policy, so corrections and policy
+  // changes show up immediately and no backfill migration is needed.
+  // Auto-closed sessions are excluded inside computeOvertimeMinutes().
+  const { rows: overtimeConfigRows } = await query<{ value: string | null }>(
+    'select value from settings where organization_id = $1 and key = $2 limit 1',
+    [orgId, 'app_config'],
+  );
+  const overtimePolicy = resolveOvertimePolicy(overtimeConfigRows[0]?.value ?? null);
+  for (const row of rows) {
+    row.overtime_minutes = computeOvertimeMinutes({
+      checkIn: row.check_in,
+      checkOut: row.check_out,
+      shiftMinutes: row.shift_minutes,
+      remarks: row.remarks,
+      policy: overtimePolicy,
+    });
+    delete row.shift_minutes;
+  }
 
   // Mint tokenized photo URLs in one pass: front + rear for check-in and for
   // check-out. The client never has to guess which photos exist.
@@ -336,6 +498,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (values.remarks !== undefined) {
     values.remarks = textField(values.remarks, 'remarks', { max: 1000 });
   }
+
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('Empty payload');
 
@@ -350,18 +513,221 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   if (!before) throw notFound('Record not found or not yours');
   if (!isPrivileged && before.profile_id !== user.id) throw notFound('Record not found or not yours');
 
+  // A CHANGED punch window invalidates a previous overtime decision: the
+  // approved amount no longer describes the session that was approved.
+  // Remarks-only edits — and re-saving the unchanged times the edit dialog
+  // always submits — must leave an approval intact.
+  const toMs = (value: unknown): number | null => {
+    if (value == null) return null;
+    const ms = value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  };
+  // The correction UI edits minutes, not seconds, and always re-submits both
+  // times. Compare minute buckets so merely saving an unchanged record does
+  // not clear an approval.
+  const sameMinute = (left: unknown, right: unknown): boolean => {
+    const a = toMs(left);
+    const bTime = toMs(right);
+    if (a == null && bTime == null) return true;
+    return a != null && bTime != null && Math.floor(a / 60000) === Math.floor(bTime / 60000);
+  };
+  const punchWindowChanged =
+    (values.date !== undefined && String(values.date) !== String(before.date)) ||
+    (values.check_in !== undefined && !sameMinute(values.check_in, before.check_in)) ||
+    (values.check_out !== undefined && !sameMinute(values.check_out, before.check_out));
+
+  if (punchWindowChanged) {
+    values.overtime_status = 'PENDING';
+    values.overtime_approved_minutes = null;
+    values.overtime_decided_by = null;
+    values.overtime_decided_at = null;
+    values.overtime_note = null;
+  }
+  const finalKeys = Object.keys(values);
+
   // Params: $1 id, $2 org, [$3 profile when non-privileged], values after.
   const valStart = isPrivileged ? 3 : 4;
-  const setSql = keys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
+  const setSql = finalKeys.map((k, i) => `${k} = $${valStart + i}`).join(', ');
   const ownClause = isPrivileged ? '' : ' and profile_id = $3';
   const sql = `update attendance set ${setSql} where id = $1 and organization_id = $2${ownClause} returning ${READABLE}`;
   const { rows } = await query(sql, [
     req.params.id, orgId,
     ...(isPrivileged ? [] : [user.id]),
-    ...keys.map(k => values[k]),
+    ...finalKeys.map(k => values[k]),
   ]);
   if (rows.length === 0) throw notFound('Record not found or not yours');
-  res.json({ data: rows[0] });
+  const updated = rows[0];
+
+  // A check-out that completes a session may create overtime. Tell the
+  // approvers once, at the moment it becomes pending. Editing an already
+  // closed session does not re-notify.
+  if (before.check_out == null && updated.check_out != null) {
+    try {
+      const shiftMinutes = await loadShiftMinutes(orgId, updated.profile_id);
+      const policy = await loadOvertimePolicy(orgId);
+      const minutes = computeOvertimeMinutes({
+        checkIn: updated.check_in,
+        checkOut: updated.check_out,
+        shiftMinutes,
+        remarks: updated.remarks,
+        policy,
+      });
+      if (minutes > 0) {
+        await notifyOvertimePending({
+          orgId,
+          record: {
+            id: String(updated.id),
+            profile_id: updated.profile_id ?? null,
+            employee_name: updated.employee_name ?? null,
+            date: String(updated.date),
+          },
+          minutes,
+          actorId: req.user!.id,
+        });
+      }
+    } catch (e) {
+      console.warn('[attendance] overtime approval notification failed:', e);
+    }
+  }
+
+  res.json({ data: updated });
+}));
+
+/**
+ * PATCH /api/attendance/:id/overtime — approve, reject or reopen overtime.
+ * ADMIN/HR only.
+ *
+ * Overtime minutes are always calculated by the server; an approver never
+ * supplies the calculated amount. They may approve a smaller payable amount
+ * (for example a policy exception), but not more than was worked. Approving
+ * freezes overtime_approved_minutes so later shift/policy edits cannot silently
+ * change an already-approved figure.
+ */
+router.patch('/:id/overtime', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res) => {
+  const orgId = await getOrgId();
+  const b = req.body ?? {};
+  const status = String(b.status ?? '').toUpperCase();
+  if (!['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
+    throw badRequest('status must be PENDING, APPROVED or REJECTED');
+  }
+
+  const { rows } = await query(
+    `select ${READABLE}, ot.shift_minutes
+       from attendance a
+       left join lateral (
+         select greatest(0, (
+           (extract(epoch from (
+              coalesce(s.end_time, (nullif(st.value, '')::jsonb ->> 'officeEndTime')::time, time '18:00')
+              - coalesce(s.start_time, (nullif(st.value, '')::jsonb ->> 'officeStartTime')::time, time '09:00')
+           ))::numeric + 86400) % 86400
+         ) / 60) as shift_minutes
+           from profiles p
+           left join shifts s on s.id = coalesce(
+             p.shift_id,
+             (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+           )
+           left join settings st on st.organization_id = p.organization_id and st.key = 'app_config'
+          where p.id = a.profile_id and p.organization_id = a.organization_id
+       ) ot on true
+      where a.id = $1 and a.organization_id = $2
+      limit 1`,
+    [req.params.id, orgId],
+  );
+  const record = rows[0];
+  if (!record) throw notFound('Attendance record not found');
+
+  const { rows: configRows } = await query<{ value: string | null }>(
+    'select value from settings where organization_id = $1 and key = $2 limit 1',
+    [orgId, 'app_config'],
+  );
+  const policy = resolveOvertimePolicy(configRows[0]?.value ?? null);
+  const calculated = computeOvertimeMinutes({
+    checkIn: record.check_in,
+    checkOut: record.check_out,
+    shiftMinutes: record.shift_minutes,
+    remarks: record.remarks,
+    policy,
+  });
+
+  let approvedMinutes: number | null = null;
+  if (status === 'APPROVED') {
+    if (calculated <= 0) throw badRequest('This session has no calculated overtime to approve');
+    const requested = b.approvedMinutes === undefined || b.approvedMinutes === null || b.approvedMinutes === ''
+      ? calculated
+      : Math.trunc(Number(b.approvedMinutes));
+    if (!Number.isFinite(requested) || requested < 1 || requested > calculated) {
+      throw badRequest(`Approved minutes must be between 1 and ${calculated}`);
+    }
+    approvedMinutes = requested;
+  } else if (status === 'REJECTED') {
+    approvedMinutes = 0;
+  }
+
+  const note = textField(b.note, 'note', { max: 500 });
+  const decided = status !== 'PENDING';
+  const { rows: updated } = await query(
+    `update attendance
+        set overtime_status = $1,
+            overtime_approved_minutes = $2,
+            overtime_decided_by = $3,
+            overtime_decided_at = $4,
+            overtime_note = $5
+      where id = $6 and organization_id = $7
+      returning ${READABLE}`,
+    [
+      status,
+      approvedMinutes,
+      decided ? req.user!.id : null,
+      decided ? new Date() : null,
+      status === 'PENDING' ? null : (note ?? null),
+      req.params.id,
+      orgId,
+    ],
+  );
+
+  if (!updated[0]) throw notFound('Attendance record not found');
+
+  // Tell the employee about the decision (in-app only, same gate as the other
+  // attendance notifications). Reopening is internal and sends nothing.
+  if (decided && record.profile_id && record.profile_id !== req.user!.id) {
+    try {
+      if (await attendanceNotificationsEnabled(orgId)) {
+        const date = formatNotificationDate(record.date);
+        const calculatedAmount = formatOvertimeMinutes(calculated);
+        const approvedAmount = formatOvertimeMinutes(approvedMinutes ?? calculated);
+        const approver = req.user!.name || 'ADMIN/HR';
+        const title = status === 'APPROVED' ? 'Overtime approved' : 'Overtime rejected';
+        const message = status === 'APPROVED'
+          ? approvedMinutes !== null && approvedMinutes < calculated
+            ? `Your overtime for ${date} was approved for ${approvedAmount} (calculated ${calculatedAmount}) by ${approver}.`
+            : `Your overtime for ${date} (${approvedAmount}) was approved by ${approver}.`
+          : `Your overtime for ${date} (${calculatedAmount}) was not approved by ${approver}.`;
+        const metadata = JSON.stringify({
+          kind: status === 'APPROVED' ? 'OVERTIME_APPROVED' : 'OVERTIME_REJECTED',
+          overtimeMinutes: calculated,
+          approvedMinutes: status === 'APPROVED' ? (approvedMinutes ?? calculated) : 0,
+          date: record.date,
+        });
+        await query(
+          `insert into notifications
+             (organization_id, user_id, type, title, message, priority,
+              reference_type, reference_id, action_url, metadata)
+           values ($1, $2, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5, 'overtime', $6::jsonb)`,
+          [orgId, record.profile_id, title, message, String(record.id), metadata],
+        );
+      }
+    } catch (e) {
+      console.warn('[attendance] overtime decision notification failed:', e);
+    }
+  }
+
+  res.json({
+    data: {
+      ...updated[0],
+      overtime_minutes: calculated,
+      overtime_decided_by_name: decided ? (req.user!.name ?? null) : null,
+    },
+  });
 }));
 
 /**

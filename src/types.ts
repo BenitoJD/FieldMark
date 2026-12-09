@@ -107,6 +107,8 @@ export interface Employee extends User {
   workType: WorkType;
 }
 
+export type OvertimeStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
 export interface Attendance {
   id: string;
   profileId?: string;
@@ -124,6 +126,15 @@ export interface Attendance {
   captureMode?: CaptureMode;
   captureSkewMs?: number;
   captureMeta?: CaptureMetadata;
+  /** Counted overtime for this session (minutes), derived by the API from the shift + policy. */
+  overtimeMinutes?: number;
+  /** Approval state of the counted overtime (ADMIN/HR decision). */
+  overtimeStatus?: OvertimeStatus;
+  /** Frozen payable minutes once approved (may be lower than the calculated amount). */
+  overtimeApprovedMinutes?: number;
+  overtimeDecidedByName?: string;
+  overtimeDecidedAt?: string;
+  overtimeNote?: string;
   checkoutSelfie?: string;
   checkoutContextPhoto?: string;
   checkoutCaptureMode?: CaptureMode;
@@ -273,6 +284,10 @@ export interface AppConfig {
   defaultReportRecipient?: string;
   smtp?: RelayConfig;
   overtimeEnabled?: boolean;
+  overtimeMinimumMinutes?: number; // Extra time below this is not counted
+  overtimeGraceMinutes?: number; // Ignore this many minutes of extra time first
+  overtimeRoundingMinutes?: number; // Round counted overtime DOWN to this step
+  overtimeMaxMinutesPerDay?: number; // Cap per session; 0 = no cap
   autoAbsentEnabled?: boolean;
   autoAbsentTime?: string; // HH:mm
   officeLocations?: OfficeLocation[];

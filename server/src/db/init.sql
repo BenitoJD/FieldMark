@@ -198,6 +198,23 @@ alter table attendance add column if not exists checkout_capture_mode text;
 alter table attendance add column if not exists checkout_capture_skew_ms integer;
 alter table attendance add column if not exists checkout_capture_meta jsonb;
 
+-- ── Overtime approval ─────────────────────────────────────────────────────
+-- The overtime MINUTES are derived at read time (server/src/overtime.ts) from
+-- the punch pair + shift length + policy. Only the human decision is stored:
+--   PENDING  — calculated, waiting for an ADMIN/HR decision
+--   APPROVED — approved (overtime_approved_minutes freezes the payable amount)
+--   REJECTED — declined
+-- Corrections to date/check-in/check-out reset the decision to PENDING.
+alter table attendance add column if not exists overtime_status text not null default 'PENDING'
+  check (overtime_status in ('PENDING','APPROVED','REJECTED'));
+alter table attendance add column if not exists overtime_approved_minutes integer;
+alter table attendance add column if not exists overtime_decided_by uuid references profiles(id) on delete set null;
+alter table attendance add column if not exists overtime_decided_at timestamptz;
+alter table attendance add column if not exists overtime_note text;
+create index if not exists idx_attendance_overtime_pending
+  on attendance (organization_id, overtime_status)
+  where overtime_status = 'PENDING';
+
 drop trigger if exists trg_attendance_updated on attendance;
 create trigger trg_attendance_updated before update on attendance
   for each row execute function touch_updated();
