@@ -201,7 +201,10 @@ export const env = {
   // Per-IP+email login failures are additionally throttled by loginGuard.
   authRateLimitMax: intEnv('AUTH_RATE_LIMIT_MAX', isProduction ? 60 : 120, 1, 10_000),
   // Stricter per-IP budget for multipart uploads (POST only).
-  uploadRateLimitMax: intEnv('UPLOAD_RATE_LIMIT_MAX', isProduction ? 20 : 40, 1, 10_000),
+  // Each dual-camera punch uploads up to four photos (check-in front + rear,
+  // check-out front + rear). The limiter is per IP, so a shared office/factory
+  // NAT needs headroom for shift-start bursts. Raise via env for large sites.
+  uploadRateLimitMax: intEnv('UPLOAD_RATE_LIMIT_MAX', 120, 1, 10_000),
   // Extra connect-src origins for a cross-origin API deployment (comma separated).
   cspConnectSrc: (readEnv('CSP_CONNECT_SRC') ?? '')
     .split(',')

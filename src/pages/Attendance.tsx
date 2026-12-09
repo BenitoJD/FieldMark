@@ -1,19 +1,22 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { Loader2 } from 'lucide-react';
 
 // Hooks
-import { useCamera } from '../hooks/attendance/useCamera';
+import { useDualCamera } from '../hooks/attendance/useDualCamera';
 import { useGeoLocation } from '../hooks/attendance/useGeoLocation';
-import { useAttendance } from '../hooks/attendance/useAttendance';
+import { useAttendance, type PunchCapture } from '../hooks/attendance/useAttendance';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useToast } from '../context/ToastContext';
 import { NO_LOCATION_ADDRESS, addNoLocationRemark, buildNoLocationRemarks, stripNoLocationRemark } from '../utils/attendanceUtils';
 import { preflightNativePermissions } from '../utils/nativePermissions';
+import { buildCaptureMetadata } from '../services/dualCamera/engine';
+import type { DualCaptureResult } from '../services/dualCamera/types';
+import { navigateToRoute } from '../utils/deeplink';
 
 // UI Components
 import { AttendanceHeader } from '../components/attendance/AttendanceHeader';
-import { CameraFeed } from '../components/attendance/CameraFeed';
+import { DualCameraFeed } from '../components/attendance/DualCameraFeed';
+import { DualCaptureReview } from '../components/attendance/DualCaptureReview';
 import { LocationDisplay } from '../components/attendance/LocationDisplay';
 import { AttendanceActions } from '../components/attendance/AttendanceActions';
 
@@ -21,6 +24,18 @@ interface AttendanceProps {
   user: any;
   autoStart?: 'OFFICE' | 'FACTORY' | 'FINISH';
   onFinish?: () => void;
+}
+
+interface PendingPunch {
+  dutyType: 'OFFICE' | 'FACTORY';
+  remarks: string;
+  location: { lat: number; lng: number; address: string } | null;
+}
+
+interface ReviewState {
+  result: DualCaptureResult;
+  capture: PunchCapture;
+  punch: PendingPunch;
 }
 
 const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) => {
@@ -32,10 +47,11 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   } = useAttendance(user, onFinish);
 
   const {
-    videoRef, stream, error: cameraError, facingMode, isTorchOn,
-    startCamera, stopCamera, toggleCamera, toggleTorch, takeSelfie,
-    takePhoto, loading: cameraLoading
-  } = useCamera();
+    stage, mode, source, frontStream, rearStream, error: cameraError, isTorchOn,
+    engineId, start, stop, capture, retake, toggleTorch, progress, hint, warnings,
+    manualFront, manualRear, manualBusy, takeManualPhoto, clearManualPhoto,
+    canCapture, capabilities,
+  } = useDualCamera();
 
   const {
     location, isLocating, error: locationError, failure: locationFailure, diagnostics: locationDiagnostics, detectLocation
@@ -49,10 +65,12 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   const [remarks, setRemarks] = useState('');
   const [dutyType, setDutyType] = useState<'OFFICE' | 'FACTORY'>('OFFICE');
   const [isMobile, setIsMobile] = useState(false);
-  const [fallbackPhoto, setFallbackPhoto] = useState<string | null>(null);
   const [skipLocationChosen, setSkipLocationChosen] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cameraInitialized = useRef(false);
+  const [review, setReview] = useState<ReviewState | null>(null);
+  // Keyed by engine instance: React StrictMode creates, disposes and recreates
+  // the engine in development, so a plain boolean would leave the second engine
+  // idle. Starting is skipped until the engine exists (id 0).
+  const cameraInitializedFor = useRef(0);
 
   // Check-out does not save a location, so it never waits for one.
   const isCheckOut = !!activeRecord && !activeRecord.checkOut;
@@ -85,17 +103,17 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
   }, []);
 
   useEffect(() => {
-    if (isLoading || cameraInitialized.current) return;
-    cameraInitialized.current = true;
+    if (isLoading || engineId === 0 || cameraInitializedFor.current === engineId) return;
+    cameraInitializedFor.current = engineId;
 
     // Pre-flight the Android runtime permissions (location + camera) first:
     // requesting both web APIs at once fires two overlapping WebView
     // PermissionRequests and crashes Capacitor's chrome client.
     preflightNativePermissions(['location', 'camera']).finally(() => {
       if (!isCheckOut) detectLocation(true);
-      startCamera('user');
+      void start();
     });
-  }, [isLoading]);
+  }, [isLoading, engineId, isCheckOut, detectLocation, start]);
 
   // Update duty type when autoStart or activeRecord changes (no camera restart)
   useEffect(() => {
@@ -103,17 +121,19 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
     else if (activeRecord?.dutyType) setDutyType(activeRecord.dutyType);
   }, [autoStart, activeRecord?.dutyType]);
 
-  // 4. Handlers
-  const handleTakePhoto = async () => {
-    const photo = await takePhoto();
-    if (photo) setFallbackPhoto(photo);
-  };
+  // Close the review only when the punch actually succeeded. A failed submit
+  // keeps the photos on screen so the employee can confirm again without
+  // re-taking them.
+  useEffect(() => {
+    if (status === 'success') setReview(null);
+  }, [status]);
 
-  const handlePunchSubmit = async () => {
+  // 4. Handlers
+  const handleOpenReview = async () => {
     if (!canPunch) return;
 
     if (factoryInputMissing) {
-      showToast("Mandatory: Please mention the Factory Name and details in remarks.", 'warning');
+      showToast('Mandatory: Please mention the Factory Name and details in remarks.', 'warning');
       return;
     }
 
@@ -124,39 +144,81 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
 
     if (status !== 'idle' || !locationReady) return;
 
-    let selfieData: string | null = null;
-
-    // Try live stream first, then fallback photo
-    if (stream && canvasRef.current) {
-      selfieData = takeSelfie(canvasRef.current);
-    } else if (fallbackPhoto) {
-      selfieData = fallbackPhoto;
-    } else {
-      // No photo at all — try taking one now
-      selfieData = await takePhoto();
-      if (selfieData) setFallbackPhoto(selfieData);
+    if (!canCapture) {
+      showToast('The camera is not ready yet. Please wait a moment and try again.', 'warning');
+      return;
     }
 
-    if (!selfieData) return;
+    // Freeze the punch context at capture time so the photo, location and
+    // remarks all describe the same moment even if the UI keeps updating.
+    const punch: PendingPunch = {
+      dutyType,
+      remarks: withoutLocation
+        ? buildNoLocationRemarks(locationFailure || 'unknown', remarks, locationDiagnostics)
+        : remarks,
+      location: withoutLocation
+        ? { lat: 0, lng: 0, address: NO_LOCATION_ADDRESS }
+        : isCheckOut
+          ? null
+          : location,
+    };
 
-    if (withoutLocation) {
-      await submitPunch(
-        dutyType,
-        buildNoLocationRemarks(locationFailure || 'unknown', remarks, locationDiagnostics),
-        { lat: 0, lng: 0, address: NO_LOCATION_ADDRESS },
-        selfieData
-      );
-    } else {
-      await submitPunch(dutyType, remarks, isCheckOut ? null : location, selfieData);
+    try {
+      const result = await capture({ sequentialSettleMs: 900 });
+      const captureData: PunchCapture = {
+        selfie: result.front,
+        contextPhoto: result.rear,
+        captureMode: result.mode,
+        captureSkewMs: Math.round(result.skewMs),
+        captureMeta: buildCaptureMetadata(result, capabilities),
+      };
+      setReview({ result, capture: captureData, punch });
+    } catch (err: any) {
+      if (err?.code === 'CANCELLED') return;
+      showToast(err?.message || 'Could not capture both cameras. Please try again.', 'error');
     }
+  };
+
+  const handleConfirmReview = async () => {
+    if (!review) return;
+    const outcome = await submitPunch(
+      review.punch.dutyType,
+      review.punch.remarks,
+      review.punch.location,
+      review.capture,
+    );
+    // A hard failure (4xx rejection, storage full, unknown error) keeps the
+    // old photos from being re-submitted minutes later. Start a fresh capture
+    // so the next attempt describes the same moment it is saved.
+    if (outcome === 'failed') {
+      setReview(null);
+      void retake();
+    }
+  };
+
+  const handleRetake = () => {
+    setReview(null);
+    void retake();
   };
 
   const handleBack = () => {
-    stopCamera();
+    stop();
     if (onFinish) onFinish();
   };
 
-  const hasPhoto = !!stream || !!fallbackPhoto;
+  const handleOpenLab = () => {
+    stop();
+    navigateToRoute('camera-lab', null);
+  };
+
+  // Native capture does not need the WebView preview: Camera2 opens the
+  // cameras itself after the preview is released. This also keeps check-in
+  // usable when the in-app preview cannot start but the plugin can capture.
+  const hasPhoto =
+    !!frontStream ||
+    !!manualFront ||
+    (source === 'native' && (stage === 'preview' || stage === 'capturing'));
+  const confirming = status === 'loading';
 
   if (isLoading) return <div className="h-screen flex items-center justify-center bg-white"><Loader2 className="animate-spin text-blue-600" size={48} /></div>;
 
@@ -181,20 +243,29 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         </div>
       )}
 
-      <div className="flex-1 flex flex-col items-center justify-center px-6 min-h-0">
-        <CameraFeed
-          videoRef={videoRef}
-          stream={stream}
+      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 min-h-0">
+        <DualCameraFeed
+          stage={stage}
+          mode={mode}
+          source={source}
+          frontStream={frontStream}
+          rearStream={rearStream}
           error={cameraError}
-          facingMode={facingMode}
-          isMobile={isMobile}
+          facing="front"
           isTorchOn={isTorchOn}
-          toggleTorch={toggleTorch}
-          toggleCamera={toggleCamera}
+          toggleTorch={() => void toggleTorch()}
           showSuccess={status === 'success'}
-          fallbackPhoto={fallbackPhoto}
-          onTakePhoto={handleTakePhoto}
-          photoLoading={cameraLoading}
+          progress={progress}
+          hint={hint}
+          warnings={warnings}
+          isMobile={isMobile}
+          manualFront={manualFront}
+          manualRear={manualRear}
+          manualBusy={manualBusy}
+          takeManualPhoto={takeManualPhoto}
+          clearManualPhoto={clearManualPhoto}
+          onRetry={() => void retake()}
+          onOpenLab={handleOpenLab}
         >
           {!isCheckOut && status !== 'success' && (
             <LocationDisplay
@@ -204,7 +275,7 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
               onRetry={() => detectLocation(true)}
             />
           )}
-        </CameraFeed>
+        </DualCameraFeed>
       </div>
 
       <AttendanceActions
@@ -212,16 +283,25 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         dutyLabel={dutyType === 'FACTORY' ? (appConfig?.dutyLabel2 || 'Factory') : (appConfig?.dutyLabel1 || 'Office')}
         remarks={remarks}
         setRemarks={setRemarks}
-        onSubmit={handlePunchSubmit}
+        onSubmit={handleOpenReview}
         status={status}
         activeRecord={activeRecord}
         canSkipLocation={canSkipLocation}
         withoutLocation={withoutLocation}
         onToggleWithoutLocation={handleToggleWithoutLocation}
-        isDisabled={!canPunch || !locationReady || (!isCheckOut && isLocating) || status !== 'idle' || !hasPhoto || factoryInputMissing || (withoutLocation && !remarks.trim())}
+        isDisabled={!canPunch || !locationReady || (!isCheckOut && isLocating) || status !== 'idle' || !hasPhoto || !canCapture || factoryInputMissing || (withoutLocation && !remarks.trim())}
       />
 
-      <canvas ref={canvasRef} className="hidden" />
+      {review && (
+        <DualCaptureReview
+          result={review.result}
+          isCheckOut={isCheckOut}
+          confirming={confirming}
+          onRetake={handleRetake}
+          onConfirm={handleConfirmReview}
+          onClose={handleRetake}
+        />
+      )}
     </div>
   );
 };

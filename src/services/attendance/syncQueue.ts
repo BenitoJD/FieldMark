@@ -75,18 +75,21 @@ const readEnvelope = (storageKey: string): CheckInSyncQueueEnvelope => {
   }
 };
 
-const writeEnvelope = (storageKey: string, env: CheckInSyncQueueEnvelope): void => {
+const writeEnvelope = (storageKey: string, env: CheckInSyncQueueEnvelope): boolean => {
   try {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof localStorage === 'undefined') return false;
     if (env.entries.length === 0) {
       localStorage.removeItem(storageKey);
-      return;
+      return true;
     }
     localStorage.setItem(storageKey, JSON.stringify(env));
+    return true;
   } catch (e) {
-    // Quota exceeded / private browsing — warn but don't throw, the
-    // check-in itself already succeeded or failed independently.
+    // Quota exceeded / private browsing. Callers that must know whether the
+    // punch survived (enqueue) get false; best-effort mutations simply leave
+    // the previous envelope in place.
     console.warn('[SyncQueue] Could not persist envelope:', e);
+    return false;
   }
 };
 
@@ -133,9 +136,8 @@ export const createCheckInSyncQueue = (
     return evictExpiredDeadLetters(env.entries, now, deadLetterTtlMs);
   };
 
-  const save = (entries: CheckInSyncEntry[]) => {
+  const save = (entries: CheckInSyncEntry[]): boolean =>
     writeEnvelope(storageKey, { schemaVersion: SCHEMA_VERSION, entries });
-  };
 
   return {
     enqueue(input: EnqueueInput): CheckInSyncEntry {
@@ -164,7 +166,12 @@ export const createCheckInSyncQueue = (
       };
 
       entries.push(entry);
-      save(entries);
+      // A check-in that could not be persisted must never be reported to the
+      // employee as "saved offline". The caller falls back to a smaller payload
+      // or surfaces a storage error.
+      if (!save(entries)) {
+        throw new Error('[SyncQueue] Could not persist queue entry (storage full or unavailable)');
+      }
       return entry;
     },
 

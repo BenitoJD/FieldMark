@@ -1,4 +1,6 @@
 
+import type { CaptureMetadata, CaptureMode } from './services/dualCamera/types';
+
 export type Role = 'ADMIN' | 'MANAGER' | 'HR' | 'EMPLOYEE' | 'TEAM_LEAD' | 'MANAGEMENT';
 export type WorkType = 'OFFICE' | 'FIELD';
 export type SubscriptionStatus = 'ACTIVE';
@@ -117,6 +119,16 @@ export interface Attendance {
   location?: { lat: number; lng: number; address?: string };
   remarks?: string;
   selfie?: string;
+  /** Rear/environment photo from the same punch (dual-camera proof). */
+  contextPhoto?: string;
+  captureMode?: CaptureMode;
+  captureSkewMs?: number;
+  captureMeta?: CaptureMetadata;
+  checkoutSelfie?: string;
+  checkoutContextPhoto?: string;
+  checkoutCaptureMode?: CaptureMode;
+  checkoutCaptureSkewMs?: number;
+  checkoutCaptureMeta?: CaptureMetadata;
   dutyType?: 'OFFICE' | 'FACTORY';
   organizationId?: string;
 }

@@ -14,26 +14,56 @@ vi.mock('../hooks/attendance/useAttendance', () => ({
     isLoading: false,
     status: 'idle',
     submitPunch,
+    pendingSyncCount: 0,
     ...attendance,
   }),
 }));
 vi.mock('../hooks/attendance/useGeoLocation', () => ({
   useGeoLocation: () => ({ ...geo, detectLocation }),
 }));
-vi.mock('../hooks/attendance/useCamera', () => ({
-  useCamera: () => ({
-    videoRef: { current: null },
-    stream: {},
+vi.mock('../hooks/attendance/useDualCamera', () => ({
+  useDualCamera: () => ({
+    engineId: 1,
+    stage: 'preview',
+    mode: 'SEQUENTIAL',
+    source: 'webcam',
+    frontStream: {},
+    rearStream: null,
+    capabilities: null,
     error: null,
-    facingMode: 'user',
     isTorchOn: false,
-    startCamera: vi.fn(),
-    stopCamera: vi.fn(),
-    toggleCamera: vi.fn(),
-    toggleTorch: vi.fn(),
-    takeSelfie: () => 'selfie-data',
-    takePhoto: vi.fn(),
-    loading: false,
+    previewFacing: 'front',
+    progress: 0,
+    hint: '',
+    warnings: [],
+    manualFront: null,
+    manualRear: null,
+    manualBusy: false,
+    canCapture: true,
+    start: vi.fn(),
+    stop: vi.fn(),
+    capture: vi.fn(async () => ({
+      mode: 'SEQUENTIAL',
+      source: 'webcam',
+      front: 'front-data',
+      rear: 'rear-data',
+      skewMs: 1200,
+      skewSource: 'sequential',
+      frontCapturedAt: 1000,
+      rearCapturedAt: 2200,
+      frontWidth: 700,
+      frontHeight: 900,
+      rearWidth: 700,
+      rearHeight: 900,
+      frontBytes: 100,
+      rearBytes: 90,
+      sourceDeviceLabels: {},
+      warnings: [],
+    })),
+    retake: vi.fn(),
+    toggleTorch: vi.fn(async () => false),
+    takeManualPhoto: vi.fn(),
+    clearManualPhoto: vi.fn(),
   }),
 }));
 vi.mock('../context/SubscriptionContext', () => ({
@@ -42,12 +72,29 @@ vi.mock('../context/SubscriptionContext', () => ({
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('../components/ads/AdBanner', () => ({ AdFrame: () => null }));
 vi.mock('../components/attendance/AttendanceHeader', () => ({ AttendanceHeader: () => null }));
-vi.mock('../components/attendance/CameraFeed', () => ({
-  CameraFeed: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+vi.mock('../components/attendance/DualCameraFeed', () => ({
+  DualCameraFeed: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
 const punchButton = (name: RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const SKIP_LABEL = /check in without location/i;
+
+const expectedCapture = () => expect.objectContaining({
+  selfie: 'front-data',
+  contextPhoto: 'rear-data',
+  captureMode: 'SEQUENTIAL',
+  captureSkewMs: 1200,
+  captureMeta: expect.objectContaining({ mode: 'SEQUENTIAL', skewMs: 1200, skewSource: 'sequential' }),
+});
+
+/** Check In / Check Out now opens the capture review; confirm it. */
+const punchThroughReview = async (button: HTMLButtonElement, action: 'in' | 'out') => {
+  fireEvent.click(button);
+  const confirm = await screen.findByRole('button', {
+    name: action === 'in' ? /use photos & check in/i : /use photos & check out/i,
+  });
+  fireEvent.click(confirm);
+};
 
 describe('Attendance screen without a location', () => {
   beforeEach(() => {
@@ -68,12 +115,12 @@ describe('Attendance screen without a location', () => {
     expect(submitPunch).not.toHaveBeenCalled();
     expect(checkIn.disabled).toBe(false);
 
-    fireEvent.click(checkIn);
+    await punchThroughReview(checkIn, 'in');
     await waitFor(() => expect(submitPunch).toHaveBeenCalledWith(
       'OFFICE',
       '[NO LOCATION: timeout] Location not detected',
       { lat: 0, lng: 0, address: 'Not captured' },
-      'selfie-data'
+      expectedCapture(),
     ));
   });
 
@@ -82,12 +129,12 @@ describe('Attendance screen without a location', () => {
     render(<Attendance user={{ id: 'E1' }} />);
 
     fireEvent.click(punchButton(SKIP_LABEL));
-    fireEvent.click(punchButton(/^check in$/i));
+    await punchThroughReview(punchButton(/^check in$/i), 'in');
     await waitFor(() => expect(submitPunch).toHaveBeenCalledWith(
       'OFFICE',
       '[NO LOCATION: timeout] Location not detected [DIAG: permission=granted]',
       { lat: 0, lng: 0, address: 'Not captured' },
-      'selfie-data'
+      expectedCapture(),
     ));
   });
 
@@ -103,12 +150,12 @@ describe('Attendance screen without a location', () => {
     fireEvent.change(input, { target: { value: 'Location not detected - Plant 2' } });
     expect(checkIn.disabled).toBe(false);
 
-    fireEvent.click(checkIn);
+    await punchThroughReview(checkIn, 'in');
     await waitFor(() => expect(submitPunch).toHaveBeenCalledWith(
       'FACTORY',
       '[NO LOCATION: timeout] Location not detected - Plant 2',
       { lat: 0, lng: 0, address: 'Not captured' },
-      'selfie-data'
+      expectedCapture(),
     ));
   });
 
@@ -128,13 +175,13 @@ describe('Attendance screen without a location', () => {
     expect(checkIn.disabled).toBe(true);
 
     fireEvent.change(input, { target: { value: 'Location not detected' } });
-    fireEvent.click(checkIn);
+    await punchThroughReview(checkIn, 'in');
     await waitFor(() => expect(submitPunch).toHaveBeenCalledTimes(1));
     expect(submitPunch).toHaveBeenCalledWith(
       'OFFICE',
       '[NO LOCATION: denied] Location not detected',
       { lat: 0, lng: 0, address: 'Not captured' },
-      'selfie-data'
+      expectedCapture(),
     );
   });
 
@@ -193,8 +240,8 @@ describe('Attendance screen without a location', () => {
 
     const checkOut = punchButton(/^check out$/i);
     expect(checkOut.disabled).toBe(false);
-    fireEvent.click(checkOut);
-    await waitFor(() => expect(submitPunch).toHaveBeenCalledWith('OFFICE', '', null, 'selfie-data'));
+    await punchThroughReview(checkOut, 'out');
+    await waitFor(() => expect(submitPunch).toHaveBeenCalledWith('OFFICE', '', null, expectedCapture()));
   });
 
   it('requires the factory input to check in when permission is blocked', async () => {
@@ -217,12 +264,12 @@ describe('Attendance screen without a location', () => {
     fireEvent.change(input, { target: { value: 'Plant 2, GPS not working' } });
     expect(checkIn.disabled).toBe(false);
 
-    fireEvent.click(checkIn);
+    await punchThroughReview(checkIn, 'in');
     await waitFor(() => expect(submitPunch).toHaveBeenCalledWith(
       'FACTORY',
       '[NO LOCATION: denied] Plant 2, GPS not working',
       { lat: 0, lng: 0, address: 'Not captured' },
-      'selfie-data'
+      expectedCapture(),
     ));
   });
 
@@ -237,7 +284,7 @@ describe('Attendance screen without a location', () => {
     });
     expect(checkOut.disabled).toBe(false);
 
-    fireEvent.click(checkOut);
-    await waitFor(() => expect(submitPunch).toHaveBeenCalledWith('FACTORY', 'Finished at Plant 2', null, 'selfie-data'));
+    await punchThroughReview(checkOut, 'out');
+    await waitFor(() => expect(submitPunch).toHaveBeenCalledWith('FACTORY', 'Finished at Plant 2', null, expectedCapture()));
   });
 });

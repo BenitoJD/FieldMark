@@ -103,7 +103,7 @@ to override.
 | `RATE_LIMIT_MAX` | `300` | Global per-IP request budget per window. |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Global rate-limit window. |
 | `AUTH_RATE_LIMIT_MAX` | `10` | Login/refresh attempts per IP per window (brute-force guard). |
-| `UPLOAD_RATE_LIMIT_MAX` | `60` | Upload requests per IP per window. |
+| `UPLOAD_RATE_LIMIT_MAX` | `120` | Upload requests per IP per window. A dual-camera punch uses up to four (check-in front + rear, check-out front + rear); raise this if many employees share one office/factory NAT. A per-user budget of 40/min is also applied after authentication. |
 | `CSP_CONNECT_SRC` | `'self'` | Value used by the API's CSP `connect-src` when the API (rather than Caddy) serves headers; add origins only if the SPA must call another API. |
 | `APP_VERSION` | `package.json version` | Version string shown in logs and the `/api/ready` response; set to the release SHA/tag for traceability. |
 | `AUDIT_RETENTION_DAYS` | `0` (keep) | Days of `audit_logs` to retain in the built-in cleanup; 0 disables pruning. Regulatory/policy dependent — agree with HR before enabling. |

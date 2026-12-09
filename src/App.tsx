@@ -31,6 +31,7 @@ const PerformanceReview = lazyWithReload(() => import('./pages/PerformanceReview
 const Announcements = lazyWithReload(() => import('./pages/Announcements'));
 const AdminNotifications = lazyWithReload(() => import('./pages/AdminNotifications'));
 const AuditTrail = lazyWithReload(() => import('./pages/AuditTrail'));
+const DualCameraLab = lazyWithReload(() => import('./pages/DualCameraLab'));
 
 import { getCurrentRoute, navigateToRoute, replaceRoute, DeepLinkRoute } from './utils/deeplink';
 import { ConfirmHost } from './components/common/ConfirmHost';
@@ -81,6 +82,7 @@ const PAGE_TITLES: Record<string, string> = {
   settings: 'Settings',
   reports: 'Reports',
   organization: 'Organization & Setup',
+  'camera-lab': 'Dual Camera Lab',
 };
 
 const AppContent: React.FC = () => {
@@ -251,6 +253,20 @@ const AppContent: React.FC = () => {
       case 'settings': return <Settings user={user} />;
       case 'reports': return <Reports user={user} />;
       case 'organization': return <Organization initialTab={navParams?.tab} />;
+      case 'camera-lab':
+        return (
+          <DualCameraLab
+            onBack={() => {
+              // Return to the screen that opened the lab (usually Attendance)
+              // instead of dumping the user on the dashboard.
+              if (window.history.length > 1) {
+                window.history.back();
+              } else {
+                handleNavigate('dashboard');
+              }
+            }}
+          />
+        );
       default: return <Dashboard user={user} onNavigate={handleNavigate} />;
     }
   };

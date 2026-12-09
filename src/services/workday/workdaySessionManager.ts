@@ -23,7 +23,7 @@
 
 import { todayYMD } from '../../utils/date';
 import { Attendance } from '../../types';
-import { api, getSelfieUrl } from '../api';
+import { api, getAttendancePhotoUrls } from '../api';
 import { apiClient } from '../api.client';
 import { organizationService } from '../organization.service';
 import { ReconcileResult } from './workdaySessionManager.types';
@@ -47,9 +47,18 @@ function mapAttendance(r: any): Attendance {
       lng: Number(r.longitude) || 0,
       address: r.location || 'Unknown',
     },
-    // selfie stores the storage path; tokenized URLs resolved by the caller
-    // (private files — same convention as attendance.service.ts).
+    // Photo columns store storage paths; tokenized URLs are resolved by the
+    // caller (private files — same convention as attendance.service.ts).
     selfie: r.selfie || undefined,
+    contextPhoto: r.context_photo || undefined,
+    captureMode: r.capture_mode || undefined,
+    captureSkewMs: r.capture_skew_ms ?? undefined,
+    captureMeta: r.capture_meta || undefined,
+    checkoutSelfie: r.checkout_selfie || undefined,
+    checkoutContextPhoto: r.checkout_context_photo || undefined,
+    checkoutCaptureMode: r.checkout_capture_mode || undefined,
+    checkoutCaptureSkewMs: r.checkout_capture_skew_ms ?? undefined,
+    checkoutCaptureMeta: r.checkout_capture_meta || undefined,
     remarks: r.remarks || '',
     dutyType: r.duty_type as any,
     organizationId: r.organization_id,
@@ -156,18 +165,17 @@ export const workdaySessionManager = {
       apiClient.notify();
     }
 
-    // Resolve tokenized URLs for any selfies on the records we are returning
+    // Resolve tokenized URLs for every photo on the records we are returning
     // (private files — bare paths can't render in <img>).
-    if (active?.selfie) {
-      const url = await getSelfieUrl(active.id);
-      if (url) active.selfie = url;
-    }
-    for (const r of closedPast) {
-      if (r.selfie) {
-        const url = await getSelfieUrl(r.id);
-        if (url) r.selfie = url;
-      }
-    }
+    const applyPhotoUrls = async (record: Attendance) => {
+      const urls = await getAttendancePhotoUrls(record.id);
+      if (urls.url) record.selfie = urls.url;
+      if (urls.contextUrl) record.contextPhoto = urls.contextUrl;
+      if (urls.checkoutUrl) record.checkoutSelfie = urls.checkoutUrl;
+      if (urls.checkoutContextUrl) record.checkoutContextPhoto = urls.checkoutContextUrl;
+    };
+    if (active) await applyPhotoUrls(active);
+    for (const r of closedPast) await applyPhotoUrls(r);
 
     return { active, closedPast };
   },

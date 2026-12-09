@@ -35,6 +35,8 @@ export const hrService = {
   saveAttendance: attendanceService.saveAttendance,
   updateAttendance: attendanceService.updateAttendance,
   deleteAttendance: attendanceService.deleteAttendance,
+  uploadCheckoutProof: attendanceService.uploadCheckoutProof,
+  retryPendingPhotos: attendanceService.retryPendingPhotos,
   retryPendingSelfies: attendanceService.retryPendingSelfies,
   drainCheckInQueue: attendanceService.drainCheckInQueue,
 

@@ -182,6 +182,22 @@ begin
     raise notice 'uq_attendance_open_session not created: duplicate open sessions exist';
   end;
 end $$;
+-- ── Dual-camera proof ──────────────────────────────────────────────────────
+-- The check-in pair is (selfie, context_photo); the check-out pair is
+-- (checkout_selfie, checkout_context_photo). capture_mode / capture_skew_ms /
+-- capture_meta describe how and when the pair was obtained (simultaneous,
+-- sequential, single camera, or manual picker) and are written by
+-- /api/uploads/photo together with the image. Idempotent for existing DBs.
+alter table attendance add column if not exists context_photo text;
+alter table attendance add column if not exists capture_mode text;
+alter table attendance add column if not exists capture_skew_ms integer;
+alter table attendance add column if not exists capture_meta jsonb;
+alter table attendance add column if not exists checkout_selfie text;
+alter table attendance add column if not exists checkout_context_photo text;
+alter table attendance add column if not exists checkout_capture_mode text;
+alter table attendance add column if not exists checkout_capture_skew_ms integer;
+alter table attendance add column if not exists checkout_capture_meta jsonb;
+
 drop trigger if exists trg_attendance_updated on attendance;
 create trigger trg_attendance_updated before update on attendance
   for each row execute function touch_updated();

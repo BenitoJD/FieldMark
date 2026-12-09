@@ -1,0 +1,75 @@
+{
+  "suite": "dual-camera-native-emulator",
+  "generatedAt": "2026-12-09T13:37:45.286Z",
+  "page": "http://10.0.2.2:8090/#/dashboard",
+  "capability": "API 36 · Google sdk_gphone64_arm64",
+  "mode": "Simultaneous",
+  "skewMs": "9",
+  "images": [
+    {
+      "alt": "Captured front test frame",
+      "prefix": "data:image/jpeg;base64,/9j/4AAQSkZJRgABA",
+      "tail": "IgEBu0UbxFAAUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB//Z",
+      "width": 960,
+      "height": 1280,
+      "bytes": 20663
+    },
+    {
+      "alt": "Captured rear test frame",
+      "prefix": "data:image/jpeg;base64,/9j/4AAQSkZJRgABA",
+      "tail": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD//Z",
+      "width": 960,
+      "height": 1280,
+      "bytes": 25795
+    }
+  ],
+  "record": {
+    "id": "7bf31d16-81ef-4e25-8329-48094c4728e3",
+    "capture_mode": "CONCURRENT",
+    "capture_skew_ms": 3,
+    "selfie": "selfies/7bf31d16-81ef-4e25-8329-48094c4728e3/checkin-selfie.webp",
+    "context_photo": "selfies/7bf31d16-81ef-4e25-8329-48094c4728e3/checkin-context.webp"
+  },
+  "checks": [
+    {
+      "name": "Attach to the native WebView",
+      "status": "PASS",
+      "detail": "http://10.0.2.2:8090/#/dashboard"
+    },
+    {
+      "name": "Reuse the existing native session",
+      "status": "PASS",
+      "detail": "authenticated"
+    },
+    {
+      "name": "Native Capacitor plugin is registered",
+      "status": "PASS",
+      "detail": "API 36 · Google sdk_gphone64_arm64"
+    },
+    {
+      "name": "Camera Lab selects a native capture mode",
+      "status": "PASS",
+      "detail": "SIMULTANEOUS"
+    },
+    {
+      "name": "Native Camera2 capture returns two different photos",
+      "status": "PASS",
+      "detail": "960x1280 + 960x1280, skew 9 ms, mode Simultaneous"
+    },
+    {
+      "name": "Native attendance punch completes",
+      "status": "PASS",
+      "detail": "review confirmed"
+    },
+    {
+      "name": "Server stored the native pair",
+      "status": "PASS",
+      "detail": "mode CONCURRENT, skew 3 ms"
+    },
+    {
+      "name": "Native photos round-trip through the API",
+      "status": "PASS",
+      "detail": "2580 + 3706 bytes"
+    }
+  ]
+}

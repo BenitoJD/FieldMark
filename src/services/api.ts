@@ -206,16 +206,39 @@ export function getFileUrl(relPath: string | null | undefined): string | undefin
 }
 
 /**
- * Selfies are private. Ask the backend for a short-lived tokenized URL that
- * <img> tags can use directly, mirroring the old signed-URL behavior.
+ * Attendance photos are private. Ask the backend for short-lived tokenized
+ * URLs that <img> tags can use directly (mirrors the old signed-URL behavior).
+ * The response keeps the legacy `url` (check-in selfie) and adds the rear /
+ * check-out photos.
  */
-export async function getSelfieUrl(recordId: string, _expiresIn = 3600): Promise<string | null> {
+export interface AttendancePhotoUrls {
+  url: string | null;
+  contextUrl: string | null;
+  checkoutUrl: string | null;
+  checkoutContextUrl: string | null;
+}
+
+export async function getAttendancePhotoUrls(recordId: string): Promise<AttendancePhotoUrls> {
+  const empty: AttendancePhotoUrls = { url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null };
   try {
-    const data = await apiFetch<{ url: string | null }>(`/api/uploads/selfie-url/${recordId}`);
-    return data?.url ?? null;
+    const data = await apiFetch<Partial<AttendancePhotoUrls>>(
+      `/api/uploads/selfie-url/${recordId}`,
+    );
+    return {
+      url: data?.url ?? null,
+      contextUrl: data?.contextUrl ?? null,
+      checkoutUrl: data?.checkoutUrl ?? null,
+      checkoutContextUrl: data?.checkoutContextUrl ?? null,
+    };
   } catch {
-    return null;
+    return empty;
   }
+}
+
+/** Single-photo helper kept for callers that only need the check-in selfie. */
+export async function getSelfieUrl(recordId: string, _expiresIn = 3600): Promise<string | null> {
+  const urls = await getAttendancePhotoUrls(recordId);
+  return urls.url;
 }
 
 // --- shared user mapping ---------------------------------------------------------

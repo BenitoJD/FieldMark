@@ -83,6 +83,7 @@ const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/employees\/[^/]+$/, ['PATCH', 'DELETE']],
   [/^\/api\/uploads\/(avatar|logo)$/, ['POST']],
   [/^\/api\/uploads\/selfie-url\/[^/]+$/, ['GET']],
+  [/^\/api\/uploads\/photo\/[^/]+\/(checkin|checkout)\/(selfie|context)$/, ['GET', 'POST']],
   [/^\/api\/uploads\/selfie\/[^/]+$/, ['GET', 'POST']],
   [/^\/api\/attendance\/(open|active)$/, ['GET']],
   [/^\/api\/attendance$/, ['GET', 'POST']],

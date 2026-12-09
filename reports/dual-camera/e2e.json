@@ -1,0 +1,68 @@
+{
+  "suite": "dual-camera-e2e",
+  "startedAt": "2026-12-09T13:49:40.206Z",
+  "durationMs": 22160,
+  "base": "http://127.0.0.1:3001",
+  "api": "http://127.0.0.1:8090",
+  "counts": {
+    "total": 7,
+    "pass": 7,
+    "fail": 0
+  },
+  "results": [
+    {
+      "id": "D1",
+      "title": "Desktop two webcams: simultaneous capture, review, persistence and audit UI",
+      "status": "PASS",
+      "ms": 3435
+    },
+    {
+      "id": "D2",
+      "title": "Android phone: sequential front→rear capture with real gap",
+      "status": "PASS",
+      "ms": 3360
+    },
+    {
+      "id": "D3",
+      "title": "Laptop one webcam: single-camera fallback, front only",
+      "status": "PASS",
+      "ms": 2032
+    },
+    {
+      "id": "D4",
+      "title": "Camera Lab: capability report and manual test capture",
+      "status": "PASS",
+      "ms": 1948
+    },
+    {
+      "id": "D5",
+      "title": "Check-out UI stores a second pair without overwriting check-in",
+      "status": "PASS",
+      "ms": 5495
+    },
+    {
+      "id": "D6",
+      "title": "Offline check-in queues both photos and syncs them on reconnect",
+      "status": "PASS",
+      "ms": 3320
+    },
+    {
+      "id": "D7",
+      "title": "Retake both restarts the engine and saves only the fresh pair",
+      "status": "PASS",
+      "ms": 2218
+    }
+  ],
+  "screenshots": [
+    "screens/desktop-live.png",
+    "screens/desktop-review.png",
+    "screens/desktop-success.png",
+    "screens/attendance-log-detail.png",
+    "screens/mobile-live.png",
+    "screens/mobile-review.png",
+    "screens/laptop-single-review.png",
+    "screens/camera-lab.png",
+    "screens/desktop-checkout-review.png",
+    "screens/desktop-retake-review.png"
+  ]
+}

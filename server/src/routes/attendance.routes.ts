@@ -1,5 +1,8 @@
 import { Router } from 'express';
+import path from 'path';
+import fs from 'fs';
 import { query, getOrgId } from '../db';
+import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
 
@@ -8,6 +11,9 @@ router.use(requireAuth);
 
 const READABLE = `id, organization_id, profile_id, employee_id, employee_name, to_char(date, 'YYYY-MM-DD') as date, check_in,
                   check_out, status, duty_type, location, latitude, longitude, selfie,
+                  context_photo, capture_mode, capture_skew_ms, capture_meta,
+                  checkout_selfie, checkout_context_photo,
+                  checkout_capture_mode, checkout_capture_skew_ms, checkout_capture_meta,
                   remarks, reconcile, created, updated`;
 
 /**
@@ -62,12 +68,18 @@ router.get('/', asyncHandler(async (req, res) => {
     params,
   );
 
-  // Mint tokenized selfie URLs in one pass (mirrors old signed-URL behavior).
+  // Mint tokenized photo URLs in one pass: front + rear for check-in and for
+  // check-out. The client never has to guess which photos exist.
   if (req.query.selfieUrls === '1') {
     const origin = `${req.protocol}://${req.get('host')}`;
     for (const row of rows) {
-      if (row.selfie) {
-        row.selfie_url = `${origin}/api/uploads/selfie/${row.id}?token=${signFileToken(row.id)}`;
+      const token = signFileToken(row.id);
+      const base = `${origin}/api/uploads/photo/${row.id}`;
+      if (row.selfie) row.selfie_url = `${base}/checkin/selfie?token=${token}`;
+      if (row.context_photo) row.context_photo_url = `${base}/checkin/context?token=${token}`;
+      if (row.checkout_selfie) row.checkout_selfie_url = `${base}/checkout/selfie?token=${token}`;
+      if (row.checkout_context_photo) {
+        row.checkout_context_photo_url = `${base}/checkout/context?token=${token}`;
       }
     }
   }
@@ -298,6 +310,23 @@ router.delete('/:id', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res)
     [req.params.id, orgId],
   );
   if (rowCount === 0) throw notFound('Record not found');
+
+  // Remove the private photo folder too. The DB row is gone, so any remaining
+  // files would be unreachable but still on disk — a privacy leak for front,
+  // rear and check-out captures. Best effort: never fail the API on filesystem
+  // errors, and only touch a UUID-shaped directory inside selfies/.
+  const recordId = String(req.params.id);
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(recordId)) {
+    const selfieRoot = path.resolve(env.dataDir, 'selfies');
+    const recordDir = path.resolve(selfieRoot, recordId);
+    if (recordDir.startsWith(selfieRoot + path.sep)) {
+      try {
+        await fs.promises.rm(recordDir, { recursive: true, force: true });
+      } catch (err: any) {
+        console.warn('[attendance] could not remove photo folder ' + recordId + ': ' + err?.message);
+      }
+    }
+  }
   res.json({ success: true });
 }));
 

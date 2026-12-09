@@ -13,6 +13,16 @@ import {
 import { Attendance, AppConfig, Shift } from '../../types';
 import { useToast } from '../../context/ToastContext';
 import { mergeCheckOutRemarks } from '../../utils/attendanceUtils';
+import type { CaptureMetadata, CaptureMode } from '../../services/dualCamera/types';
+
+/** The photo pair + integrity metadata for one punch. */
+export interface PunchCapture {
+  selfie: string;
+  contextPhoto: string | null;
+  captureMode: CaptureMode;
+  captureSkewMs: number;
+  captureMeta: CaptureMetadata;
+}
 
 export const useAttendance = (user: any, onFinish?: () => void) => {
   const { showToast } = useToast();
@@ -156,8 +166,8 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
     dutyType: 'OFFICE' | 'FACTORY',
     remarks: string,
     location: { lat: number; lng: number; address: string } | null,
-    selfieData: string
-  ) => {
+    capture: PunchCapture,
+  ): Promise<'success' | 'queued' | 'failed'> => {
     setStatus('loading');
     try {
       const punchTime = currentTimeHM();
@@ -169,6 +179,15 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         await hrService.updateAttendance(activeRecord.id, {
           checkOut: punchTime,
           remarks: mergeCheckOutRemarks(activeRecord.remarks, remarks),
+        });
+        // The check-out pair is attached to the existing row in the background;
+        // failures are retried and persisted in the local photo queue.
+        void hrService.uploadCheckoutProof(activeRecord.id, {
+          selfie: capture.selfie,
+          contextPhoto: capture.contextPhoto,
+          captureMode: capture.captureMode,
+          captureSkewMs: capture.captureSkewMs,
+          captureMeta: capture.captureMeta,
         });
       } else {
         // Clock In
@@ -199,7 +218,11 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
           checkIn: punchTime, 
           status: punchStatus, 
           location: location ?? undefined,
-          selfie: selfieData,
+          selfie: capture.selfie,
+          contextPhoto: capture.contextPhoto ?? undefined,
+          captureMode: capture.captureMode,
+          captureSkewMs: capture.captureSkewMs,
+          captureMeta: capture.captureMeta,
           remarks: dutyType === 'FACTORY' ? `[FACTORY] ${remarks}` : remarks,
           dutyType: dutyType
         });
@@ -216,7 +239,7 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
       setTimeout(() => {
         if (onFinish) onFinish();
       }, 1500);
-
+      return 'success';
     } catch (err: any) {
       // A punch that failed on the network may still be safely persisted in
       // the offline queue — that is a success from the employee's point of
@@ -225,18 +248,28 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         refreshQueueState();
         setStatus('success');
         showToast(
-          (err as any).queuedOffline
-            ? 'Saved offline — will sync when back online.'
-            : 'Server unavailable — your punch was saved and will sync automatically.',
+          (err as any).contextDropped
+            ? 'Saved offline — front photo kept. The rear photo could not be stored on this device.'
+            : (err as any).queuedOffline
+              ? 'Saved offline — will sync when back online.'
+              : 'Server unavailable — your punch was saved and will sync automatically.',
           'success',
         );
         setTimeout(() => {
           if (onFinish) onFinish();
         }, 1500);
-        return;
+        return 'queued';
       }
 
       setStatus('idle');
+      if ((err as any).offlineStoreFailed) {
+        // The punch could not be persisted at all. Never pretend it was saved.
+        showToast(
+          'Could not save this punch on the device (offline storage is full). Reconnect and try again, or free some space.',
+          'error',
+        );
+        return 'failed';
+      }
       const httpStatus = typeof err?.status === 'number' ? err.status : undefined;
       if (httpStatus !== undefined && httpStatus >= 400 && httpStatus < 500) {
         // A 4xx is a deterministic rejection (duplicate punch, validation,
@@ -244,10 +277,11 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
         // "try again" text — retrying will never succeed.
         console.warn('[Attendance] Punch rejected by server:', httpStatus, err?.message);
         showToast(err?.message || 'Attendance punch was rejected. Please check your details and try again.', 'error');
-        return;
+        return 'failed';
       }
       console.error(err);
       showToast("Failed to submit attendance. Please try again.", "error");
+      return 'failed';
     }
   };
 

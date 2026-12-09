@@ -1,9 +1,10 @@
 # Grace Wood Industry HR
 
-Internal HR system for **Grace Wood Industry** — attendance with selfie + GPS
-check-in, leave management, performance reviews, team directory, reports, and
-an organization admin console. PWA-capable (installable on phones) with an
-offline check-in queue that syncs when connectivity returns.
+Internal HR system for **Grace Wood Industry** — attendance with **front + rear
+dual-camera** proof and GPS check-in, leave management, performance reviews,
+team directory, reports, and an organization admin console. PWA-capable
+(installable on phones) with an offline check-in queue that syncs when
+connectivity returns.
 
 Built on React 19 + TypeScript (Vite) with a plain **Postgres** database behind
 an **Express** API — no third-party backend platform. No email is sent
@@ -73,6 +74,10 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 | Seed (org, admin, default shift/settings) | `server/src/db/seed.ts` |
 | Scheduled jobs (auto-close, auto-absent, reminders, review cycles) | `server/src/cron.ts` |
 | File storage (selfies private, avatars/logos public) | `server/src/routes/uploads.routes.ts` → `data/` volume |
+| Dual-camera capture engine (native / simultaneous / sequential / single) | `src/services/dualCamera/` |
+| Android Camera2 dual-camera plugin | `android/app/src/main/java/com/gracewood/industry/dualcam/` |
+| Camera Lab diagnostics + JSON report (`#/camera-lab`) | `src/pages/DualCameraLab.tsx` |
+| Dual-camera guide and test results | `docs/DUAL-CAMERA.md`, `reports/dual-camera/` |
 | Container image (multi-stage, non-root, tini) | `Dockerfile`, `.dockerignore` |
 | Prod stack, TLS, backups, CI/CD | `deploy/`, `.github/workflows/` |
 | Production docs | `docs/production/` |
@@ -84,10 +89,27 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 server-side on every route. Admins create employee accounts with an initial
 password; employees change their own password in My Profile.
 
+### Dual-camera attendance
+
+Each punch captures the **front camera** (identity) and the **rear camera**
+(place) in one action. On devices that can run both sensors at once the pair is
+captured simultaneously; otherwise the app captures the front, then switches
+and captures the rear, and records the real gap. The pair, capture mode, skew
+and capability metadata are stored on the attendance row for check-in and
+check-out, shown in the record detail, and preserved in the offline queue.
+Legacy records keep working with their single selfie.
+
+A device-specific **Dual Camera Lab** at `#/camera-lab` (linked from the
+attendance preview) reports native Camera2 support and video inputs, captures a
+test pair and exports a JSON report. See
+**[docs/DUAL-CAMERA.md](docs/DUAL-CAMERA.md)** for the architecture, API,
+native plugin, deployment and field-test procedure.
+
 ### Attendance offline behavior
 
 Check-ins are queued in localStorage when the API is unreachable and drained
-on reconnect; selfie uploads retry with backoff (7-day local queue).
+on reconnect; front and rear photo uploads retry with backoff (7-day local
+queue).
 
 ### Legacy tooling (kept for provenance, not used in deployments)
 

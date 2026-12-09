@@ -4,8 +4,19 @@ import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken, isTokenRevoked } from '../auth';
-import { asyncHandler, badRequest, notFound, unauthorized, HttpError } from '../util';
+import { asyncHandler, badRequest, notFound, unauthorized, createRateLimiter, HttpError } from '../util';
 import { query, getOrgId } from '../db';
+import {
+  CAPTURE_META_COLUMNS,
+  PHOTO_COLUMNS,
+  isCaptureMode,
+  isCapturePhotoKind,
+  isCaptureStage,
+  parseCaptureMeta,
+  parseCaptureSkew,
+  type CapturePhotoKind,
+  type CaptureStageKind,
+} from '../dualCapture';
 
 const router = Router();
 
@@ -13,7 +24,10 @@ const router = Router();
 // data/
 //   avatars/<profileId>/avatar.webp   (public via /files/avatars/...)
 //   logos/org.<ext>                   (public via /files/logos/...)
-//   selfies/<attendanceId>/selfie.webp (private — auth-gated download only)
+//   selfies/<attendanceId>/checkin-selfie.webp    (private — auth-gated download only)
+//   selfies/<attendanceId>/checkin-context.webp   (rear/environment proof)
+//   selfies/<attendanceId>/checkout-selfie.webp
+//   selfies/<attendanceId>/checkout-context.webp
 
 const AVATAR_DIR = path.join(env.dataDir, 'avatars');
 const LOGO_DIR = path.join(env.dataDir, 'logos');
@@ -52,6 +66,13 @@ const storage = multer.diskStorage({
       // Private captures: only the app user may traverse into this folder.
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       cb(null, dir);
+    } else if (req.path.startsWith('/photo/')) {
+      // The pre-flight already validated recordId/stage/kind, so this path is
+      // built only from whitelisted values.
+      const recordId = String((req as any).photoRecordId ?? '');
+      const dir = path.join(SELFIE_DIR, recordId);
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      cb(null, dir);
     } else {
       cb(new HttpError(400, 'Unknown upload kind'), '');
     }
@@ -59,7 +80,15 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     // The frontend converts to WebP before uploading; keep whatever it sends.
     const ext = path.extname(file.originalname) || '.webp';
-    if (req.path.startsWith('/selfie/')) return cb(null, `selfie${ext}`);
+    if (req.path.startsWith('/selfie/')) return cb(null, `checkin-selfie${ext}`);
+    if (req.path.startsWith('/photo/')) {
+      const stage = String((req as any).photoStage ?? '');
+      const kind = String((req as any).photoKind ?? '');
+      if (!isCaptureStage(stage) || !isCapturePhotoKind(kind)) {
+        return cb(new HttpError(400, 'Unknown photo kind'), '');
+      }
+      return cb(null, `${stage}-${kind}${ext}`);
+    }
     if (req.path.startsWith('/logo')) return cb(null, file.originalname.startsWith('org.') ? `org${ext}` : `org${ext}`);
     cb(null, `avatar${ext}`);
   },
@@ -137,7 +166,6 @@ async function assertImageContent(file: Express.Multer.File | undefined): Promis
  * neither a rejected request nor a traversal recordId ever touches disk:
  *   - recordId must be a UUID (kills ../%2F path traversal)
  *   - the record must exist and belong to the caller (or caller is privileged)
- *   - the caller must have an open duty session on that record's day
  */
 function authorizeSelfieUpload(req: any, _res: any, next: any) {
   (async () => {
@@ -155,6 +183,49 @@ function authorizeSelfieUpload(req: any, _res: any, next: any) {
     next();
   })().catch(next);
 }
+
+/**
+ * POST /api/uploads/photo/:recordId/:stage/:kind pre-flight.
+ * Validates every path segment BEFORE multer so neither a traversal recordId
+ * nor an unknown stage/kind can create a directory or file.
+ */
+function authorizePhotoUpload(req: any, _res: any, next: any) {
+  (async () => {
+    const recordId = String(req.params.recordId ?? '');
+    const stage = String(req.params.stage ?? '');
+    const kind = String(req.params.kind ?? '');
+    if (!UUID_RE.test(recordId) || !isCaptureStage(stage) || !isCapturePhotoKind(kind)) {
+      throw notFound('Photo not found');
+    }
+    const { rows } = await query(
+      'select profile_id, employee_id from attendance where id = $1 limit 1',
+      [recordId],
+    );
+    const rec = rows[0];
+    if (!rec) throw notFound('Photo not found');
+    const isPrivileged = ADMIN_OR_HR.includes(req.user.role) || req.user.role === 'MANAGER';
+    const isOwn = rec.profile_id === req.user.id || rec.employee_id === req.user.employeeId;
+    if (!isOwn && !isPrivileged) throw notFound('Photo not found');
+    req.photoRecordId = recordId;
+    req.photoStage = stage;
+    req.photoKind = kind;
+    next();
+  })().catch(next);
+}
+
+/**
+ * Per-user upload budget, applied after authentication in addition to the
+ * per-IP limiter in index.ts. A whole factory floor can share one NAT, so the
+ * IP budget alone must not let one account starve everyone else; 40/min is
+ * 10 complete dual-camera punches (4 uploads each).
+ */
+const perUserUploadLimiter = createRateLimiter({
+  name: 'api-uploads-user',
+  windowMs: env.rateLimitWindowMs,
+  max: 40,
+  key: (req: any) => String(req.user?.id || req.ip || 'unknown'),
+  skip: (req: any) => !env.rateLimitEnabled || req.method !== 'POST',
+});
 
 const upload = multer({
   storage,
@@ -262,15 +333,64 @@ router.post('/logo', requireAuth, requireRole(...ADMIN_OR_HR), upload.single('fi
 }));
 
 /**
- * POST /api/uploads/selfie/:recordId — multipart image for an attendance row.
+ * Persist one upload and attach it to the attendance row.
+ *
+ * The column is selected from PHOTO_COLUMNS (never from user input). Optional
+ * multipart fields captureMode / skewMs / captureMeta are written alongside the
+ * image so the pair can be audited: how were the frames obtained and how far
+ * apart were they?
  */
-router.post('/selfie/:recordId', requireAuth, authorizeSelfieUpload, upload.single('file'), asyncHandler(async (req, res) => {
+async function saveAttendancePhoto(
+  req: any,
+  res: any,
+  stage: CaptureStageKind,
+  kind: CapturePhotoKind,
+): Promise<void> {
   await assertImageContent(req.file);
-  const file = req.file!;
-  const relPath = `selfies/${req.params.recordId}/${file.filename}`;
+  const file: Express.Multer.File = req.file!;
+  const recordId = String(req.photoRecordId ?? req.params.recordId ?? '');
+  const relPath = `selfies/${recordId}/${file.filename}`;
+  const photoColumn = PHOTO_COLUMNS[stage][kind];
+  const metaColumns = CAPTURE_META_COLUMNS[stage];
+
+  let captureMode: string | null = null;
+  let skewMs: number | null = null;
+  let meta: Record<string, unknown> | null = null;
+  try {
+    const rawMode = req.body?.captureMode;
+    if (rawMode !== undefined && rawMode !== '') {
+      if (!isCaptureMode(rawMode)) throw new Error('Invalid captureMode');
+      captureMode = rawMode;
+    }
+    skewMs = parseCaptureSkew(req.body?.skewMs);
+    meta = parseCaptureMeta(req.body?.captureMeta);
+  } catch (err) {
+    await removeUploadedFile(file);
+    throw badRequest(err instanceof Error ? err.message : 'Invalid capture metadata');
+  }
+
+  const sets = [`${photoColumn} = $1`];
+  const params: unknown[] = [relPath];
+  if (captureMode !== null) {
+    params.push(captureMode);
+    sets.push(`${metaColumns.mode} = $${params.length}`);
+  }
+  if (skewMs !== null) {
+    params.push(skewMs);
+    sets.push(`${metaColumns.skew} = $${params.length}`);
+  }
+  if (meta !== null) {
+    params.push(JSON.stringify(meta));
+    sets.push(`${metaColumns.meta} = $${params.length}::jsonb`);
+  }
+  params.push(recordId);
+
   let updated = 0;
   try {
-    const result = await query('update attendance set selfie = $1 where id = $2', [relPath, req.params.recordId]);
+    const result = await query(
+      `update attendance set ${sets.join(', ')} where id = $${params.length}`,
+      params,
+    );
     updated = result.rowCount ?? 0;
   } catch (err) {
     await removeUploadedFile(file);
@@ -278,42 +398,114 @@ router.post('/selfie/:recordId', requireAuth, authorizeSelfieUpload, upload.sing
   }
   if (updated === 0) {
     await removeUploadedFile(file);
-    throw notFound('Selfie not found');
+    throw notFound('Photo not found');
   }
-  res.json({ path: relPath });
+
+  // A retake can upload the same slot with a different extension (e.g. WebP on
+  // one browser, JPEG on another). Keep only the file the row now points at,
+  // and remove the legacy selfie.webp alias for check-in/selfie.
+  const dir = path.dirname(file.path);
+  const keep = path.basename(file.path);
+  for (const ext of ['.webp', '.jpg', '.jpeg', '.png']) {
+    const candidate = path.join(dir, `${stage}-${kind}${ext}`);
+    if (path.basename(candidate) !== keep) {
+      await fs.promises.unlink(candidate).catch(() => { /* not present */ });
+    }
+  }
+  if (stage === 'checkin' && kind === 'selfie') {
+    await fs.promises.unlink(path.join(dir, 'selfie.webp')).catch(() => { /* legacy file */ });
+  }
+
+  res.json({ path: relPath, stage, kind });
+}
+
+/**
+ * POST /api/uploads/photo/:recordId/:stage/:kind — the dual-camera endpoint.
+ * stage = checkin | checkout, kind = selfie | context.
+ */
+router.post(
+  '/photo/:recordId/:stage/:kind',
+  requireAuth,
+  perUserUploadLimiter,
+  authorizePhotoUpload,
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    await saveAttendancePhoto(
+      req,
+      res,
+      (req as any).photoStage as CaptureStageKind,
+      (req as any).photoKind as CapturePhotoKind,
+    );
+  }),
+);
+
+/**
+ * POST /api/uploads/selfie/:recordId — legacy alias for
+ * checkin/selfie; kept so an older client keeps working after the upgrade.
+ */
+router.post('/selfie/:recordId', requireAuth, perUserUploadLimiter, authorizeSelfieUpload, upload.single('file'), asyncHandler(async (req, res) => {
+  await saveAttendancePhoto(req, res, 'checkin', 'selfie');
 }));
 
 /**
- * GET /api/uploads/selfie-url/:recordId — mint a short-lived tokenized URL
- * that <img> tags can use (mirrors the old signed-URL behavior).
+ * GET /api/uploads/selfie-url/:recordId — mint short-lived tokenized URLs for
+ * every photo on the record.
+ *
+ * Backward compatible: `url` is still the check-in selfie. The additional
+ * contextUrl / checkoutUrl / checkoutContextUrl fields let the UI render the
+ * rear photo and both check-out photos without extra round trips.
  * Only the record owner and privileged roles (ADMIN/HR/MANAGER) may mint.
  */
 router.get('/selfie-url/:recordId', requireAuth, asyncHandler(async (req, res) => {
   const recordId = req.params.recordId;
+  // Non-UUID ids would make Postgres throw 22P02 and surface as a 500.
+  if (!UUID_RE.test(recordId)) {
+    return res.json({ url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null });
+  }
   const { rows } = await query(
-    'select selfie, profile_id, employee_id from attendance where id = $1 limit 1',
+    `select selfie, context_photo, checkout_selfie, checkout_context_photo,
+            profile_id, employee_id
+       from attendance where id = $1 limit 1`,
     [recordId],
   );
   const rec = rows[0];
-  if (!rec?.selfie) return res.json({ url: null });
+  if (!rec) {
+    return res.json({ url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null });
+  }
   const isPrivileged = ADMIN_OR_HR.includes(req.user!.role) || req.user!.role === 'MANAGER';
   const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.id;
   if (!isPrivileged && !isOwn) {
-    return res.json({ url: null });
+    return res.json({ url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null });
   }
   const token = signFileToken(recordId);
   const origin = `${req.protocol}://${req.get('host')}`;
-  res.json({ url: `${origin}/api/uploads/selfie/${recordId}?token=${token}` });
+  const mint = (stage: CaptureStageKind, kind: CapturePhotoKind) =>
+    `${origin}/api/uploads/photo/${recordId}/${stage}/${kind}?token=${token}`;
+  res.json({
+    url: rec.selfie ? mint('checkin', 'selfie') : null,
+    contextUrl: rec.context_photo ? mint('checkin', 'context') : null,
+    checkoutUrl: rec.checkout_selfie ? mint('checkout', 'selfie') : null,
+    checkoutContextUrl: rec.checkout_context_photo ? mint('checkout', 'context') : null,
+  });
 }));
 
 /**
- * GET /api/uploads/selfie/:recordId — auth-gated selfie download.
- * Accepts a Bearer token (employee/manager) OR a short-lived ?token= file
- * token minted by /selfie-url. Employees may only fetch their own;
- * ADMIN/HR/MANAGER may fetch any.
+ * Auth-gated attendance photo download (private; never static).
+ * Accepts a Bearer access token OR a short-lived ?token= file token minted by
+ * /selfie-url. Employees may only fetch their own record; ADMIN/HR/MANAGER
+ * may fetch any. A valid file token is sufficient on its own.
  */
-router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
-  const recordId = req.params.recordId;
+async function serveAttendancePhoto(
+  req: any,
+  res: any,
+  stage: CaptureStageKind,
+  kind: CapturePhotoKind,
+): Promise<void> {
+  const recordId = String(req.params.recordId ?? '');
+  if (!UUID_RE.test(recordId) || !isCaptureStage(stage) || !isCapturePhotoKind(kind)) {
+    throw notFound('Photo not found');
+  }
+
   const header = req.headers.authorization;
   const queryToken = req.query.token as string | undefined;
   let bearerUserId: string | null = null;
@@ -326,45 +518,61 @@ router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
       }
     } catch { /* fall through to the scoped file token */ }
   }
+  const tokenOk = typeof queryToken === 'string' && verifyFileToken(queryToken, recordId);
+  if (!bearerUserId && !tokenOk) throw unauthorized('Authentication required');
+
   let isPrivileged = false;
   let userId: string | null = null;
-  let employeeId: string | null = null;
-
   if (bearerUserId) {
     try {
       const { rows } = await query(
-        'select role, id, employee_id from profiles where id = $1 limit 1',
+        'select role, id from profiles where id = $1 limit 1',
         [bearerUserId],
       );
       if (rows[0]) {
         userId = rows[0].id;
-        employeeId = rows[0].employee_id;
         isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
       }
     } catch { /* fall through to token check */ }
   }
 
-  if (!isPrivileged) {
-    const tokenOk = queryToken && verifyFileToken(queryToken, recordId);
-    if (!tokenOk && !bearerUserId) throw unauthorized('Authentication required');
-  }
-
+  const column = PHOTO_COLUMNS[stage][kind];
   const { rows } = await query(
-    'select selfie, profile_id, employee_id from attendance where id = $1 limit 1',
+    `select ${column} as photo, profile_id, employee_id from attendance where id = $1 limit 1`,
     [recordId],
   );
   const rec = rows[0];
-  if (!rec?.selfie) throw notFound('Selfie not found');
+  if (!rec?.photo) throw notFound('Photo not found');
 
-  if (!isPrivileged && userId) {
-    const isOwn = rec.profile_id === userId || rec.employee_id === userId;
-    if (!isOwn) throw notFound('Selfie not found');
+  if (!isPrivileged && !tokenOk) {
+    const isOwn = !!userId && (rec.profile_id === userId || rec.employee_id === userId);
+    if (!isOwn) throw notFound('Photo not found');
   }
-  void bearerUserId;
 
-  const abs = path.join(env.dataDir, rec.selfie);
-  if (!fs.existsSync(abs)) throw notFound('Selfie file missing');
+  const abs = path.resolve(env.dataDir, String(rec.photo));
+  const root = path.resolve(SELFIE_DIR);
+  // Defence in depth: the DB path must stay inside the private selfie tree.
+  if (abs !== root && !abs.startsWith(root + path.sep)) throw notFound('Photo not found');
+  if (!fs.existsSync(abs)) throw notFound('Photo file missing');
   res.sendFile(abs);
+}
+
+/**
+ * GET /api/uploads/photo/:recordId/:stage/:kind — searchable/downloadable
+ * attendance photo (checkin or checkout, selfie or context).
+ */
+router.get('/photo/:recordId/:stage/:kind', asyncHandler(async (req, res) => {
+  const stage = req.params.stage;
+  const kind = req.params.kind;
+  if (!isCaptureStage(stage) || !isCapturePhotoKind(kind)) throw notFound('Photo not found');
+  await serveAttendancePhoto(req, res, stage, kind);
+}));
+
+/**
+ * GET /api/uploads/selfie/:recordId — legacy alias for checkin/selfie.
+ */
+router.get('/selfie/:recordId', asyncHandler(async (req, res) => {
+  await serveAttendancePhoto(req, res, 'checkin', 'selfie');
 }));
 
 export default router;

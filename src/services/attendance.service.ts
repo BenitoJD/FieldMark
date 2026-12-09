@@ -8,6 +8,12 @@ import { ReconcileResult } from './workday/workdaySessionManager.types';
 import { convertToWebP } from '../utils/imageConvert';
 import { checkInSyncQueue, classifySyncError } from './attendance/syncQueue';
 import { CheckInSyncEntry } from './attendance/syncQueue.types';
+import type {
+  CaptureMetadata,
+  CaptureMode,
+  CapturePhotoKind,
+  CaptureStageKind,
+} from './dualCamera/types';
 
 const SELFIE_WEBP_QUALITY = 0.65;
 const SELFIE_MAX_DIMENSION = 720;
@@ -116,59 +122,195 @@ export interface GetAttendanceOptions {
   skipSelfieUrls?: boolean;
 }
 
-// ─── Async selfie upload ──────────────────────────────────────────────────────
+// ─── Async attendance photo uploads ───────────────────────────────────────────
+// Every punch carries up to two photos: the front (identity) selfie and the
+// rear (environment) context photo. Check-out captures the same pair again.
+// Each upload is retried independently and persisted to localStorage until it
+// succeeds (7 days), so an offline punch still receives its proof later.
 
-interface PendingSelfie {
+export interface AttendancePhotoInput {
+  selfie?: string | null;
+  contextPhoto?: string | null;
+  captureMode?: CaptureMode;
+  captureSkewMs?: number;
+  captureMeta?: CaptureMetadata;
+}
+
+interface PendingPhoto {
   recordId: string;
-  selfieDataUrl: string;
+  stage: CaptureStageKind;
+  kind: CapturePhotoKind;
+  photoDataUrl: string;
+  captureMode?: CaptureMode;
+  skewMs?: number;
+  captureMeta?: CaptureMetadata;
   queuedAt: number;
 }
 
-const SELFIE_QUEUE_KEY = 'gw_pending_selfies';
-const MAX_SELFIE_RETRIES = 3;
+// Kept under the historical key so photos queued by an older build are still
+// drained after the upgrade. Missing stage/kind default to checkin/selfie.
+const PENDING_PHOTO_QUEUE_KEY = 'gw_pending_selfies';
+const MAX_PHOTO_RETRIES = 3;
+const PHOTO_RETRY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const readSelfieQueue = (): PendingSelfie[] => {
+const readPhotoQueue = (): PendingPhoto[] => {
   try {
     if (typeof localStorage === 'undefined') return [];
-    const raw = localStorage.getItem(SELFIE_QUEUE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch { return []; }
-};
-
-const writeSelfieQueue = (queue: PendingSelfie[]) => {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (queue.length === 0) localStorage.removeItem(SELFIE_QUEUE_KEY);
-    else localStorage.setItem(SELFIE_QUEUE_KEY, JSON.stringify(queue));
-  } catch (e) {
-    console.warn('[AttendanceService] Could not persist selfie queue:', e);
+    const raw = localStorage.getItem(PENDING_PHOTO_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map((entry: any): PendingPhoto => ({
+        recordId: String(entry?.recordId ?? ''),
+        stage: entry?.stage === 'checkout' ? 'checkout' : 'checkin',
+        kind: entry?.kind === 'context' ? 'context' : 'selfie',
+        photoDataUrl:
+          typeof entry?.photoDataUrl === 'string'
+            ? entry.photoDataUrl
+            : typeof entry?.selfieDataUrl === 'string'
+              ? entry.selfieDataUrl
+              : '',
+        captureMode: entry?.captureMode,
+        skewMs: typeof entry?.skewMs === 'number' ? entry.skewMs : undefined,
+        captureMeta: entry?.captureMeta,
+        queuedAt: Number(entry?.queuedAt) || Date.now(),
+      }))
+      .filter((entry) => entry.recordId !== '' && entry.photoDataUrl !== '');
+  } catch {
+    return [];
   }
 };
 
-const uploadSelfieOnce = async (recordId: string, selfieDataUrl: string): Promise<void> => {
-  const webpBlob = await convertToWebP(selfieDataUrl, SELFIE_WEBP_QUALITY, SELFIE_MAX_DIMENSION);
-  // The server stores the file under selfies/<recordId>/ and patches the row.
-  await uploadFile(`/api/uploads/selfie/${recordId}`, webpBlob, 'selfie.webp');
+const writePhotoQueue = (queue: PendingPhoto[]) => {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (queue.length === 0) localStorage.removeItem(PENDING_PHOTO_QUEUE_KEY);
+    else localStorage.setItem(PENDING_PHOTO_QUEUE_KEY, JSON.stringify(queue));
+  } catch (e) {
+    console.warn('[AttendanceService] Could not persist photo queue:', e);
+  }
 };
 
-const uploadSelfieWithRetry = async (recordId: string, selfieDataUrl: string): Promise<void> => {
-  let lastErr: any;
-  for (let attempt = 1; attempt <= MAX_SELFIE_RETRIES; attempt++) {
+/** A successful upload supersedes any older queued copy for the same slot. */
+const removeQueuedPhoto = (recordId: string, stage: CaptureStageKind, kind: CapturePhotoKind): void => {
+  const queue = readPhotoQueue();
+  const next = queue.filter(
+    (entry) => !(entry.recordId === recordId && entry.stage === stage && entry.kind === kind),
+  );
+  if (next.length !== queue.length) writePhotoQueue(next);
+};
+
+const uploadPhotoOnce = async (pending: PendingPhoto): Promise<void> => {
+  const isContext = pending.kind === 'context';
+  const blob = await convertToWebP(
+    pending.photoDataUrl,
+    isContext ? 0.6 : SELFIE_WEBP_QUALITY,
+    isContext ? 1000 : SELFIE_MAX_DIMENSION,
+  );
+  const fields: Record<string, string> = {};
+  if (pending.captureMode) fields.captureMode = pending.captureMode;
+  if (typeof pending.skewMs === 'number' && Number.isFinite(pending.skewMs)) {
+    fields.skewMs = String(Math.max(0, Math.round(pending.skewMs)));
+  }
+  if (pending.captureMeta) {
     try {
-      await uploadSelfieOnce(recordId, selfieDataUrl);
+      fields.captureMeta = JSON.stringify(pending.captureMeta);
+    } catch {
+      /* metadata is optional — never block the photo */
+    }
+  }
+  // Name the file for its real bytes. canvas.toBlob('image/webp') can return
+  // PNG/JPEG on browsers without WebP encoding (notably older Safari); the
+  // server stores whatever it receives and serves it by extension, so a
+  // mislabelled extension would produce the wrong Content-Type.
+  const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
+  // The server stores the file under selfies/<recordId>/ and patches the row.
+  await uploadFile(
+    `/api/uploads/photo/${pending.recordId}/${pending.stage}/${pending.kind}`,
+    blob,
+    `${pending.stage}-${pending.kind}.${extension}`,
+    fields,
+  );
+};
+
+const uploadPhotoWithRetry = async (pending: PendingPhoto): Promise<void> => {
+  let lastErr: any;
+  for (let attempt = 1; attempt <= MAX_PHOTO_RETRIES; attempt++) {
+    try {
+      await uploadPhotoOnce(pending);
+      // A successful (re)upload supersedes any older queued copy for this slot.
+      removeQueuedPhoto(pending.recordId, pending.stage, pending.kind);
       attendanceService.clearCache();
       apiClient.notify();
       return;
     } catch (e) {
       lastErr = e;
-      const delay = Math.pow(3, attempt - 1) * 1000;
-      await new Promise((r) => setTimeout(r, delay));
+      const syncErr = classifySyncError(e);
+      const status = syncErr.status;
+      const nonRetryable =
+        status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+      if (nonRetryable) {
+        // The record is gone, the caller is not allowed, or the payload was
+        // rejected. Repeating it for a week cannot help and only burns time.
+        console.warn('[AttendanceService] Photo upload rejected (not retried):', status, syncErr.message);
+        throw e;
+      }
+      if (attempt < MAX_PHOTO_RETRIES) {
+        const delay = Math.pow(3, attempt - 1) * 1000;
+        await new Promise((r) => setTimeout(r, delay));
+      }
     }
   }
-  const queue = readSelfieQueue();
-  queue.push({ recordId, selfieDataUrl, queuedAt: Date.now() });
-  writeSelfieQueue(queue);
+  const queue = readPhotoQueue().filter(
+    (entry) =>
+      !(entry.recordId === pending.recordId && entry.stage === pending.stage && entry.kind === pending.kind),
+  );
+  queue.push(pending);
+  writePhotoQueue(queue);
   throw lastErr;
+};
+
+/**
+ * Upload the photo pair for one stage. Never throws: a failed photo is queued
+ * for a later retry, exactly like the legacy selfie pipeline. Resolves when
+ * both upload attempts have settled so tests can await it.
+ */
+const uploadCaptureSet = async (
+  recordId: string,
+  stage: CaptureStageKind,
+  data: AttendancePhotoInput,
+): Promise<void> => {
+  const queueEntry = {
+    recordId,
+    stage,
+    captureMode: data.captureMode,
+    skewMs: data.captureSkewMs,
+    captureMeta: data.captureMeta,
+    queuedAt: Date.now(),
+  };
+  const jobs: Promise<void>[] = [];
+  if (data.selfie) {
+    jobs.push(uploadPhotoWithRetry({ ...queueEntry, kind: 'selfie', photoDataUrl: data.selfie }));
+  }
+  if (data.contextPhoto) {
+    jobs.push(uploadPhotoWithRetry({ ...queueEntry, kind: 'context', photoDataUrl: data.contextPhoto }));
+  }
+  if (jobs.length === 0) return;
+  const results = await Promise.allSettled(jobs);
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      const status = typeof result.reason?.status === 'number' ? result.reason.status : null;
+      const dropped =
+        status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+      console.warn(
+        dropped
+          ? '[AttendanceService] Photo rejected by the server and dropped:'
+          : '[AttendanceService] Photo upload failed after retries, queued:',
+        result.reason?.message || result.reason,
+      );
+    }
+  }
 };
 
 // Combine YYYY-MM-DD date + HH:mm[:ss] time into ISO timestamp for timestamptz columns.
@@ -211,6 +353,18 @@ function isoToHHMM(val: string | null | undefined): string {
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
+const asCaptureMeta = (value: unknown): CaptureMetadata | undefined => {
+  if (!value) return undefined;
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value) as CaptureMetadata;
+    } catch {
+      return undefined;
+    }
+  }
+  return typeof value === 'object' ? (value as CaptureMetadata) : undefined;
+};
+
 const mapAttendance = (r: any): Attendance => ({
   id: r.id,
   profileId: r.profile_id || r.employee_id,
@@ -225,8 +379,19 @@ const mapAttendance = (r: any): Attendance => ({
     lng: Number(r.longitude) || 0,
     address: r.location || 'Unknown',
   },
-  // selfie: tokenized URL when requested (server mints them in one pass)
+  // Photos: tokenized URLs when requested (the server mints them in one pass),
+  // otherwise the stored path (resolved lazily by callers that need it).
   selfie: r.selfie_url || r.selfie || undefined,
+  contextPhoto: r.context_photo_url || r.context_photo || undefined,
+  captureMode: r.capture_mode || undefined,
+  captureSkewMs: r.capture_skew_ms != null ? Number(r.capture_skew_ms) : undefined,
+  captureMeta: asCaptureMeta(r.capture_meta),
+  checkoutSelfie: r.checkout_selfie_url || r.checkout_selfie || undefined,
+  checkoutContextPhoto: r.checkout_context_photo_url || r.checkout_context_photo || undefined,
+  checkoutCaptureMode: r.checkout_capture_mode || undefined,
+  checkoutCaptureSkewMs:
+    r.checkout_capture_skew_ms != null ? Number(r.checkout_capture_skew_ms) : undefined,
+  checkoutCaptureMeta: asCaptureMeta(r.checkout_capture_meta),
   remarks: r.remarks || '',
   dutyType: r.duty_type as any,
   organizationId: r.organization_id,
@@ -302,6 +467,7 @@ export const attendanceService = {
       }
 
       let queued = false;
+      let contextDropped = false;
       try {
         checkInSyncQueue.enqueue({
           kind: 'CHECK_IN',
@@ -312,6 +478,23 @@ export const attendanceService = {
         console.warn('[AttendanceService] Check-in enqueued for later sync:', syncErr.code);
       } catch (enqueueErr) {
         console.error('[AttendanceService] Could not enqueue check-in:', enqueueErr);
+        // Storage can be tight (two data URLs per punch). Keep the punch and
+        // the identity selfie by retrying without the rear photo rather than
+        // claiming a save that never happened.
+        if (data.contextPhoto) {
+          try {
+            checkInSyncQueue.enqueue({
+              kind: 'CHECK_IN',
+              payload: { ...data, contextPhoto: undefined },
+              occurredAt: Date.now(),
+            });
+            queued = true;
+            contextDropped = true;
+            console.warn('[AttendanceService] Check-in queued without the rear photo (storage pressure).');
+          } catch (retryErr) {
+            console.error('[AttendanceService] Could not enqueue check-in without rear photo:', retryErr);
+          }
+        }
       }
 
       if (queued) {
@@ -323,20 +506,39 @@ export const attendanceService = {
         (err as any).queuedOffline =
           syncErr.status === null || (typeof navigator !== 'undefined' && navigator.onLine === false);
         (err as any).queuedRetryable = syncErr.retryable;
+        (err as any).contextDropped = contextDropped;
         (err as any).syncError = syncErr;
         emitQueueEvent({ drained: 0, enqueued: true });
+      } else {
+        // Never let the UI show "Saved offline" for a punch that only exists in
+        // memory. The employee can free space / reconnect and retry.
+        (err as any).queued = false;
+        (err as any).offlineStoreFailed = true;
       }
       throw err;
     }
     attendanceService.clearCache();
     apiClient.notify();
 
-    if (data.selfie) {
-      uploadSelfieWithRetry(createdId, data.selfie).catch((err) => {
-        console.warn('[AttendanceService] Selfie upload failed after retries, queued:', err?.message || err);
+    if (data.selfie || data.contextPhoto) {
+      void uploadCaptureSet(createdId, 'checkin', {
+        selfie: data.selfie,
+        contextPhoto: data.contextPhoto,
+        captureMode: data.captureMode,
+        captureSkewMs: data.captureSkewMs,
+        captureMeta: data.captureMeta,
       });
     }
     // Late-manager alerting now happens server-side on POST /api/attendance.
+  },
+
+  /**
+   * Upload the check-out photo pair. Check-out is a PATCH on the existing row,
+   * so the images are attached afterwards through the same retry/queue pipeline
+   * as check-in.
+   */
+  async uploadCheckoutProof(recordId: string, data: AttendancePhotoInput): Promise<void> {
+    await uploadCaptureSet(recordId, 'checkout', data);
   },
 
   /**
@@ -370,9 +572,13 @@ export const attendanceService = {
           checkInSyncQueue.markSuccess(entry.id);
           drained += 1;
 
-          if (entry.payload.selfie) {
-            uploadSelfieWithRetry(created.id, entry.payload.selfie).catch((e) => {
-              console.warn('[AttendanceService] Queued selfie upload failed:', e?.message || e);
+          if (entry.payload.selfie || entry.payload.contextPhoto) {
+            void uploadCaptureSet(created.id, 'checkin', {
+              selfie: entry.payload.selfie,
+              contextPhoto: entry.payload.contextPhoto,
+              captureMode: entry.payload.captureMode,
+              captureSkewMs: entry.payload.captureSkewMs,
+              captureMeta: entry.payload.captureMeta,
             });
           }
         } catch (err: any) {
@@ -399,22 +605,28 @@ export const attendanceService = {
     return drainInFlight;
   },
 
-  async retryPendingSelfies(): Promise<void> {
-    const queue = readSelfieQueue();
+  /** Retry every photo that failed after a punch (7-day local queue). */
+  async retryPendingPhotos(): Promise<void> {
+    const queue = readPhotoQueue();
     if (queue.length === 0) return;
-    console.log(`[AttendanceService] Retrying ${queue.length} pending selfie upload(s)`);
-    const remaining: PendingSelfie[] = [];
+    console.log(`[AttendanceService] Retrying ${queue.length} pending photo upload(s)`);
+    const remaining: PendingPhoto[] = [];
     for (const entry of queue) {
       try {
-        await uploadSelfieOnce(entry.recordId, entry.selfieDataUrl);
+        await uploadPhotoOnce(entry);
       } catch {
-        if (Date.now() - entry.queuedAt < 7 * 24 * 60 * 60 * 1000) {
+        if (Date.now() - entry.queuedAt < PHOTO_RETRY_TTL_MS) {
           remaining.push(entry);
         }
       }
     }
-    writeSelfieQueue(remaining);
+    writePhotoQueue(remaining);
     if (remaining.length === 0) attendanceService.clearCache();
+  },
+
+  /** Legacy alias used by older callers. */
+  async retryPendingSelfies(): Promise<void> {
+    return attendanceService.retryPendingPhotos();
   },
 
   async updateAttendance(id: string, data: Partial<Attendance>) {

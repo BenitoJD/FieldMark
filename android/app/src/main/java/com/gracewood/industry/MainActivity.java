@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.gracewood.industry.dualcam.DualCameraPlugin;
 
 /**
  * Fixes the check-in crash:
@@ -33,6 +34,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Local plugin: registered before onCreate so the Bridge builder sees it.
+        registerPlugin(DualCameraPlugin.class);
+
         super.onCreate(savedInstanceState);
 
         Bridge bridge = this.bridge;

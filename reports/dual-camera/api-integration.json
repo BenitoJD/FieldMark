@@ -1,0 +1,122 @@
+{
+  "suite": "dual-camera-api",
+  "startedAt": "2026-12-09T13:40:14.528Z",
+  "durationMs": 1078,
+  "database": "postgres://benito@127.0.0.1:5432/fieldmark_dualcam_test",
+  "counts": {
+    "total": 18,
+    "pass": 18,
+    "fail": 0
+  },
+  "checks": [
+    {
+      "name": "API boots, migrates and seeds",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "ready"
+    },
+    {
+      "name": "Admin login",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "JWT issued"
+    },
+    {
+      "name": "Clean test day",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "0 prior row(s) removed"
+    },
+    {
+      "name": "POST /api/attendance",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "f3e6509c-941c-4bf5-8092-9e29f4ce50db"
+    },
+    {
+      "name": "Upload check-in front + rear",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkin-selfie.png · selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkin-context.png"
+    },
+    {
+      "name": "GET /api/attendance exposes both photos",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "mode=CONCURRENT skew=4ms"
+    },
+    {
+      "name": "Tokenized photo downloads",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "68 + 68 bytes"
+    },
+    {
+      "name": "GET /api/uploads/selfie-url returns both check-in URLs",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "url + contextUrl"
+    },
+    {
+      "name": "Replacing a photo removes the old extension",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "checkin-selfie.jpg"
+    },
+    {
+      "name": "Upload check-out front + rear",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkout-selfie.png · selfies/f3e6509c-941c-4bf5-8092-9e29f4ce50db/checkout-context.png"
+    },
+    {
+      "name": "Check-out pair coexists with the check-in pair",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "4 photos on one row"
+    },
+    {
+      "name": "Check-out tokenized downloads",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "68 + 68 bytes"
+    },
+    {
+      "name": "Private photos reject unauthenticated access",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "401 without / with bad token"
+    },
+    {
+      "name": "Invalid stage is rejected before any file write",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "404"
+    },
+    {
+      "name": "Non-UUID photo ids return 404 (not 500)",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "404"
+    },
+    {
+      "name": "Non-image bytes are rejected",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "400"
+    },
+    {
+      "name": "Unknown record is rejected",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "404"
+    },
+    {
+      "name": "Deleting a record removes its private photos",
+      "status": "PASS",
+      "ms": 0,
+      "detail": "folder removed + URL 404"
+    }
+  ],
+  "recordId": "f3e6509c-941c-4bf5-8092-9e29f4ce50db"
+}

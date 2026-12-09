@@ -1,0 +1,353 @@
+#!/usr/bin/env node
+/**
+ * Dual-camera API integration test.
+ *
+ * Boots the real Express server against a real Postgres database, then drives
+ * the same endpoints the app uses:
+ *
+ *   POST   /api/attendance
+ *   POST   /api/uploads/photo/:id/checkin/{selfie,context}
+ *   PATCH  /api/attendance/:id                 (check-out)
+ *   POST   /api/uploads/photo/:id/checkout/{selfie,context}
+ *   GET    /api/attendance?selfieUrls=1
+ *   GET    /api/uploads/selfie-url/:id
+ *   GET    /api/uploads/photo/:id/:stage/:kind (tokenized download)
+ *
+ * Safety: refuses to run against a database whose URL does not contain
+ * test / dualcam / scratch. It deletes its own attendance row afterwards.
+ *
+ * Usage:
+ *   DATABASE_URL=postgres://user@127.0.0.1:5432/fieldmark_dualcam_test \
+ *     node scripts/test-dual-camera-api.mjs
+ */
+import { spawn, execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+const SERVER_DIR = path.join(ROOT, 'server');
+const REPORT_DIR = path.join(ROOT, 'reports', 'dual-camera');
+
+const PORT = Number(process.env.DUALCAM_TEST_PORT || 8099);
+const BASE = 'http://127.0.0.1:' + PORT;
+const DATABASE_URL = process.env.DATABASE_URL || 'postgres://localhost:5432/fieldmark_dualcam_test';
+if (!/test|dualcam|scratch/i.test(DATABASE_URL)) {
+  console.error('Refusing to run: DATABASE_URL must point at a test database (contains test/dualcam/scratch).');
+  process.exit(2);
+}
+
+// Valid 1x1 PNG (PNG signature + IEND); enough for the server's content check.
+const PNG_1PX = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=',
+  'base64',
+);
+const PNG_1PX_ALT = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+
+const checks = [];
+const startedAt = Date.now();
+let server = null;
+const serverLines = [];
+let dataDir = '';
+
+const record = (name, fn) => {
+  const t0 = Date.now();
+  try {
+    const detail = fn();
+    checks.push({ name, status: 'PASS', ms: Date.now() - t0, detail });
+    console.log('PASS  ' + name + (detail ? ' — ' + detail : ''));
+  } catch (err) {
+    checks.push({ name, status: 'FAIL', ms: Date.now() - t0, error: err.message });
+    console.log('FAIL  ' + name + ' — ' + err.message);
+    throw err;
+  }
+};
+
+const assert = (condition, message) => {
+  if (!condition) throw new Error(message);
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitForReady(timeoutMs = 40000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = null;
+  while (Date.now() < deadline) {
+    if (server && server.exitCode !== null) {
+      throw new Error('server exited early (code ' + server.exitCode + '):\n' + serverLines.slice(-40).join('\n'));
+    }
+    try {
+      const res = await fetch(BASE + '/api/ready');
+      if (res.ok) {
+        const body = await res.json();
+        if (body?.db?.ok) return body;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+    await sleep(300);
+  }
+  throw new Error('server did not become ready: ' + (lastError?.message || 'timeout') + '\n' + serverLines.slice(-40).join('\n'));
+}
+
+async function api(pathname, { method = 'GET', token, body, form } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const res = await fetch(BASE + pathname, {
+    method,
+    headers,
+    body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+  });
+  let json = null;
+  try { json = await res.json(); } catch { /* binary or empty */ }
+  return { status: res.status, ok: res.ok, json };
+}
+
+async function upload(pathname, token, bytes, filename, fields = {}) {
+  const form = new FormData();
+  form.append('file', new Blob([bytes], { type: 'image/png' }), filename);
+  for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
+  return api(pathname, { method: 'POST', token, form });
+}
+
+async function download(url) {
+  const res = await fetch(url);
+  const buffer = Buffer.from(await res.arrayBuffer());
+  return { status: res.status, ok: res.ok, type: res.headers.get('content-type') || '', bytes: buffer };
+}
+
+async function main() {
+  // ── server lifecycle ─────────────────────────────────────────────────────
+  dataDir = mkdtempSync(path.join(tmpdir(), 'dualcam-api-data-'));
+  console.log('Starting API on ' + BASE + ' with DB ' + DATABASE_URL);
+  server = spawn(path.join(SERVER_DIR, 'node_modules', '.bin', 'tsx'), ['src/index.ts'], {
+    cwd: SERVER_DIR,
+    env: {
+      ...process.env,
+      DATABASE_URL,
+      PORT: String(PORT),
+      DATA_DIR: dataDir,
+      JWT_SECRET: 'dualcam-api-test-secret-0123456789abcdef',
+      SEED_ADMIN_PASSWORD: 'gracewood123',
+      RATE_LIMIT_DISABLED: 'true',
+      LOG_REQUESTS: 'false',
+      NODE_ENV: 'development',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const capture = (chunk) => {
+    const text = String(chunk);
+    serverLines.push(text);
+    if (serverLines.length > 400) serverLines.shift();
+  };
+  server.stdout.on('data', capture);
+  server.stderr.on('data', capture);
+
+  const ready = await waitForReady();
+  record('API boots, migrates and seeds', () => ready?.status || 'ready');
+
+  // ── auth ─────────────────────────────────────────────────────────────────
+  const login = await api('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'admin@gracewood.example', password: 'gracewood123' },
+  });
+  assert(login.status === 200 && login.json?.accessToken, 'login failed: ' + login.status);
+  const token = login.json.accessToken;
+  record('Admin login', () => 'JWT issued');
+
+  // ── reset our test day ───────────────────────────────────────────────────
+  const testDate = '2001-01-01';
+  const existing = await api('/api/attendance?since=' + testDate + '&until=' + testDate + '&maxRows=1000', { token });
+  for (const row of existing.json?.data ?? []) {
+    await api('/api/attendance/' + row.id, { method: 'DELETE', token });
+  }
+  record('Clean test day', () => (existing.json?.data?.length ?? 0) + ' prior row(s) removed');
+
+  // ── check-in row ─────────────────────────────────────────────────────────
+  const created = await api('/api/attendance', {
+    method: 'POST',
+    token,
+    body: {
+      date: testDate,
+      check_in: testDate + 'T09:00:00.000Z',
+      status: 'PRESENT',
+      duty_type: 'OFFICE',
+    },
+  });
+  assert(created.status === 201 && created.json?.data?.id, 'attendance create failed: ' + created.status + ' ' + JSON.stringify(created.json));
+  const recordId = created.json.data.id;
+  record('POST /api/attendance', () => recordId);
+
+  // ── dual photo uploads ───────────────────────────────────────────────────
+  const captureMeta = {
+    mode: 'CONCURRENT',
+    source: 'webcam',
+    skewMs: 4,
+    skewSource: 'same-frame',
+    environment: 'integration-test',
+    capabilities: { native: false, simultaneous: true, sequential: true, videoInputs: 2 },
+  };
+  const fields = { captureMode: 'CONCURRENT', skewMs: '4', captureMeta: JSON.stringify(captureMeta) };
+
+  const selfieUpload = await upload(
+    '/api/uploads/photo/' + recordId + '/checkin/selfie', token, PNG_1PX, 'checkin-selfie.png', fields);
+  assert(selfieUpload.status === 200, 'selfie upload failed: ' + selfieUpload.status + ' ' + JSON.stringify(selfieUpload.json));
+  const contextUpload = await upload(
+    '/api/uploads/photo/' + recordId + '/checkin/context', token, PNG_1PX_ALT, 'checkin-context.png', fields);
+  assert(contextUpload.status === 200, 'context upload failed: ' + contextUpload.status + ' ' + JSON.stringify(contextUpload.json));
+  record('Upload check-in front + rear', () => selfieUpload.json?.path + ' · ' + contextUpload.json?.path);
+
+  // ── read back ────────────────────────────────────────────────────────────
+  const list = await api('/api/attendance?since=' + testDate + '&until=' + testDate + '&selfieUrls=1', { token });
+  const row = (list.json?.data ?? []).find((item) => item.id === recordId);
+  assert(row, 'created row was not returned by GET /api/attendance');
+  assert(row.selfie, 'check-in selfie column is empty');
+  assert(row.context_photo, 'check-in context_photo column is empty');
+  assert(row.capture_mode === 'CONCURRENT', 'capture_mode was not stored: ' + row.capture_mode);
+  assert(Number(row.capture_skew_ms) === 4, 'capture_skew_ms was not stored: ' + row.capture_skew_ms);
+  assert(row.capture_meta?.skewSource === 'same-frame', 'capture_meta was not stored');
+  assert(row.selfie_url && row.context_photo_url, 'GET did not mint both check-in URLs');
+  record('GET /api/attendance exposes both photos', () => 'mode=' + row.capture_mode + ' skew=' + row.capture_skew_ms + 'ms');
+
+  // ── tokenized downloads ──────────────────────────────────────────────────
+  const front = await download(row.selfie_url);
+  const rear = await download(row.context_photo_url);
+  assert(front.status === 200 && front.bytes.length > 0, 'front download failed: ' + front.status);
+  assert(rear.status === 200 && rear.bytes.length > 0, 'rear download failed: ' + rear.status);
+  assert(front.bytes.equals(PNG_1PX), 'front download bytes do not match the upload');
+  assert(rear.bytes.equals(PNG_1PX_ALT), 'rear download bytes do not match the upload');
+  record('Tokenized photo downloads', () => front.bytes.length + ' + ' + rear.bytes.length + ' bytes');
+
+  const urlResponse = await api('/api/uploads/selfie-url/' + recordId, { token });
+  assert(urlResponse.status === 200, 'selfie-url failed: ' + urlResponse.status);
+  assert(urlResponse.json?.url && urlResponse.json?.contextUrl, 'selfie-url response missing url/contextUrl');
+  record('GET /api/uploads/selfie-url returns both check-in URLs', () => 'url + contextUrl');
+
+  // Replacing a photo with a different extension must not leave the old file
+  // behind (the row now points at the .jpg; the earlier .png must be gone).
+  const replaced = await upload(
+    '/api/uploads/photo/' + recordId + '/checkin/selfie', token, PNG_1PX, 'checkin-selfie.jpg', fields);
+  assert(replaced.status === 200, 'replacement upload failed: ' + replaced.status);
+  const replaceDir = path.join(dataDir, 'selfies', recordId);
+  const selfieFiles = readdirSync(replaceDir).filter((name) => name.startsWith('checkin-selfie.'));
+  assert(selfieFiles.length === 1, 'orphan selfie files remain: ' + selfieFiles.join(', '));
+  assert(selfieFiles[0].endsWith('.jpg'), 'new extension was not kept: ' + selfieFiles.join(', '));
+  record('Replacing a photo removes the old extension', () => selfieFiles.join(', '));
+
+  // ── check-out pair ───────────────────────────────────────────────────────
+  const checkout = await api('/api/attendance/' + recordId, {
+    method: 'PATCH',
+    token,
+    body: { check_out: testDate + 'T18:00:00.000Z' },
+  });
+  assert(checkout.status === 200, 'check-out PATCH failed: ' + checkout.status + ' ' + JSON.stringify(checkout.json));
+
+  const checkoutFields = {
+    captureMode: 'SEQUENTIAL',
+    skewMs: '1840',
+    captureMeta: JSON.stringify({ ...captureMeta, mode: 'SEQUENTIAL', skewMs: 1840, skewSource: 'sequential' }),
+  };
+  const outSelfie = await upload(
+    '/api/uploads/photo/' + recordId + '/checkout/selfie', token, PNG_1PX, 'checkout-selfie.png', checkoutFields);
+  const outContext = await upload(
+    '/api/uploads/photo/' + recordId + '/checkout/context', token, PNG_1PX_ALT, 'checkout-context.png', checkoutFields);
+  assert(outSelfie.status === 200, 'check-out selfie upload failed: ' + outSelfie.status);
+  assert(outContext.status === 200, 'check-out context upload failed: ' + outContext.status);
+  record('Upload check-out front + rear', () => outSelfie.json?.path + ' · ' + outContext.json?.path);
+
+  const list2 = await api('/api/attendance?since=' + testDate + '&until=' + testDate + '&selfieUrls=1', { token });
+  const row2 = (list2.json?.data ?? []).find((item) => item.id === recordId);
+  assert(row2, 'row disappeared after check-out');
+  assert(row2.selfie === row.selfie || row2.selfie, 'check-in selfie was lost');
+  assert(row2.context_photo === row.context_photo || row2.context_photo, 'check-in context photo was lost');
+  assert(row2.checkout_selfie && row2.checkout_context_photo, 'check-out photos are missing');
+  assert(row2.checkout_capture_mode === 'SEQUENTIAL', 'checkout capture_mode was not stored');
+  assert(Number(row2.checkout_capture_skew_ms) === 1840, 'checkout capture_skew_ms was not stored');
+  assert(row2.checkout_selfie_url && row2.checkout_context_photo_url, 'check-out URLs were not minted');
+  record('Check-out pair coexists with the check-in pair', () => '4 photos on one row');
+
+  const outFront = await download(row2.checkout_selfie_url);
+  const outRear = await download(row2.checkout_context_photo_url);
+  assert(outFront.status === 200 && outRear.status === 200, 'check-out download failed');
+  assert(outFront.bytes.equals(PNG_1PX) && outRear.bytes.equals(PNG_1PX_ALT), 'check-out bytes do not match');
+  record('Check-out tokenized downloads', () => outFront.bytes.length + ' + ' + outRear.bytes.length + ' bytes');
+
+  // ── security / validation ────────────────────────────────────────────────
+  const noAuth = await fetch(BASE + '/api/uploads/photo/' + recordId + '/checkin/selfie');
+  assert(noAuth.status === 401, 'photo download without auth should be 401, got ' + noAuth.status);
+  const badToken = await fetch(BASE + '/api/uploads/photo/' + recordId + '/checkin/selfie?token=not-a-token');
+  assert(badToken.status === 401, 'photo download with a bad token should be 401, got ' + badToken.status);
+  record('Private photos reject unauthenticated access', () => '401 without / with bad token');
+
+  const badStage = await upload(
+    '/api/uploads/photo/' + recordId + '/nope/selfie', token, PNG_1PX, 'x.png', {});
+  assert(badStage.status === 404, 'invalid stage should be 404, got ' + badStage.status);
+  record('Invalid stage is rejected before any file write', () => '404');
+
+  const badUuid = await fetch(BASE + '/api/uploads/photo/not-a-uuid/checkin/selfie');
+  assert(badUuid.status === 404, 'non-UUID photo download should be 404, got ' + badUuid.status);
+  record('Non-UUID photo ids return 404 (not 500)', () => '404');
+
+  const fakeImage = await upload(
+    '/api/uploads/photo/' + recordId + '/checkin/context', token, Buffer.from('not really a png'), 'fake.png', {});
+  assert(fakeImage.status === 400, 'invalid image bytes should be 400, got ' + fakeImage.status);
+  record('Non-image bytes are rejected', () => '400');
+
+  const missing = await upload(
+    '/api/uploads/photo/00000000-0000-4000-8000-000000000000/checkin/selfie', token, PNG_1PX, 'x.png', {});
+  assert(missing.status === 404, 'unknown record should be 404, got ' + missing.status);
+  record('Unknown record is rejected', () => '404');
+
+  // ── cleanup ──────────────────────────────────────────────────────────────
+  const deleted = await api('/api/attendance/' + recordId, { method: 'DELETE', token });
+  assert(deleted.status === 200, 'cleanup delete failed: ' + deleted.status);
+  const photoDir = path.join(dataDir, 'selfies', recordId);
+  assert(!existsSync(photoDir), 'private photo folder still exists after delete: ' + photoDir);
+  const afterDelete = await download(row.selfie_url);
+  assert(afterDelete.status === 404, 'deleted record photo should be 404, got ' + afterDelete.status);
+  record('Deleting a record removes its private photos', () => 'folder removed + URL 404');
+
+  return { recordId, checks };
+}
+
+let payload = null;
+try {
+  payload = await main();
+  console.log('\nDual-camera API integration: ' + checks.filter((c) => c.status === 'PASS').length + '/' + checks.length + ' passed');
+} catch (err) {
+  console.error('\nDual-camera API integration FAILED:', err.message);
+  if (serverLines.length) console.error(serverLines.slice(-25).join('\n'));
+  process.exitCode = 1;
+} finally {
+  if (server) {
+    server.kill('SIGTERM');
+    await sleep(600);
+    if (server.exitCode === null) server.kill('SIGKILL');
+  }
+  if (!process.env.KEEP_DATA && dataDir) {
+    try { rmSync(dataDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+  mkdirSync(REPORT_DIR, { recursive: true });
+  const report = {
+    suite: 'dual-camera-api',
+    startedAt: new Date(startedAt).toISOString(),
+    durationMs: Date.now() - startedAt,
+    database: DATABASE_URL,
+    counts: {
+      total: checks.length,
+      pass: checks.filter((c) => c.status === 'PASS').length,
+      fail: checks.filter((c) => c.status === 'FAIL').length,
+    },
+    checks,
+    recordId: payload?.recordId ?? null,
+  };
+  const reportPath = path.join(REPORT_DIR, 'api-integration.json');
+  writeFileSync(reportPath, JSON.stringify(report, null, 2));
+  console.log('Report: ' + reportPath);
+}

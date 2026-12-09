@@ -144,6 +144,19 @@ async function convertToFormat(
   }
 }
 
+/**
+ * Read a Blob back as a data URL. Used by the manual (file picker) branch of
+ * the dual-camera flow, where the browser hands us a File instead of a frame.
+ */
+export function blobToDataURL(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 function dataURLToBlob(dataurl: string): Promise<Blob> {
   const arr = dataurl.split(',');
   const mime = arr[0].match(/:(.*?);/)?.[1] || 'application/octet-stream';

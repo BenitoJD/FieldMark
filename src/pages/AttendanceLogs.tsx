@@ -14,6 +14,7 @@ import { downloadFile } from '../utils/downloadFile';
 import { csvCell } from '../utils/csv';
 import HelpButton from '../components/onboarding/HelpButton';
 import LocationTrail from '../components/attendance/LocationTrail';
+import { CaptureProofGallery } from '../components/attendance/CaptureProofGallery';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useToast } from '../context/ToastContext';
 
@@ -574,6 +575,14 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                         No location
                       </span>
                     )}
+                    {(log.contextPhoto || log.checkoutContextPhoto) && (
+                      <span
+                        className="px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest bg-emerald-50 text-emerald-600"
+                        title="Front and rear photos were captured with this punch"
+                      >
+                        Dual proof
+                      </span>
+                    )}
                   </div>
                   <div className="flex flex-col gap-1">
                     {isAuditMode && (
@@ -624,15 +633,9 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
             </div>
             
             <div className="p-8 md:p-10 space-y-8 max-h-[80vh] overflow-y-auto no-scrollbar">
-              <div className="flex flex-col md:flex-row gap-8 items-center">
-                <div className="w-48 h-60 rounded-xl overflow-hidden border-4 border-slate-100 shadow-xl bg-slate-50 flex-shrink-0 relative group">
-                  {selectedLog.selfie ? (
-                    <img src={selectedLog.selfie} alt="Attendance check-in selfie" className="w-full h-full object-cover scale-x-[-1]" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-slate-200 bg-slate-100"><Camera size={48} /></div>
-                  )}
-                </div>
+              <CaptureProofGallery record={selectedLog} />
 
+              <div className="flex flex-col md:flex-row gap-8 items-center">
                 <div className="flex-1 w-full space-y-6">
                   <div className="space-y-1">
                     <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">Employee Profile</p>
