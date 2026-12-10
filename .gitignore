@@ -90,6 +90,17 @@ releases/publish/
 assets/
 data/
 
+# Generated audit/E2E evidence — reproducible from the suites, never versioned
+reports/
+
+# Built APK artifacts — uploaded by the release job, never versioned
+releases/
+
+# Agent scratch files (verification logs, commit messages, hand-off briefs)
+.verify-gate.*
+.dsh-verify*
+.commitmsg
+
 # Runtime user media (avatars, selfies) — PII, never commit
 server/data/
 
