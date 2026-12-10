@@ -26,6 +26,34 @@ FROM=${1:-}
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
 fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
 
+# Load KEY=VALUE pairs from an env file WITHOUT executing it. Sourcing the
+# file (set -a; . .env) broke the nightly backup once a value contained spaces
+# ("ORG_NAME=Grace Wood Industry" -> "Wood: command not found", exit 127).
+# Docker's env_file parser is not a shell, so server .env files legitimately
+# contain unquoted spaces; parse them instead of evaluating them.
+load_env_file() {
+  local file=${1:-} line key value
+  [[ -n "$file" && -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    [[ -z "${line//[[:space:]]/}" ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key=${line%%=*}
+    value=${line#*=}
+    key=${key//[[:space:]]/}
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ ${#value} -ge 2 ]]; then
+      if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
+        value=${value:1:${#value}-2}
+      fi
+    fi
+    printf -v "$key" '%s' "$value"
+    export "$key"
+  done < "$file"
+}
+
+
 cd "$DIR"
 
 if [[ -z "$FROM" ]]; then
@@ -56,12 +84,7 @@ if [[ "$FORCE" != "1" ]]; then
   [[ "$answer" == "restore" ]] || { echo "Aborted."; exit 1; }
 fi
 
-if [[ -f "$DIR/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$DIR/.env"
-  set +a
-fi
+load_env_file "$DIR/.env"
 PG_USER=${POSTGRES_USER:-gracewood}
 PG_DB=${POSTGRES_DB:-gracewood_hr}
 

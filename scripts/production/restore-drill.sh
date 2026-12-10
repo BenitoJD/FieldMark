@@ -37,6 +37,34 @@ START_TS=$(date +%s)
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
 fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
 
+# Load KEY=VALUE pairs from an env file WITHOUT executing it. Sourcing the
+# file (set -a; . .env) broke the nightly backup once a value contained spaces
+# ("ORG_NAME=Grace Wood Industry" -> "Wood: command not found", exit 127).
+# Docker's env_file parser is not a shell, so server .env files legitimately
+# contain unquoted spaces; parse them instead of evaluating them.
+load_env_file() {
+  local file=${1:-} line key value
+  [[ -n "$file" && -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    [[ -z "${line//[[:space:]]/}" ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key=${line%%=*}
+    value=${line#*=}
+    key=${key//[[:space:]]/}
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ ${#value} -ge 2 ]]; then
+      if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
+        value=${value:1:${#value}-2}
+      fi
+    fi
+    printf -v "$key" '%s' "$value"
+    export "$key"
+  done < "$file"
+}
+
+
 usage() {
   sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 0
@@ -80,12 +108,7 @@ log "artefacts verified (checksums + gzip + tar)"
 if [[ "$MODE" == docker ]]; then
   command -v docker >/dev/null 2>&1 || fail "--docker needs the docker CLI"
   [[ -f "$FIELDMARK_DIR/$COMPOSE_FILE" ]] || fail "compose file not found: $FIELDMARK_DIR/$COMPOSE_FILE"
-  if [[ -f "$FIELDMARK_DIR/.env" ]]; then
-    set -a
-    # shellcheck disable=SC1090
-    . "$FIELDMARK_DIR/.env"
-    set +a
-  fi
+  load_env_file "$FIELDMARK_DIR/.env"
   dc() { docker compose -f "$FIELDMARK_DIR/$COMPOSE_FILE" "$@"; }
   run_psql() {
     local db="$1"; shift

@@ -39,6 +39,34 @@ OUT="$DIR/backups/$STAMP"
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
 fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
 
+# Load KEY=VALUE pairs from an env file WITHOUT executing it. Sourcing the
+# file (set -a; . .env) broke the nightly backup once a value contained spaces
+# ("ORG_NAME=Grace Wood Industry" -> "Wood: command not found", exit 127).
+# Docker's env_file parser is not a shell, so server .env files legitimately
+# contain unquoted spaces; parse them instead of evaluating them.
+load_env_file() {
+  local file=${1:-} line key value
+  [[ -n "$file" && -f "$file" ]] || return 0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line=${line%$'\r'}
+    [[ -z "${line//[[:space:]]/}" ]] && continue
+    [[ "$line" =~ ^[[:space:]]*# ]] && continue
+    [[ "$line" == *=* ]] || continue
+    key=${line%%=*}
+    value=${line#*=}
+    key=${key//[[:space:]]/}
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    if [[ ${#value} -ge 2 ]]; then
+      if [[ "$value" == \"*\" && "$value" == *\" ]] || [[ "$value" == \'*\' && "$value" == *\' ]]; then
+        value=${value:1:${#value}-2}
+      fi
+    fi
+    printf -v "$key" '%s' "$value"
+    export "$key"
+  done < "$file"
+}
+
+
 # A half-written folder must never look like a usable backup.
 cleanup() {
   local rc=$?
@@ -59,12 +87,7 @@ if command -v flock >/dev/null 2>&1; then
 fi
 
 # .env supplies POSTGRES_USER / POSTGRES_DB for the docker backend.
-if [[ -f "$DIR/.env" ]]; then
-  set -a
-  # shellcheck disable=SC1090
-  . "$DIR/.env"
-  set +a
-fi
+load_env_file "$DIR/.env"
 
 PG_USER=${POSTGRES_USER:-gracewood}
 PG_DB=${POSTGRES_DB:-gracewood_hr}
@@ -180,7 +203,7 @@ chmod 600 "$OUT/manifest.txt"
 (
   cd "$OUT"
   files=(db.sql.gz appdata.tar.gz manifest.txt)
-  [[ -f env ]] && files+=(env)
+  if [[ -f env ]]; then files+=(env); fi
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "${files[@]}" > SHA256SUMS
     sha256sum -c SHA256SUMS >/dev/null
@@ -199,9 +222,14 @@ while IFS= read -r old; do
   removed=$((removed + 1))
 done < <(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -print | sort -r | tail -n +$((KEEP + 1)))
 
-kept=$(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -exec basename {} + 2>/dev/null | sort | tr '
-' ' ')
+# NOTE: do not use "-exec basename {} +": with more than one path basename
+# treats the second path as a suffix and silently drops it. sed is portable and
+# handles every match.
+kept=$(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -print 2>/dev/null \
+  | sed 's#^.*/##' | sort | tr '\n' ' ')
 
 log "backup OK -> $OUT ($(du -sh "$OUT" | cut -f1))"
-[[ "$removed" -gt 0 ]] && log "pruned $removed old backup(s) beyond KEEP=$KEEP"
+if [[ "$removed" -gt 0 ]]; then
+  log "pruned $removed old backup(s) beyond KEEP=$KEEP"
+fi
 log "kept: $kept"
