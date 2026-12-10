@@ -254,7 +254,9 @@ ext=$(scalar "select count(*) from pg_extension where extname='pgcrypto'")
 # ── row counts vs the backup manifest (the real completeness proof) ───────
 checked=0
 if [[ -f "$BACKUP/manifest.txt" ]]; then
-  while IFS= read -r line; do
+  # Read the manifest on fd 3: "docker compose exec -T psql" would otherwise
+  # consume the loop's stdin in docker mode and verify only the first table.
+  while IFS= read -r line <&3; do
     if [[ ! "$line" =~ ^([a-z_]+)=([0-9]+)\.\.([0-9]+)$ ]]; then continue; fi
     table=${BASH_REMATCH[1]}
     before=${BASH_REMATCH[2]}
@@ -266,7 +268,7 @@ if [[ -f "$BACKUP/manifest.txt" ]]; then
     fi
     log "  $table=$got (in $before..$after) OK"
     checked=$((checked + 1))
-  done < "$BACKUP/manifest.txt"
+  done 3< "$BACKUP/manifest.txt"
   [[ "$checked" -gt 0 ]] || fail "manifest.txt contained no row counts — cannot verify completeness"
   log "row counts match the backup manifest ($checked tables)"
 else

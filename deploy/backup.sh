@@ -136,7 +136,9 @@ bootstrap_history() {
   while IFS= read -r dir; do
     [[ -n "$dir" ]] || continue
     stamp=$(basename "$dir")
-    taken=$(sed -n 's/^taken_at_utc=//p' "$dir/manifest.txt" 2>/dev/null | head -n 1)
+    # Do not pipe into "head -n 1": sed gets SIGPIPE on larger manifests and
+    # pipefail would abort the whole backup during the first history bootstrap.
+    taken=$(grep -m1 '^taken_at_utc=' "$dir/manifest.txt" 2>/dev/null | cut -d= -f2-)
     [[ -n "$taken" ]] || taken="$stamp"
     size_kb=$(du -sk "$dir" 2>/dev/null | cut -f1)
     append_history "$stamp" 1 "$taken" "$taken" 0 "$(( ${size_kb:-0} * 1024 ))" ""
