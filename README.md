@@ -84,6 +84,7 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 | Overtime calculation + policy | `server/src/overtime.ts` → `GET /api/attendance` |
 | Overtime page + CSV export (`#/overtime`) | `src/pages/Overtime.tsx` |
 | Notifications: live SSE, bell, inbox, preferences, admin console | `src/context/NotificationContext.tsx`, `src/pages/Notifications.tsx`, `server/src/notifications.ts`, [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) |
+| System Health (ADMIN): backup/restore status page | `src/pages/SystemHealth.tsx`, `server/src/backupStatus.ts`, `deploy/backup.sh` |
 | Duty location guide and test results | `docs/DUTY-LOCATION.md`, `reports/location-tracking/` |
 | Android launcher icon (adaptive + legacy) | `scripts/generate-android-icons.py`, `reports/android-icon/` |
 | Auto updater (PWA service worker + Android APK) | `src/services/updates/`, `src/components/updates/`, `android/app/src/main/java/com/gracewood/industry/updates/`, `docs/UPDATES.md` |

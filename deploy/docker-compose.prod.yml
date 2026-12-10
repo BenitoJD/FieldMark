@@ -95,6 +95,9 @@ services:
       # /api/app/release + /downloads/android/*. Read-only: the app never
       # writes here, and a compromised container must not be able to swap an APK.
       - ./releases:/app/data/releases:ro
+      # Read-only backup run-status for the admin System Health page. Only
+      # backups/status is world-readable; payload folders stay root-only.
+      - ./backups:/app/data/backups:ro
     ports:
       # Loopback-only by default: all public traffic must go through Caddy TLS.
       # Override APP_BIND=0.0.0.0:8080 only for a temporary pre-TLS bootstrap

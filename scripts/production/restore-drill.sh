@@ -35,7 +35,11 @@ KEEP=0
 START_TS=$(date +%s)
 
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
-fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
+fail() {
+  DRILL_ERROR="ERROR: $*"
+  echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2
+  exit 1
+}
 
 # Load KEY=VALUE pairs from an env file WITHOUT executing it. Sourcing the
 # file (set -a; . .env) broke the nightly backup once a value contained spaces
@@ -64,6 +68,56 @@ load_env_file() {
   done < "$file"
 }
 
+# ── restore-drill status for the admin System Health page ──────────────────
+# A small world-readable key=value file (no secrets) written on every drill so
+# the UI can show the last restore test without shell access.
+STATUS_DIR="$FIELDMARK_DIR/backups/status"
+STATUS_DRILL="$STATUS_DIR/restore-drill"
+DRILL_STARTED_AT=$(date -u +%FT%TZ)
+DRILL_ACTIVE=0
+DRILL_ERROR=""
+DRILL_TABLES=""
+DRILL_CHECKS=""
+
+status_sanitize() { printf '%s' "${1:-}" | tr '\t\n\r' '   '; }
+
+write_status_kv() {
+  local file=$1
+  shift
+  local tmp="${file}.tmp.$$"
+  if (
+    : > "$tmp"
+    while [[ $# -gt 1 ]]; do
+      printf '%s=%s\n' "$1" "$(status_sanitize "$2")" >> "$tmp"
+      shift 2
+    done
+    chmod 644 "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$file" 2>/dev/null || true
+  ); then
+    :
+  else
+    rm -f "$tmp" 2>/dev/null || true
+  fi
+}
+
+record_drill_status() {
+  local rc=${1:-0}
+  [[ "$DRILL_ACTIVE" == "1" ]] || return 0
+  local finished_at duration_ms backup_id final_error=""
+  finished_at=$(date -u +%FT%TZ)
+  duration_ms=$(( ( $(date +%s) - START_TS ) * 1000 ))
+  backup_id=$(basename "$BACKUP")
+  if (( rc != 0 )); then
+    final_error=${DRILL_ERROR:-"exit $rc — see the restore drill output"}
+  fi
+  mkdir -p "$STATUS_DIR" 2>/dev/null || true
+  write_status_kv "$STATUS_DRILL" \
+    at "$finished_at" ok "$(( rc == 0 ? 1 : 0 ))" backup "$backup_id" \
+    started_at "$DRILL_STARTED_AT" finished_at "$finished_at" \
+    duration_ms "$duration_ms" tables "${DRILL_TABLES:-}" \
+    checks "${DRILL_CHECKS:-}" error "$final_error"
+  chmod 755 "$FIELDMARK_DIR/backups" "$STATUS_DIR" 2>/dev/null || true
+}
 
 usage() {
   sed -n '2,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
@@ -88,6 +142,11 @@ fi
 [[ -d "$BACKUP" ]] || fail "backup folder not found: $BACKUP"
 [[ -f "$BACKUP/db.sql.gz" ]] || fail "missing $BACKUP/db.sql.gz"
 [[ -f "$BACKUP/appdata.tar.gz" ]] || fail "missing $BACKUP/appdata.tar.gz"
+
+# From here on, record the outcome for the admin health page.
+DRILL_ACTIVE=1
+mkdir -p "$STATUS_DIR" 2>/dev/null || true
+chmod 755 "$FIELDMARK_DIR/backups" "$STATUS_DIR" 2>/dev/null || true
 
 log "restore drill for: $BACKUP (mode: $MODE)"
 
@@ -147,6 +206,7 @@ CREATED=0
 cleanup() {
   local rc=$?
   trap - EXIT
+  record_drill_status "$rc" || true
   if [[ "$CREATED" == "1" && "$KEEP" != "1" ]]; then
     log "dropping scratch database $SCRATCH"
     run_psql "$MAIN_CONN" -c "drop database if exists \"$SCRATCH\" with (force)" >/dev/null 2>&1 || true
@@ -192,8 +252,8 @@ ext=$(scalar "select count(*) from pg_extension where extname='pgcrypto'")
 [[ "$ext" -ge 1 ]] || log "WARN: pgcrypto extension missing in restored DB"
 
 # ── row counts vs the backup manifest (the real completeness proof) ───────
+checked=0
 if [[ -f "$BACKUP/manifest.txt" ]]; then
-  checked=0
   while IFS= read -r line; do
     if [[ ! "$line" =~ ^([a-z_]+)=([0-9]+)\.\.([0-9]+)$ ]]; then continue; fi
     table=${BASH_REMATCH[1]}
@@ -214,5 +274,7 @@ else
 fi
 
 # ── summary ───────────────────────────────────────────────────────────────
+DRILL_TABLES=${tables:-}
+DRILL_CHECKS=${checked:-0}
 ELAPSED=$(( $(date +%s) - START_TS ))
 log "RESTORE DRILL PASSED in ${ELAPSED}s — backup is restorable ($BACKUP)"

@@ -234,8 +234,10 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/fieldmark
-            # Bind-mounted read-only into the app container (published APKs).
-            mkdir -p releases
+            # Bind-mounted read-only into the app container (published APKs and
+            # backup status for the admin System Health page).
+            mkdir -p releases backups
+            chmod 755 releases backups 2>/dev/null || true
 
             # 1. Pin the image for this deploy (idempotent: replaces any old line).
             sed -i '/^IMAGE_TAG=/d' .env

@@ -178,6 +178,12 @@ export const env = {
   // Release artifacts for the auto-updater (android.json + the signed APK).
   // Lives inside DATA_DIR by default so one volume carries uploads and releases.
   releasesDir: path.resolve(readEnv('RELEASES_DIR') ?? path.join(dataDir, 'releases')),
+  // Backup run-status files written on the host by deploy/backup.sh and mounted
+  // read-only at DATA_DIR/backups for the admin System Health page. Optional
+  // override for local development (point it at a fixture directory).
+  backupStatusDir: path.resolve(
+    readEnv('BACKUP_STATUS_DIR') ?? path.join(dataDir, 'backups', 'status'),
+  ),
   // Bootstrap admin created by the seed script
   seedAdminEmail: readEnv('SEED_ADMIN_EMAIL') ?? 'admin@gracewood.example',
   seedAdminPassword: readEnv('SEED_ADMIN_PASSWORD') ?? 'gracewood123',

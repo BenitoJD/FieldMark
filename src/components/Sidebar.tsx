@@ -17,6 +17,7 @@ import {
   ClipboardCheck,
   Megaphone,
   Bell,
+  ServerCog,
 } from 'lucide-react';
 import HelpButton from './onboarding/HelpButton';
 import { avatarSrc } from '../utils/avatar';
@@ -53,6 +54,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
     { id: 'performance-review', label: 'Performance', icon: ClipboardCheck, roles: ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'] },
     { id: 'organization', label: 'Organization', icon: Network, roles: ['ADMIN', 'HR'] },
     { id: 'reports', label: 'Reports', icon: BarChart3, roles: ['ADMIN', 'HR'] },
+    { id: 'system-health', label: 'System Health', icon: ServerCog, roles: ['ADMIN'] },
     { id: 'settings', label: 'Settings', icon: Settings, roles: ['ADMIN', 'HR'] },
   ];
 
@@ -95,7 +97,7 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
               <span className="font-bold text-sm tracking-tight truncate">{item.label}</span>
               {item.id === 'notifications' && unreadCount > 0 && (
                 <span
-                  className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-rose-500 text-white text-[10px] font-bold"
+                  className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-rose-600 text-white text-[10px] font-bold"
                   aria-label={unreadCount + ' unread notifications'}
                 >
                   {unreadCount > 99 ? '99+' : unreadCount}

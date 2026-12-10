@@ -118,4 +118,6 @@ to override.
 | `AUDIT_RETENTION_DAYS` | `730` | Days of `audit_logs` (and its per-table mirrors) to retain in the built-in daily cleanup; 0 disables pruning. Regulatory/policy dependent — agree with HR before changing. |
 | `PING_RETENTION_DAYS` | `365` | Days of `location_pings` duty-period trail to retain; 0 disables pruning. Location traces are the most sensitive data — set a retention policy if required. |
 | `NOTIFICATION_RETENTION_DAYS` | `365` | Days of in-app notifications to retain; the daily 03:30 job deletes older rows in batches (50k per batch). 0 disables pruning. Read state and muted rows are pruned alike — muting only hides rows, it does not delete them. |
+| `BACKUP_STATUS_DIR` | `$DATA_DIR/backups/status` | Where the host backup job writes its small run-status files. The production compose file bind-mounts `./backups` at `$DATA_DIR/backups` read-only so the admin **System Health** page can show backup/restore status. Override only for a non-standard layout. |
+| `BACKUP_ALERT_WEBHOOK` | unset | Optional Slack/Discord/ntfy/healthchecks-style webhook; `deploy/backup.sh` POSTs a short message when a nightly run fails. The in-app page is visibility, not paging — pair it with an external monitor/dead-man's switch. |
 

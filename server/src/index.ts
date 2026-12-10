@@ -34,6 +34,7 @@ import {
 import { cleanupRevokedTokens } from './auth';
 import { closeAllNotificationStreams } from './notifications';
 import appRoutes, { androidDownloadRouter } from './routes/app.routes';
+import opsRoutes from './routes/ops.routes';
 import { APP_BUILD_ID, APP_NAME, APP_VERSION } from './version';
 
 // ── process-level safety nets ──────────────────────────────────────────────
@@ -82,6 +83,7 @@ const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/leaves\/balance$/, ['GET']],
   [/^\/api\/leaves$/, ['GET', 'POST']],
   [/^\/api\/leaves\/[^/]+$/, ['PATCH', 'DELETE']],
+  [/^\/api\/ops\/system-health$/, ['GET']],
   [/^\/api\/notifications\/preferences$/, ['GET', 'PUT']],
   [/^\/api\/notifications\/(unread-count|counts|stats|stream)$/, ['GET']],
   [/^\/api\/notifications\/(bulk|read-all)$/, ['POST']],
@@ -515,6 +517,7 @@ async function main(): Promise<void> {
   app.use('/api/review-cycles', reviewCyclesRouter);
   app.use('/api/reviews', reviewsRouter);
   app.use('/api/audit', auditRoutes);
+  app.use('/api/ops', opsRoutes);
   app.use('/api/app', appRoutes);
 
   // Liveness: process is up; deliberately does NOT touch the database.

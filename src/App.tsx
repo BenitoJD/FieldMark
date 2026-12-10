@@ -35,6 +35,7 @@ const AdminNotifications = lazyWithReload(() => import('./pages/AdminNotificatio
 const Notifications = lazyWithReload(() => import('./pages/Notifications'));
 const AuditTrail = lazyWithReload(() => import('./pages/AuditTrail'));
 const DualCameraLab = lazyWithReload(() => import('./pages/DualCameraLab'));
+const SystemHealth = lazyWithReload(() => import('./pages/SystemHealth'));
 
 import { getCurrentRoute, navigateToRoute, replaceRoute, DeepLinkRoute } from './utils/deeplink';
 import { ConfirmHost } from './components/common/ConfirmHost';
@@ -60,6 +61,7 @@ const ROLE_GATED_ROUTES: Record<string, string[]> = {
   organization: ['ADMIN', 'HR'],
   reports: ['ADMIN', 'HR'],
   settings: ['ADMIN', 'HR'],
+  'system-health': ['ADMIN'],
 };
 
 const isRouteAllowed = (path: string, role?: string): boolean => {
@@ -87,6 +89,7 @@ const PAGE_TITLES: Record<string, string> = {
   'performance-review': 'Performance Reviews',
   settings: 'Settings',
   reports: 'Reports',
+  'system-health': 'System Health',
   organization: 'Organization & Setup',
   'camera-lab': 'Dual Camera Lab',
 };
@@ -263,6 +266,7 @@ const AppContent: React.FC = () => {
       case 'settings': return <Settings user={user} />;
       case 'reports': return <Reports user={user} />;
       case 'organization': return <Organization initialTab={navParams?.tab} />;
+      case 'system-health': return <SystemHealth user={user} />;
       case 'camera-lab':
         return (
           <DualCameraLab

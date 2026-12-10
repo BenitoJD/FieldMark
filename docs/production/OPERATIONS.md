@@ -70,7 +70,21 @@ tail -n 50 /var/log/fieldmark-backup.log            # cron output
 
 Retention: newest **14** folders (~2 weeks). Retention pruning only runs after
 the new backup passed checksum/gzip/tar verification, and a failed run exits
-non-zero without pruning. Alerts on a non-zero cron exit are recommended.
+non-zero without pruning.
+
+**In-app status.** Every run also writes small status files under
+`backups/status/` (last attempt, a 120-entry TSV history, an in-progress
+marker; the restore drill writes `restore-drill`). `docker-compose.prod.yml`
+mounts `./backups` read-only at `/app/data/backups`, and **ADMIN** users can
+open **System Health** (`#/system-health`) to see the last run, a 30-day
+success/failure calendar, disk space, the last restore drill and warnings
+(failed/stale/interrupted/low disk). A failed run is visible there on the next
+page load/refresh.
+
+**Alerting.** The page only helps when someone looks; also set
+`BACKUP_ALERT_WEBHOOK` in `.env` (failure POST from `backup.sh`) and use an
+external uptime/dead-man's-switch monitor on `https://$DOMAIN/api/ready` — a
+dashboard shares fate with the app it is monitoring.
 
 ### Restore drill (monthly)
 
@@ -160,6 +174,7 @@ app replicas would run them twice and duplicate notifications, so:
 | TLS certificate expiry | weekly | `echo | openssl s_client -connect DOMAIN:443 2>/dev/null | openssl x509 -noout -dates` (Caddy renews automatically) |
 | failed logins / 429 spikes | weekly | Caddy access log + app logs |
 | notifications table size / retention job | monthly | `psql -c "select pg_size_pretty(pg_total_relation_size('notifications'));"` and grep logs for `retention prune removed` |
+| backup freshness / restore drill | daily glance, monthly drill | ADMIN → **System Health** (`#/system-health`): green/red 30-day strip, warning banner, last restore drill. Also grep `/var/log/fieldmark-backup.log` for `FAILED`. |
 | dependency advisories | monthly | `npm audit --omit=dev` locally (CI reports informationally) |
 
 Alert channels are deployment-specific (email, ntfy, Pingdom, provider alarms) —

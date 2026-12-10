@@ -37,7 +37,11 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 OUT="$DIR/backups/$STAMP"
 
 log() { echo "[$(date -u +%FT%TZ)] $*"; }
-fail() { echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2; exit 1; }
+fail() {
+  ATTEMPT_ERROR="ERROR: $*"
+  echo "[$(date -u +%FT%TZ)] ERROR: $*" >&2
+  exit 1
+}
 
 # Load KEY=VALUE pairs from an env file WITHOUT executing it. Sourcing the
 # file (set -a; . .env) broke the nightly backup once a value contained spaces
@@ -67,18 +71,133 @@ load_env_file() {
 }
 
 
-# A half-written folder must never look like a usable backup.
-cleanup() {
-  local rc=$?
-  if (( rc != 0 )); then
-    log "FAILED (exit $rc) — removing incomplete backup $OUT"
-    rm -rf -- "$OUT"
+# ── run status / admin health page ──────────────────────────────────────────
+# These small, world-readable files feed the in-app System Health page through
+# a read-only mount. They contain counters/status only — never secrets. The
+# backup payload folders stay 0600/0700 as before.
+STATUS_DIR="$DIR/backups/status"
+STATUS_LAST="$STATUS_DIR/last-attempt"
+STATUS_HISTORY="$STATUS_DIR/history.tsv"
+STATUS_IN_PROGRESS="$STATUS_DIR/in-progress"
+BACKUP_STARTED_AT=$(date -u +%FT%TZ)
+BACKUP_START_EPOCH=$(date +%s)
+ATTEMPT_ACTIVE=0
+ATTEMPT_ERROR=""
+CHECKSUMS_OK=0
+ROW_COUNTS=""
+DB_BYTES=0
+APPDATA_BYTES=0
+TOTAL_BYTES=0
+
+status_sanitize() { printf '%s' "${1:-}" | tr '\t\n\r' '   '; }
+
+# Write one key=value status file atomically. Values are stripped of tabs and
+# newlines so the parser can never be confused by an error message.
+write_status_kv() {
+  local file=$1
+  shift
+  local tmp="${file}.tmp.$$"
+  if (
+    : > "$tmp"
+    while [[ $# -gt 1 ]]; do
+      printf '%s=%s\n' "$1" "$(status_sanitize "$2")" >> "$tmp"
+      shift 2
+    done
+    chmod 644 "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$file" 2>/dev/null || true
+  ); then
+    :
+  else
+    rm -f "$tmp" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT
 
-mkdir -p "$DIR/backups"
+append_history() {
+  local stamp=${1:-} ok=${2:-} started=${3:-} finished=${4:-}
+  local ms=${5:-} bytes=${6:-} err=${7:-}
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+    "$(status_sanitize "$stamp")" "$(status_sanitize "$ok")" \
+    "$(status_sanitize "$started")" "$(status_sanitize "$finished")" \
+    "$(status_sanitize "$ms")" "$(status_sanitize "$bytes")" \
+    "$(status_sanitize "$err")" >> "$STATUS_HISTORY" 2>/dev/null || true
+  if [[ -f "$STATUS_HISTORY" ]]; then
+    tail -n 120 "$STATUS_HISTORY" > "${STATUS_HISTORY}.tmp" 2>/dev/null \
+      && mv -f "${STATUS_HISTORY}.tmp" "$STATUS_HISTORY" 2>/dev/null || true
+    chmod 644 "$STATUS_HISTORY" 2>/dev/null || true
+  fi
+}
+
+# First run on an existing install: seed the history from the backup folders so
+# the page shows past successes immediately (failures before this feature are
+# not recoverable from disk).
+bootstrap_history() {
+  [[ -s "$STATUS_HISTORY" ]] && return 0
+  local dir stamp taken size_kb
+  while IFS= read -r dir; do
+    [[ -n "$dir" ]] || continue
+    stamp=$(basename "$dir")
+    taken=$(sed -n 's/^taken_at_utc=//p' "$dir/manifest.txt" 2>/dev/null | head -n 1)
+    [[ -n "$taken" ]] || taken="$stamp"
+    size_kb=$(du -sk "$dir" 2>/dev/null | cut -f1)
+    append_history "$stamp" 1 "$taken" "$taken" 0 "$(( ${size_kb:-0} * 1024 ))" ""
+  done < <(find "$DIR/backups" -mindepth 1 -maxdepth 1 -type d -name '20*' -print 2>/dev/null | sort)
+}
+
+# A half-written folder must never look like a usable backup, and every run
+# (success or failure) must leave a status the admin page can show.
+finalize() {
+  local rc=$?
+  local finished_at duration_ms disk webhook=""
+  finished_at=$(date -u +%FT%TZ)
+  duration_ms=$(( ( $(date +%s) - BACKUP_START_EPOCH ) * 1000 ))
+  local final_error=""
+  if (( rc != 0 )); then
+    final_error=${ATTEMPT_ERROR:-"exit $rc — see /var/log/fieldmark-backup.log"}
+    log "FAILED (exit $rc) — removing incomplete backup $OUT"
+    rm -rf -- "$OUT" 2>/dev/null || true
+  fi
+  # Record a status for every real attempt (including failures that happen
+  # before the folder is created); a skipped overlapping run writes nothing.
+  if (( ATTEMPT_ACTIVE == 1 || rc != 0 )); then
+    if [[ -f "$OUT/db.sql.gz" ]]; then
+      DB_BYTES=$(wc -c < "$OUT/db.sql.gz" 2>/dev/null | tr -d '[:space:]' || true)
+    fi
+    if [[ -f "$OUT/appdata.tar.gz" ]]; then
+      APPDATA_BYTES=$(wc -c < "$OUT/appdata.tar.gz" 2>/dev/null | tr -d '[:space:]' || true)
+    fi
+    DB_BYTES=${DB_BYTES:-0}
+    APPDATA_BYTES=${APPDATA_BYTES:-0}
+    TOTAL_BYTES=$(( DB_BYTES + APPDATA_BYTES ))
+    disk=$(df -Pk "$DIR" 2>/dev/null | awk 'NR==2 {print $4 * 1024}' || true)
+    mkdir -p "$STATUS_DIR" 2>/dev/null || true
+    write_status_kv "$STATUS_LAST" \
+      stamp "$STAMP" ok "$(( rc == 0 ? 1 : 0 ))" \
+      started_at "$BACKUP_STARTED_AT" finished_at "$finished_at" \
+      duration_ms "$duration_ms" db_bytes "$DB_BYTES" \
+      appdata_bytes "$APPDATA_BYTES" total_bytes "$TOTAL_BYTES" \
+      backend "$BACKEND" checksums_ok "$CHECKSUMS_OK" row_counts "$ROW_COUNTS" \
+      disk_free_bytes "${disk:-}" error "$final_error"
+    append_history "$STAMP" "$(( rc == 0 ? 1 : 0 ))" "$BACKUP_STARTED_AT" \
+      "$finished_at" "$duration_ms" "$TOTAL_BYTES" "$final_error"
+    rm -f "$STATUS_IN_PROGRESS" 2>/dev/null || true
+    chmod 755 "$DIR/backups" "$STATUS_DIR" 2>/dev/null || true
+  fi
+  # Optional failure webhook: set BACKUP_ALERT_WEBHOOK in /opt/fieldmark/.env
+  # (Slack/Discord/ntfy-compatible URL) to get an alert even without the app.
+  webhook=${BACKUP_ALERT_WEBHOOK:-}
+  if (( rc != 0 )) && [[ -n "$webhook" ]]; then
+    curl -fsS --max-time 10 -X POST -H 'Content-Type: text/plain' \
+      --data "FieldMark backup FAILED on $(hostname) at $finished_at (exit $rc): ${ATTEMPT_ERROR:-see log}" \
+      "$webhook" >/dev/null 2>&1 || true
+  fi
+}
+trap finalize EXIT
+trap 'ATTEMPT_ERROR="failed: ${BASH_COMMAND:-unknown command}"' ERR
+
+mkdir -p "$DIR/backups" "$STATUS_DIR"
+chmod 755 "$DIR/backups" "$STATUS_DIR" 2>/dev/null || true
 cd "$DIR"
+bootstrap_history
 
 # Serialize runs: a long dump must not overlap the next cron tick.
 if command -v flock >/dev/null 2>&1; then
@@ -102,6 +221,9 @@ if [[ "$BACKEND" == auto ]]; then
 fi
 [[ "$BACKEND" == docker || "$BACKEND" == local ]] || fail "BACKUP_BACKEND must be docker|local|auto"
 
+# From here on a run is in progress; the EXIT trap records its outcome.
+ATTEMPT_ACTIVE=1
+write_status_kv "$STATUS_IN_PROGRESS" stamp "$STAMP" started_at "$BACKUP_STARTED_AT" pid "$$"
 log "backup -> $OUT (backend: $BACKEND)"
 mkdir -p "$OUT"
 
@@ -189,13 +311,16 @@ fi
   else
     echo "pg_dump=$(pg_dump --version)"
   fi
+  ROW_COUNTS=""
   for pair in $counts_before; do
     name=${pair%%=*}
     before=${pair#*=}
     after=$(grep -E "^$name=" <<<"$counts_after" | cut -d= -f2 || true)
     [[ -n "$after" ]] || after="$before"
     echo "$name=$before..$after"
+    ROW_COUNTS="${ROW_COUNTS}${name}=${before}..${after};"
   done
+  ROW_COUNTS=${ROW_COUNTS%;}
 } > "$OUT/manifest.txt"
 chmod 600 "$OUT/manifest.txt"
 
@@ -213,6 +338,7 @@ chmod 600 "$OUT/manifest.txt"
   fi
   chmod 600 SHA256SUMS
 )
+CHECKSUMS_OK=1
 
 # ── 6. retention: prune only now that the new backup is verified ───────────
 removed=0
