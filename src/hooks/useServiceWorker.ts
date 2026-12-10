@@ -1,5 +1,7 @@
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getUpdateBlockerCount, shouldAutoApplyUpdate } from '../services/updates/guards';
+import { getTokens } from '../services/api';
 
 const UPDATE_CHECK_INTERVAL = 60 * 1000; // 60 seconds
 const JUST_UPDATED_KEY = 'pwa-just-updated';
@@ -9,6 +11,8 @@ export function useServiceWorker() {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const justUpdatedAtRef = useRef<number | null>(null);
+  // Last human interaction, used to decide when an automatic reload is safe.
+  const lastInteractionRef = useRef<number>(Date.now());
 
   if (justUpdatedAtRef.current === null && typeof sessionStorage !== 'undefined') {
     const stored = sessionStorage.getItem(JUST_UPDATED_KEY);
@@ -120,6 +124,77 @@ export function useServiceWorker() {
     justUpdatedAtRef.current > 0 &&
     Date.now() - justUpdatedAtRef.current < SUPPRESS_WINDOW_MS;
   const needRefresh = withinSuppressWindow ? false : needRefreshRaw;
+
+  // Track activity so the auto-reload never fires while someone is mid-task.
+  useEffect(() => {
+    const bump = () => {
+      lastInteractionRef.current = Date.now();
+    };
+    window.addEventListener('pointerdown', bump, { passive: true });
+    window.addEventListener('keydown', bump);
+    window.addEventListener('touchstart', bump, { passive: true });
+    window.addEventListener('wheel', bump, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', bump);
+      window.removeEventListener('keydown', bump);
+      window.removeEventListener('touchstart', bump);
+      window.removeEventListener('wheel', bump);
+    };
+  }, []);
+
+  /**
+   * Automatic application of a downloaded update.
+   *
+   * The user asked for updates to install themselves; the app still refuses to
+   * reload in the middle of data entry. It applies immediately when the tab is
+   * hidden or on the login screen, and otherwise waits for a couple of minutes
+   * of inactivity with no text field focused. Camera capture and uploads hold
+   * an explicit blocker (see useUpdateBlocker). The manual "Update" button
+   * remains available at all times.
+   */
+  useEffect(() => {
+    if (!needRefresh || isUpdating) return;
+    let disposed = false;
+
+    const attempt = () => {
+      if (disposed || reloadedRef.current) return;
+      const active = document.activeElement as HTMLElement | null;
+      const tag = active?.tagName?.toLowerCase();
+      const editableFocused = Boolean(
+        active &&
+          (tag === 'input' ||
+            tag === 'textarea' ||
+            tag === 'select' ||
+            active.isContentEditable),
+      );
+      // Signed out = login screen: no form state worth preserving, so the
+      // update can be applied immediately. Checked from storage rather than
+      // React state to keep this hook free of provider dependencies.
+      const signedOut = !getTokens();
+      const allowed =
+        signedOut ||
+        shouldAutoApplyUpdate({
+          hidden: document.visibilityState === 'hidden',
+          route: window.location.hash || window.location.pathname,
+          idleMs: Date.now() - lastInteractionRef.current,
+          editableFocused,
+          blockerCount: getUpdateBlockerCount(),
+        });
+      if (allowed) applyUpdate();
+    };
+
+    document.addEventListener('visibilitychange', attempt);
+    // Give the page a moment to finish mounting before the first decision,
+    // then re-check once a minute while the update stays unapplied.
+    const initial = setTimeout(attempt, 1500);
+    const interval = setInterval(attempt, 60 * 1000);
+    return () => {
+      disposed = true;
+      clearTimeout(initial);
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', attempt);
+    };
+  }, [needRefresh, isUpdating, applyUpdate]);
 
   return { needRefresh, offlineReady, applyUpdate, isUpdating, close };
 }

@@ -90,6 +90,11 @@ services:
       ORG_NAME: ${ORG_NAME:-Grace Wood Industry}
     volumes:
       - appdata:/app/data
+      # Published Android releases (android.json + signed APK), written by the
+      # release pipeline into /opt/fieldmark/releases and served read-only by
+      # /api/app/release + /downloads/android/*. Read-only: the app never
+      # writes here, and a compromised container must not be able to swap an APK.
+      - ./releases:/app/data/releases:ro
     ports:
       # Loopback-only by default: all public traffic must go through Caddy TLS.
       # Override APP_BIND=0.0.0.0:8080 only for a temporary pre-TLS bootstrap

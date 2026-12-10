@@ -32,21 +32,9 @@ import {
   requestPath,
 } from './util';
 import { cleanupRevokedTokens } from './auth';
-
-const APP_NAME = 'gracewood-hr';
-
-/** Server version for logs and /api/ready (package.json, overridable via APP_VERSION). */
-function readAppVersion(): string {
-  if (env.appVersion) return env.appVersion;
-  try {
-    const pkgPath = path.join(__dirname, '..', 'package.json');
-    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { version?: string };
-    return pkg.version ?? 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
-const APP_VERSION = readAppVersion();
+import { closeAllNotificationStreams } from './notifications';
+import appRoutes, { androidDownloadRouter } from './routes/app.routes';
+import { APP_BUILD_ID, APP_NAME, APP_VERSION } from './version';
 
 // ── process-level safety nets ──────────────────────────────────────────────
 // Register before doing any work so a crash during startup is still logged.
@@ -76,6 +64,7 @@ process.on('uncaughtException', (err) => {
 const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/health$/, ['GET']],
   [/^\/api\/ready$/, ['GET']],
+  [/^\/api\/app\/release$/, ['GET']],
   [/^\/api\/auth\/me$/, ['GET']],
   [/^\/api\/auth\/(login|refresh|update-me|change-password|logout)$/, ['POST']],
   [/^\/api\/employees$/, ['GET', 'POST']],
@@ -93,7 +82,8 @@ const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/leaves\/balance$/, ['GET']],
   [/^\/api\/leaves$/, ['GET', 'POST']],
   [/^\/api\/leaves\/[^/]+$/, ['PATCH', 'DELETE']],
-  [/^\/api\/notifications\/(unread-count)$/, ['GET']],
+  [/^\/api\/notifications\/preferences$/, ['GET', 'PUT']],
+  [/^\/api\/notifications\/(unread-count|counts|stats|stream)$/, ['GET']],
   [/^\/api\/notifications\/(bulk|read-all)$/, ['POST']],
   [/^\/api\/notifications$/, ['GET', 'POST', 'DELETE']],
   [/^\/api\/notifications\/[^/]+$/, ['PATCH', 'DELETE']],
@@ -371,6 +361,14 @@ async function shutdown(signal: string): Promise<void> {
     logJsonError({ event: 'shutdown_cron_error', error: errorText(err) });
   }
 
+  // SSE responses are long-lived; httpServer.close() waits for open sockets, so
+  // end every notification stream explicitly before closing the server.
+  try {
+    closeAllNotificationStreams();
+  } catch (err) {
+    logJsonError({ event: 'shutdown_stream_error', error: errorText(err) });
+  }
+
   try {
     await new Promise<void>((resolve) => {
       if (!httpServer) return resolve();
@@ -488,6 +486,20 @@ async function main(): Promise<void> {
     setHeaders: staticCacheControl,
   }));
 
+  // Signed Android APK for the in-app updater. Public by design (it is the
+  // client everyone already has); the limiter keeps it from being abused as a
+  // bandwidth amplifier. The manifest that points here is /api/app/release.
+  app.use(
+    '/downloads/android',
+    createRateLimiter({
+      name: 'apk-download',
+      windowMs: 60_000,
+      max: 30,
+      skip: req => !env.rateLimitEnabled || req.method !== 'GET',
+    }),
+  );
+  app.use('/downloads/android', androidDownloadRouter);
+
   app.use('/api/auth', authRoutes);
   app.use('/api/employees', employeesRoutes);
   app.use('/api/uploads', uploadsRoutes);
@@ -503,6 +515,7 @@ async function main(): Promise<void> {
   app.use('/api/review-cycles', reviewCyclesRouter);
   app.use('/api/reviews', reviewsRouter);
   app.use('/api/audit', auditRoutes);
+  app.use('/api/app', appRoutes);
 
   // Liveness: process is up; deliberately does NOT touch the database.
   // Version/uptime make a deployed instance identifiable from any monitor.
@@ -510,6 +523,7 @@ async function main(): Promise<void> {
     ok: true,
     app: APP_NAME,
     version: APP_VERSION,
+    build: APP_BUILD_ID,
     uptime_s: Math.round(process.uptime()),
   }));
 
@@ -654,6 +668,7 @@ async function main(): Promise<void> {
       port: env.port,
       app: APP_NAME,
       version: APP_VERSION,
+      build: APP_BUILD_ID,
       env: env.nodeEnv,
       static_dir: env.staticDir,
       data_dir: env.dataDir,

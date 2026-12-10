@@ -1,0 +1,90 @@
+{
+ "suite": "notif-api",
+ "startedAt": "2026-12-10T03:22:29.707Z",
+ "durationMs": 1104,
+ "counts": {
+  "total": 13,
+  "pass": 13,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "NAPI-01",
+   "title": "list pagination contract: limit bounds, cursor round-trip, no duplicates",
+   "status": "PASS",
+   "ms": 63
+  },
+  {
+   "id": "NAPI-02",
+   "title": "DTO shape + snake_case + read_at semantics",
+   "status": "PASS",
+   "ms": 36
+  },
+  {
+   "id": "NAPI-03",
+   "title": "action_url allowlist rejects javascript:/absolute/traversal, allows app paths",
+   "status": "PASS",
+   "ms": 38
+  },
+  {
+   "id": "NAPI-04",
+   "title": "ownership: other users cannot mutate/delete; ADMIN/HR can",
+   "status": "PASS",
+   "ms": 11
+  },
+  {
+   "id": "NAPI-05",
+   "title": "delete scope: no-params = mine only (safety change)",
+   "status": "PASS",
+   "ms": 41
+  },
+  {
+   "id": "NAPI-06",
+   "title": "admin log (all=1) role-gated and includes recipient identity",
+   "status": "PASS",
+   "ms": 15
+  },
+  {
+   "id": "NAPI-07",
+   "title": "muting hides rows from list/unread/counts but keeps them stored",
+   "status": "PASS",
+   "ms": 32
+  },
+  {
+   "id": "NAPI-08",
+   "title": "preferences validation + legacy alias parity",
+   "status": "PASS",
+   "ms": 11
+  },
+  {
+   "id": "NAPI-09",
+   "title": "SSE: authenticated stream delivers ready/notification/unread/removed and computes muted+silent",
+   "status": "PASS",
+   "ms": 364
+  },
+  {
+   "id": "NAPI-10",
+   "title": "q search escapes LIKE wildcards and filters title/message",
+   "status": "PASS",
+   "ms": 28
+  },
+  {
+   "id": "NAPI-11",
+   "title": "bulk send: delivered count, unknown recipient rejected, max 500",
+   "status": "PASS",
+   "ms": 9
+  },
+  {
+   "id": "NAPI-12",
+   "title": "method contract: 401 unauthenticated, 405 wrong method with Allow",
+   "status": "PASS",
+   "ms": 3
+  },
+  {
+   "id": "NAPI-13",
+   "title": "DB schema: read_at/dedupe columns, indexes, partial unique index, retention config",
+   "status": "PASS",
+   "ms": 147
+  }
+ ]
+}

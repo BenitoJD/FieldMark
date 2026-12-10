@@ -50,7 +50,16 @@ Legend: **R** = REQUIRED (stack refuses to start without it) ·
 | `DATA_DIR` | D | `/app/data` (image) / `server/data` (local) | Where uploads live (selfies private, avatars/logos public). The compose volume `appdata` is mounted here. |
 | `STATIC_DIR` | D | `/app/dist` (image) | Built SPA directory the API serves. |
 | `IMAGE_TAG` | D | `ghcr.io/benitojd/fieldmark:latest` | Image the production compose pulls. Pinned per release by the deploy job; change to roll back. |
-| `VITE_API_URL` | O, **build-time** | empty (same-origin) | API origin baked into the SPA. Empty for the single-container deployment; set for split-origin/dev builds. |
+| `VITE_API_URL` | O, **build-time** | empty (same-origin) | API origin baked into the SPA. Empty for the single-container deployment; set for split-origin/dev builds. **The Android APK must be built with the public API origin** — an empty value makes the installed app call `https://localhost`. |
+| `RELEASES_DIR` | D | `$DATA_DIR/releases` | Published Android releases (`android.json` + signed APK) served by `/api/app/release` and `/downloads/android/*`. Compose bind-mounts `./releases` here read-only. |
+
+## Auto-updater / build provenance
+
+| Variable | R/D/O | Default | Description |
+|---|---|---|---|
+| `APP_VERSION` | D | from `version.json` | Version reported by `/api/health`, `/api/ready` and `GET /api/app/release`. CI passes the `version.json` value into the image. |
+| `GIT_SHA` | O | empty | Commit SHA of the deployed image; exposed as `build` in health responses and as the web build id in the release manifest. |
+| `BUILD_TIME` | O | empty | ISO build timestamp reported in the release manifest. |
 
 ## Deploy / backup tooling (shell, not app)
 
@@ -106,6 +115,7 @@ to override.
 | `UPLOAD_RATE_LIMIT_MAX` | `120` | Upload requests per IP per window. A dual-camera punch uses up to four (check-in front + rear, check-out front + rear); raise this if many employees share one office/factory NAT. A per-user budget of 40/min is also applied after authentication. |
 | `CSP_CONNECT_SRC` | `'self'` | Value used by the API's CSP `connect-src` when the API (rather than Caddy) serves headers; add origins only if the SPA must call another API. |
 | `APP_VERSION` | `package.json version` | Version string shown in logs and the `/api/ready` response; set to the release SHA/tag for traceability. |
-| `AUDIT_RETENTION_DAYS` | `0` (keep) | Days of `audit_logs` to retain in the built-in cleanup; 0 disables pruning. Regulatory/policy dependent — agree with HR before enabling. |
-| `PING_RETENTION_DAYS` | `0` (keep) | Days of `location_pings` to retain; 0 disables pruning. Location traces are the most sensitive data — set a retention policy if required. |
+| `AUDIT_RETENTION_DAYS` | `730` | Days of `audit_logs` (and its per-table mirrors) to retain in the built-in daily cleanup; 0 disables pruning. Regulatory/policy dependent — agree with HR before changing. |
+| `PING_RETENTION_DAYS` | `365` | Days of `location_pings` duty-period trail to retain; 0 disables pruning. Location traces are the most sensitive data — set a retention policy if required. |
+| `NOTIFICATION_RETENTION_DAYS` | `365` | Days of in-app notifications to retain; the daily 03:30 job deletes older rows in batches (50k per batch). 0 disables pruning. Read state and muted rows are pruned alike — muting only hides rows, it does not delete them. |
 

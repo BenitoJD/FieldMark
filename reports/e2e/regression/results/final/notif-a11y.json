@@ -1,0 +1,302 @@
+{
+ "generatedAt": "2026-12-10T03:41:16.133Z",
+ "findings": [],
+ "axe": {
+  "bell-panel": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  },
+  "preferences-modal": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  },
+  "notification-center": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  },
+  "admin-send-modal": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  },
+  "bell-panel-dark": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  },
+  "notification-center-dark": {
+   "total": 0,
+   "serious": 0,
+   "violations": []
+  }
+ },
+ "controls": {
+  "bellLiveRegions": [
+   {
+    "live": "polite",
+    "text": "2 unread notifications"
+   },
+   {
+    "live": "polite",
+    "text": ""
+   }
+  ],
+  "bellTabSequence": [
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "",
+    "haspopup": "",
+    "text": "Mark all read",
+    "role": "",
+    "outline": "none 1px rgb(63, 95, 143)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 102,
+    "height": 25
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "Notification preferences",
+    "haspopup": "",
+    "text": "",
+    "role": "",
+    "outline": "none 3px rgb(91, 107, 127)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 27,
+    "height": 27
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "RUX-h0fi9b-a11y-bell-2, unread, Leave, Just now",
+    "haspopup": "",
+    "text": "RUX-h0fi9b-a11y-bell-2\n\nAudit fixture message\n\nJust now\n·\nLe",
+    "role": "",
+    "outline": "none 1px rgb(0, 95, 204)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 238,
+    "height": 61
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "Mark as read: RUX-h0fi9b-a11y-bell-2",
+    "haspopup": "",
+    "text": "",
+    "role": "",
+    "outline": "none 1px rgb(91, 107, 127)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 32,
+    "height": 32
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "RUX-h0fi9b-a11y-bell-1, unread, System, Just now",
+    "haspopup": "",
+    "text": "RUX-h0fi9b-a11y-bell-1\nHIGH\n\nAudit fixture message\n\nJust now",
+    "role": "",
+    "outline": "none 1px rgb(0, 95, 204)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 238,
+    "height": 61
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "Mark as read: RUX-h0fi9b-a11y-bell-1",
+    "haspopup": "",
+    "text": "",
+    "role": "",
+    "outline": "none 1px rgb(91, 107, 127)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 32,
+    "height": 32
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "",
+    "haspopup": "",
+    "text": "View all notifications",
+    "role": "",
+    "outline": "none 1px rgb(63, 95, 143)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 366,
+    "height": 32
+   },
+   {
+    "tag": "BUTTON",
+    "id": "",
+    "ariaLabel": "",
+    "haspopup": "",
+    "text": "Notification preferences",
+    "role": "",
+    "outline": "none 1px rgb(71, 85, 105)",
+    "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgb(63, 95, 143) 0px 0px 0px 2px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+    "width": 366,
+    "height": 32
+   }
+  ],
+  "prefsTargets": [
+   {
+    "type": "checkbox",
+    "name": "Show live notification toasts",
+    "w": 464,
+    "h": 83
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive Announcements notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive Leave notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive Attendance notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive Reviews notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive System notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive New Registration notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "checkbox",
+    "name": "Receive Upgrade Request notifications",
+    "w": 464,
+    "h": 53
+   },
+   {
+    "type": "radio",
+    "name": "",
+    "w": 464,
+    "h": 61
+   },
+   {
+    "type": "radio",
+    "name": "",
+    "w": 464,
+    "h": 61
+   },
+   {
+    "type": "radio",
+    "name": "",
+    "w": 464,
+    "h": 61
+   }
+  ],
+  "prefsFocusBeforeEscape": {
+   "tag": "INPUT",
+   "id": "",
+   "ariaLabel": "",
+   "haspopup": "",
+   "text": "",
+   "role": "",
+   "outline": "auto 1px rgb(0, 95, 204)",
+   "boxShadow": "none",
+   "width": 16,
+   "height": 16
+  },
+  "tabIndexes": [
+   "All:-1",
+   "Unread2:0"
+  ],
+  "centerRowButtons": [
+   {
+    "label": "RUX-h0fi9b-a11y-bell-2, unread, Leave, Just now",
+    "w": 714,
+    "h": 61
+   },
+   {
+    "label": "Mark as read: RUX-h0fi9b-a11y-bell-2",
+    "w": 32,
+    "h": 32
+   },
+   {
+    "label": "Delete notification: RUX-h0fi9b-a11y-bell-2",
+    "w": 32,
+    "h": 32
+   },
+   {
+    "label": "RUX-h0fi9b-a11y-bell-1, unread, System, Just now",
+    "w": 714,
+    "h": 61
+   },
+   {
+    "label": "Mark as read: RUX-h0fi9b-a11y-bell-1",
+    "w": 32,
+    "h": 32
+   },
+   {
+    "label": "Delete notification: RUX-h0fi9b-a11y-bell-1",
+    "w": 32,
+    "h": 32
+   }
+  ],
+  "centerLiveRegions": [
+   {
+    "live": "polite",
+    "text": "2 unread notifications"
+   },
+   {
+    "live": "polite",
+    "text": "Notifications updated."
+   },
+   {
+    "live": "polite",
+    "text": ""
+   }
+  ],
+  "keyboardJourney": [
+   {
+    "step": "tab-to-bell",
+    "tabs": 21,
+    "focus": {
+     "tag": "BUTTON",
+     "id": "",
+     "ariaLabel": "Notifications, 3 unread",
+     "haspopup": "dialog",
+     "text": "3",
+     "role": "",
+     "outline": "none 3px rgb(71, 85, 105)",
+     "boxShadow": "rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px 0px",
+     "width": 40,
+     "height": 40
+    }
+   },
+   {
+    "step": "enter-opens-bell",
+    "ok": true
+   },
+   {
+    "step": "tab-to-view-all",
+    "tabs": 9
+   }
+  ]
+ }
+}

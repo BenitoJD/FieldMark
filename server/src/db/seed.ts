@@ -8,6 +8,7 @@
 import bcrypt from 'bcryptjs';
 import { pool, query, initSchema, resetOrgCache } from '../db';
 import { env } from '../env';
+import { normalizeOrgConfig } from '../notificationRules';
 
 const DEPARTMENTS = [
   'CNC & Fabrication', 'Design', 'Finishing', 'Installation',
@@ -56,7 +57,6 @@ const LEAVE_POLICY = {
 
 const NOTIFICATION_CONFIG = {
   enabledTypes: ['ANNOUNCEMENT', 'LEAVE', 'ATTENDANCE', 'REVIEW', 'SYSTEM'],
-  digestFrequency: 'IMMEDIATE',
   quietHours: null,
 };
 
@@ -195,36 +195,21 @@ export async function seedAll(): Promise<void> {
 // databases seeded by an older version keep stale shapes forever. These
 // backfills repair them in place on every boot; they are no-ops once applied.
 
-/** Bring notification_config into the canonical {enabledTypes, digestFrequency, quietHours} shape. */
+/**
+ * Bring notification_config into the canonical {enabledTypes, quietHours} shape.
+ * Uses the runtime normalizer so seeded rows and API-written rows agree;
+ * legacy digestFrequency/quietHours* keys are dropped.
+ */
 function normalizeNotificationConfig(raw: any): { value: any; changed: boolean } {
-  const base = NOTIFICATION_CONFIG;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { value: { ...base }, changed: true };
+    return { value: { ...NOTIFICATION_CONFIG }, changed: true };
   }
-  const enabledTypes = Array.isArray(raw.enabledTypes) && raw.enabledTypes.length > 0
-    ? raw.enabledTypes.filter((t: unknown) => typeof t === 'string')
-    : [...base.enabledTypes];
-  const digestCandidate = raw.digestFrequency ?? raw.emailDigestFrequency ?? base.digestFrequency;
-  const digestFrequency = ['IMMEDIATE', 'DAILY', 'WEEKLY', 'OFF'].includes(digestCandidate)
-    ? digestCandidate
-    : base.digestFrequency;
-  const timePattern = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-  let quietHours: { start: string; end: string } | null = null;
-  if (raw.quietHours && typeof raw.quietHours === 'object' && raw.quietHours.start && raw.quietHours.end) {
-    quietHours = { start: String(raw.quietHours.start), end: String(raw.quietHours.end) };
-  } else if (raw.quietHoursEnabled === true) {
-    // Old UI shape: quietHoursEnabled + quietHoursStart/quietHoursEnd.
-    quietHours = {
-      start: timePattern.test(String(raw.quietHoursStart ?? '')) ? String(raw.quietHoursStart) : '22:00',
-      end: timePattern.test(String(raw.quietHoursEnd ?? '')) ? String(raw.quietHoursEnd) : '07:00',
-    };
-  }
-  const value = { enabledTypes, digestFrequency, quietHours };
-  const extraKeys = Object.keys(raw).filter(k => !['enabledTypes', 'digestFrequency', 'quietHours'].includes(k));
+  const canonical = normalizeOrgConfig(raw);
+  const value = { enabledTypes: canonical.enabledTypes, quietHours: canonical.quietHours };
+  const extraKeys = Object.keys(raw).filter(k => !['enabledTypes', 'quietHours'].includes(k));
   const changed =
-    JSON.stringify(enabledTypes) !== JSON.stringify(raw.enabledTypes ?? null) ||
-    raw.digestFrequency !== digestFrequency ||
-    JSON.stringify(raw.quietHours ?? null) !== JSON.stringify(quietHours) ||
+    JSON.stringify(value.enabledTypes) !== JSON.stringify(raw.enabledTypes ?? null) ||
+    JSON.stringify(value.quietHours) !== JSON.stringify(raw.quietHours ?? null) ||
     extraKeys.length > 0;
   return { value, changed };
 }

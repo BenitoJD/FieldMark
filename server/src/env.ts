@@ -156,6 +156,9 @@ function resolveTrustProxy(): TrustProxySetting {
   return raw;
 }
 
+/** Root for writable state. Docker mounts this as the `appdata` volume. */
+const dataDir = path.resolve(readEnv('DATA_DIR') ?? path.join(__dirname, '..', 'data'));
+
 export const env = {
   isProduction,
   nodeEnv: readEnv('NODE_ENV') ?? 'development',
@@ -171,7 +174,10 @@ export const env = {
   corsOrigins: resolveCorsOrigins(),
   trustProxy: resolveTrustProxy(),
   // Where uploaded files live (selfies/avatars/logos). Docker mounts this as a volume.
-  dataDir: path.resolve(readEnv('DATA_DIR') ?? path.join(__dirname, '..', 'data')),
+  dataDir,
+  // Release artifacts for the auto-updater (android.json + the signed APK).
+  // Lives inside DATA_DIR by default so one volume carries uploads and releases.
+  releasesDir: path.resolve(readEnv('RELEASES_DIR') ?? path.join(dataDir, 'releases')),
   // Bootstrap admin created by the seed script
   seedAdminEmail: readEnv('SEED_ADMIN_EMAIL') ?? 'admin@gracewood.example',
   seedAdminPassword: readEnv('SEED_ADMIN_PASSWORD') ?? 'gracewood123',
@@ -212,12 +218,18 @@ export const env = {
     .filter(Boolean),
   // Optional version override for /api/ready + logs (defaults to package.json).
   appVersion: readEnv('APP_VERSION') ?? '',
+  // Build provenance, injected by CI into the image (GIT_SHA is also an OCI label).
+  gitSha: readEnv('GIT_SHA') ?? '',
+  buildTime: readEnv('BUILD_TIME') ?? '',
 
   // ── data retention (daily cron; 0 disables that table's cleanup) ─────────
   // audit_logs: 730 days (2 years) is a common compliance window.
   auditRetentionDays: intEnv('AUDIT_RETENTION_DAYS', 730, 0, 100_000),
   // location_pings: 365 days of duty-period trail.
   pingRetentionDays: intEnv('PING_RETENTION_DAYS', 365, 0, 100_000),
+  // in-app notifications: 365 days keeps a year of history while bounding a
+  // table that every event writes to. 0 disables pruning.
+  notificationRetentionDays: intEnv('NOTIFICATION_RETENTION_DAYS', 365, 0, 100_000),
 };
 
 export type Env = typeof env;

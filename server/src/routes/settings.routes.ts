@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
 import { asyncHandler, badRequest, notFound, forbidden } from '../util';
+import { getUserPreferences, saveUserPreferences } from '../notifications';
+import { validatePreferences } from '../notificationRules';
 
 const router = Router();
 router.use(requireAuth);
@@ -96,29 +98,22 @@ router.delete('/:key', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, res
 }));
 
 /**
- * Per-user notification preferences (stored as settings rows namespaced by
- * user id). GET/PUT /api/user-prefs/notification — self-service.
+ * Per-user notification preferences — compatibility alias for the canonical
+ * /api/notifications/preferences endpoints (the notification center and bell
+ * use the canonical path). Stored as settings rows namespaced by user id.
  */
 router.get('/user-prefs/notification', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
-  const key = `user_notif_prefs_${req.user!.id}`;
-  const { rows } = await query(
-    'select value from settings where organization_id = $1 and key = $2 limit 1',
-    [orgId, key],
-  );
-  res.json({ value: rows[0]?.value ? JSON.parse(rows[0].value) : { mutedTypes: [] } });
+  const prefs = await getUserPreferences(orgId, req.user!.id);
+  res.json({ value: prefs });
 }));
 
 router.put('/user-prefs/notification', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
-  const key = `user_notif_prefs_${req.user!.id}`;
-  await query(
-    `insert into settings (organization_id, key, value)
-     values ($1, $2, $3)
-     on conflict (organization_id, key) do update set value = excluded.value`,
-    [orgId, key, JSON.stringify(req.body ?? { mutedTypes: [] })],
-  );
-  res.json({ success: true });
+  const { prefs, errors } = validatePreferences(req.body ?? {}, { strict: true });
+  if (errors.length > 0) throw badRequest(errors[0]);
+  const saved = await saveUserPreferences(orgId, req.user!.id, prefs);
+  res.json({ success: true, value: saved });
 }));
 
 export default router;

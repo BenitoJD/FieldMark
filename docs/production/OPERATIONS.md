@@ -116,8 +116,13 @@ docker compose -f /opt/fieldmark/docker-compose.prod.yml exec -T db \
   psql -U gracewood -d gracewood_hr -c "select pg_size_pretty(pg_database_size('gracewood_hr'));"
 ```
 
-- Restore/upgrade size grows mostly from `attendance@@BT@, `selfies` (appdata volume)
-  and `audit_logs`. Watch `df -h`; prune nothing in the DB by hand.
+- Restore/upgrade size grows mostly from `attendance`, `selfies` (appdata volume),
+  `audit_logs` and `notifications`. Watch `df -h`; prune nothing in the DB by hand.
+- The daily 03:30 retention job prunes `audit_logs`, their per-table mirrors,
+  `location_pings` and `notifications` in batches. Notification retention is
+  controlled by `NOTIFICATION_RETENTION_DAYS` (default 365; 0 = keep forever).
+  Muting a notification type hides rows from the user but does not delete them,
+  so muted types are pruned on the same schedule as everything else.
 
 ## Scaling notes — single instance only
 
@@ -134,6 +139,15 @@ app replicas would run them twice and duplicate notifications, so:
 - For a multi-instance future: move cron to a separate worker, keep sessions
   stateless (they already are — JWTs plus the shared `revoked_tokens` table),
   and terminate TLS at a load balancer.
+- **Live notifications use an in-process SSE hub** (`server/src/notifications.ts`):
+  a connection opened on instance A only receives events published by instance A.
+  With multiple replicas behind a load balancer, users would need sticky sessions
+  for reliable delivery, or the hub should be replaced with PostgreSQL
+  LISTEN/NOTIFY (or another pub/sub). The inbox itself is fully DB-backed and
+  always consistent — only live push would be partial.
+- SSE connections are capped at 5 per user and expire after 20 minutes; clients
+  reconnect with exponential backoff (and poll while the stream is unavailable),
+  so a proxy restart during deploy is handled gracefully.
 
 ## Monitoring checklist (suggested)
 
@@ -145,6 +159,7 @@ app replicas would run them twice and duplicate notifications, so:
 | backup folder exists for yesterday | daily | `ls /opt/fieldmark/backups | grep $(date -u -d yesterday +%Y%m%d)` |
 | TLS certificate expiry | weekly | `echo | openssl s_client -connect DOMAIN:443 2>/dev/null | openssl x509 -noout -dates` (Caddy renews automatically) |
 | failed logins / 429 spikes | weekly | Caddy access log + app logs |
+| notifications table size / retention job | monthly | `psql -c "select pg_size_pretty(pg_total_relation_size('notifications'));"` and grep logs for `retention prune removed` |
 | dependency advisories | monthly | `npm audit --omit=dev` locally (CI reports informationally) |
 
 Alert channels are deployment-specific (email, ntfy, Pingdom, provider alarms) —

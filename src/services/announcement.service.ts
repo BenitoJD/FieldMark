@@ -2,9 +2,6 @@
 import { api } from './api';
 import { apiClient } from './api.client';
 import { Announcement, AnnouncementPriority, Role } from '../types';
-import { notificationService } from './notification.service';
-import { employeeService } from './employee.service';
-import { organizationService } from './organization.service';
 
 export const announcementService = {
   async getAnnouncements(): Promise<Announcement[]> {
@@ -40,7 +37,11 @@ export const announcementService = {
     targetRoles: Role[];
     expiresAt?: string;
   }): Promise<void> {
-    const { data: record } = await api.post<{ data: any }>('/api/announcements', {
+    // The server creates the per-recipient notifications in its announcement
+    // afterCreate hook (docs/NOTIFICATIONS.md): delivery must never depend on
+    // the author's tab staying open, so there is deliberately no client-side
+    // notification fan-out here.
+    await api.post<{ data: any }>('/api/announcements', {
       title: data.title,
       content: data.content,
       author_id: data.authorId.trim(),
@@ -50,38 +51,6 @@ export const announcementService = {
       expires_at: data.expiresAt || null,
     });
     apiClient.notify();
-
-    // Notify target users (fire-and-forget)
-    try {
-      const orgConfig = await organizationService.getNotificationConfig();
-      if (!orgConfig.enabledTypes.includes('ANNOUNCEMENT')) return;
-
-      const employees = await employeeService.getEmployees();
-      const targetUsers = employees.filter(emp => {
-        if (emp.id === data.authorId) return false;
-        if (data.targetRoles && data.targetRoles.length > 0) {
-          return data.targetRoles.includes(emp.role as Role);
-        }
-        return true;
-      });
-
-      if (targetUsers.length > 0) {
-        await notificationService.createBulkNotifications(
-          targetUsers.map(emp => ({
-            userId: emp.id,
-            type: 'ANNOUNCEMENT' as const,
-            title: data.title,
-            message: data.content.length > 200 ? data.content.substring(0, 200) + '...' : data.content,
-            priority: data.priority,
-            referenceId: record.id,
-            referenceType: 'announcements',
-            actionUrl: 'announcements',
-          }))
-        );
-      }
-    } catch (notifErr: any) {
-      console.error('[AnnouncementService] Failed to create notifications:', notifErr?.message || notifErr);
-    }
   },
 
   async updateAnnouncement(id: string, data: {

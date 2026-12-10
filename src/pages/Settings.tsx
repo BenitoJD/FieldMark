@@ -13,6 +13,7 @@ import { AdminVerificationPanel } from '../components/admin/AdminVerificationPan
 import HelpButton from '../components/onboarding/HelpButton';
 import { ReEnableSetupGuide } from '../components/onboarding/SetupChecklist';
 import { useToast } from '../context/ToastContext';
+import { AppUpdatesCard } from '../components/updates/AppUpdatesCard';
 
 interface SettingsProps {
   user: UserType;
@@ -391,6 +392,11 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
           </div>
         </div>
       )}
+
+      {/* App updates (web + installed Android app) */}
+      <div className="max-w-3xl">
+        <AppUpdatesCard />
+      </div>
 
       {/* Admin Verification Panel */}
       {isAdmin && (

@@ -1,0 +1,42 @@
+{
+ "suite": "route-audit",
+ "startedAt": "2026-12-10T03:22:35.630Z",
+ "durationMs": 143575,
+ "counts": {
+  "total": 5,
+  "pass": 5,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "R-ADMIN",
+   "title": "ADMIN: every reachable page renders with no runtime/network errors",
+   "status": "PASS",
+   "ms": 28029
+  },
+  {
+   "id": "R-HR",
+   "title": "HR: every reachable page renders with no runtime/network errors",
+   "status": "PASS",
+   "ms": 27962
+  },
+  {
+   "id": "R-MANAGER",
+   "title": "MANAGER: every reachable page renders with no runtime/network errors",
+   "status": "PASS",
+   "ms": 26120
+  },
+  {
+   "id": "R-EMPLOYEE",
+   "title": "EMPLOYEE: every reachable page renders with no runtime/network errors",
+   "status": "PASS",
+   "ms": 25790
+  },
+  {
+   "id": "R-mobile",
+   "title": "375px: no horizontal overflow on any reachable page (ADMIN+EMPLOYEE)",
+   "status": "PASS",
+   "ms": 35559
+  }
+ ]
+}

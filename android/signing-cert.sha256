@@ -1,0 +1,4 @@
+# Release signing certificate (SHA-256) — commit this file.
+# Every future APK must be signed with this key or installed devices
+# will refuse the update ("App not installed").
+b5871391ba655423a49229511286eb537b031ea13cde4355855a87e89249bfed

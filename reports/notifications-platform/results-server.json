@@ -1,0 +1,171 @@
+{
+ "startedAt": "2026-12-10T04:00:15.387Z",
+ "prefix": "LEAD-VERIFY-1796875210639",
+ "counts": {
+  "total": 25,
+  "pass": 25,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "VR-01",
+   "title": "List contract returns page/unreadCount/total",
+   "status": "PASS",
+   "detail": "total=0",
+   "ms": 5
+  },
+  {
+   "id": "VR-02",
+   "title": "Admin single send delivers to one user only",
+   "status": "PASS",
+   "detail": "created e4de9ece-6aea-431b-b763-8bf3c8cb4a8e",
+   "ms": 45
+  },
+  {
+   "id": "VR-03",
+   "title": "Unknown recipient rejected 400",
+   "status": "PASS",
+   "ms": 2
+  },
+  {
+   "id": "VR-04",
+   "title": "Bulk send rejects unknown ids and >500 recipients",
+   "status": "PASS",
+   "ms": 4
+  },
+  {
+   "id": "VR-05",
+   "title": "Bad action_url / type / priority are 400",
+   "status": "PASS",
+   "ms": 4
+  },
+  {
+   "id": "VR-06",
+   "title": "Employee cannot send / read stats / see org log",
+   "status": "PASS",
+   "ms": 8
+  },
+  {
+   "id": "VR-07",
+   "title": "Mark read sets read_at; mark unread clears it",
+   "status": "PASS",
+   "ms": 31
+  },
+  {
+   "id": "VR-08",
+   "title": "Employee cannot read/mutate another user notification",
+   "status": "PASS",
+   "ms": 36
+  },
+  {
+   "id": "VR-09",
+   "title": "Muted type hidden from list/unread but row kept",
+   "status": "PASS",
+   "detail": "rows hidden then restored",
+   "ms": 34
+  },
+  {
+   "id": "VR-10",
+   "title": "Preferences validation + alias endpoint",
+   "status": "PASS",
+   "ms": 7
+  },
+  {
+   "id": "VR-11",
+   "title": "SSE: ready, notification, unread, muted, silent events",
+   "status": "PASS",
+   "detail": "events=message,ready,notification,prefs,notification,prefs,unread",
+   "ms": 1846
+  },
+  {
+   "id": "VR-12",
+   "title": "Quiet hours set silent=true for NORMAL and URGENT overrides",
+   "status": "PASS",
+   "detail": "window 08:30-10:30 tz=Asia/Kolkata",
+   "ms": 1081
+  },
+  {
+   "id": "VR-13",
+   "title": "Org enabledTypes gates automatic events (announcement fan-out)",
+   "status": "PASS",
+   "detail": "employees=13",
+   "ms": 914
+  },
+  {
+   "id": "VR-14",
+   "title": "Admin log all=1 joins recipient identity + filters",
+   "status": "PASS",
+   "ms": 18
+  },
+  {
+   "id": "VR-15",
+   "title": "Search escapes % and _ wildcards",
+   "status": "PASS",
+   "ms": 17
+  },
+  {
+   "id": "VR-16",
+   "title": "Cursor pagination walks pages without duplicates",
+   "status": "PASS",
+   "detail": "pages=3 rows=7",
+   "ms": 16
+  },
+  {
+   "id": "VR-17",
+   "title": "Invalid cursor/type/unread values rejected",
+   "status": "PASS",
+   "ms": 3
+  },
+  {
+   "id": "VR-18",
+   "title": "Read-all + delete mine scope; admin no-param delete is mine-only",
+   "status": "PASS",
+   "ms": 89
+  },
+  {
+   "id": "VR-19",
+   "title": "Admin scope=all clears org only for ADMIN/HR",
+   "status": "PASS",
+   "ms": 35
+  },
+  {
+   "id": "VR-20",
+   "title": "Stats reflect aggregates",
+   "status": "PASS",
+   "ms": 11
+  },
+  {
+   "id": "VR-21",
+   "title": "SSE requires authentication",
+   "status": "PASS",
+   "ms": 1
+  },
+  {
+   "id": "VR-22",
+   "title": "Delete single emits removed and updates unread",
+   "status": "PASS",
+   "ms": 32
+  },
+  {
+   "id": "VR-23",
+   "title": "Burst-created rows paginate without skips (cursor ms precision)",
+   "status": "PASS",
+   "detail": "10/10/5",
+   "ms": 120
+  },
+  {
+   "id": "VR-24",
+   "title": "include_muted=1 exposes hidden rows without changing visible counts",
+   "status": "PASS",
+   "detail": "include_muted works",
+   "ms": 13
+  },
+  {
+   "id": "VR-25",
+   "title": "Same-timestamp burst (single INSERT, one created value) paginates fully",
+   "status": "PASS",
+   "detail": "same-microsecond burst ok",
+   "ms": 66
+  }
+ ]
+}

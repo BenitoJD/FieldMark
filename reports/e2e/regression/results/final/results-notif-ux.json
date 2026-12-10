@@ -1,0 +1,84 @@
+{
+ "suite": "notif-ux",
+ "startedAt": "2026-12-10T03:41:54.651Z",
+ "durationMs": 156185,
+ "counts": {
+  "total": 12,
+  "pass": 12,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "UX-01",
+   "title": "bell: all four roles show an accessible bell with unread badge; panel opens, Escape closes and restores focus",
+   "status": "PASS",
+   "ms": 11449
+  },
+  {
+   "id": "UX-02",
+   "title": "bell keyboard: ArrowDown opens, Tab reaches controls, row activation follows deep link and marks read",
+   "status": "PASS",
+   "ms": 4215
+  },
+  {
+   "id": "UX-03",
+   "title": "preferences: dialog semantics, live save (toasts/mute/quiet hours), validation, Escape focus restore",
+   "status": "PASS",
+   "ms": 7816
+  },
+  {
+   "id": "UX-04",
+   "title": "center page: h1, tabs, type chips+counts, search, day grouping, cursor Load more, counts consistency",
+   "status": "PASS",
+   "ms": 15205
+  },
+  {
+   "id": "UX-05",
+   "title": "center actions: mark read/unread, delete confirm cancel/confirm, bulk select mark read, filtered empty state, error+retry",
+   "status": "PASS",
+   "ms": 14340
+  },
+  {
+   "id": "UX-06",
+   "title": "admin console: stats cards, filters, send ALL/BY_ROLE/SPECIFIC with recipient counts, validation, log identity, delete",
+   "status": "PASS",
+   "ms": 18391
+  },
+  {
+   "id": "UX-07",
+   "title": "real-time: admin send reaches employee bell/inbox/toast; View navigates+marks read; max 3 toasts; cross-tab unread sync",
+   "status": "PASS",
+   "ms": 31264
+  },
+  {
+   "id": "UX-08",
+   "title": "quiet hours: NORMAL silent (no toast, inbox updates), URGENT still toasts; muted type hidden from inbox+toasts",
+   "status": "PASS",
+   "ms": 13449
+  },
+  {
+   "id": "UX-09",
+   "title": "deep links from center rows, unread document-title prefix, sidebar notification entry",
+   "status": "PASS",
+   "ms": 7824
+  },
+  {
+   "id": "UX-10",
+   "title": "empty states: mute-all inbox shows empty state; bell shows all-caught-up",
+   "status": "PASS",
+   "ms": 3522
+  },
+  {
+   "id": "UX-11",
+   "title": "role gating: ADMIN/HR see admin console, MANAGER/EMPLOYEE redirected; #/notifications open to all roles",
+   "status": "PASS",
+   "ms": 18195
+  },
+  {
+   "id": "UX-12",
+   "title": "org settings: enabled automatic types + org quiet hours save and persist across reload (new v2 UI)",
+   "status": "PASS",
+   "ms": 10096
+  }
+ ]
+}

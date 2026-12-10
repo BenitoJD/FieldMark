@@ -1,0 +1,216 @@
+{
+ "suite": "roles-responsive",
+ "title": "Roles, responsive & dark mode",
+ "spec": "roles-responsive",
+ "startedAt": "2026-12-10T03:56:06.254Z",
+ "durationMs": 180918,
+ "counts": {
+  "total": 16,
+  "pass": 16,
+  "fail": 0,
+  "skip": 0
+ },
+ "results": [
+  {
+   "id": "NT-RR-01",
+   "title": "Sidebar shows Notifications for every role; Manage Notifications only for ADMIN/HR",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 6,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-02",
+   "title": "Sidebar unread badge mirrors the unread count for each role",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 96056,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-03",
+   "title": "Every role can open the bell panel and the preferences modal",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 4110,
+   "evidence": [
+    "screens/rr-03-prefs-all-roles.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-04",
+   "title": "Direct deep link to the admin console is denied for EMPLOYEE and MANAGER",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 7033,
+   "evidence": [
+    "screens/rr-04-admin-denied.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-05",
+   "title": "Notifications entry in the sidebar navigates every role to the center",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 8916,
+   "evidence": [
+    "screens/rr-05-sidebar-nav.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-06",
+   "title": "Mobile 375: center has no horizontal overflow and stays operable",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 3992,
+   "evidence": [
+    "screens/rr-06-mobile-center.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "{\"scrollWidth\":375,\"innerWidth\":375,\"overflow\":false}"
+  },
+  {
+   "id": "NT-RR-07",
+   "title": "Mobile 375: admin console and send modal fit without overflow",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 3209,
+   "evidence": [
+    "screens/rr-07-mobile-admin.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-08",
+   "title": "Dark mode: center, bell panel and preferences modal render dark and readable",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 5846,
+   "evidence": [
+    "screens/rr-08-dark-center.png",
+    "screens/rr-08-dark-prefs.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "center bg lightness=0"
+  },
+  {
+   "id": "NT-RR-09",
+   "title": "Preferences type toggle persists to the API and can be reverted",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 2966,
+   "evidence": [
+    "screens/rr-09-prefs-toggle.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-10",
+   "title": "Preferences quiet hours: custom window persists, equal times show disabled notice, inherit restores",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 3531,
+   "evidence": [
+    "screens/rr-10-quiet-hours.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-11",
+   "title": "Preferences toasts toggle persists to the API",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 2369,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-12",
+   "title": "Keyboard: Escape closes preferences and focus returns to the trigger",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 2454,
+   "evidence": [
+    "screens/rr-12-focus-restore.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-13",
+   "title": "Clean console/page/HTTP for all roles on dashboard and center",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 15637,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-14",
+   "title": "Mobile 375: bell panel opens, fits, and closes with Escape",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 2214,
+   "evidence": [
+    "screens/rr-14-mobile-bell.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-15",
+   "title": "Mobile 375: center preferences modal fits and closes",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 2793,
+   "evidence": [
+    "screens/rr-15-mobile-prefs.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RR-16",
+   "title": "Dark mode bell and center keep readable contrast",
+   "suite": "roles-responsive",
+   "status": "PASS",
+   "ms": 4554,
+   "evidence": [
+    "screens/rr-16-dark-contrast.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  }
+ ]
+}

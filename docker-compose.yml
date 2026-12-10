@@ -71,6 +71,8 @@ services:
       - "${APP_PORT:-8080}:8080"
     volumes:
       - appdata:/app/data
+      # Published Android releases served by the auto-updater (docs/UPDATES.md).
+      - ./releases:/app/data/releases:ro
     logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/ready >/dev/null 2>&1 || wget -qO- http://127.0.0.1:8080/api/health >/dev/null 2>&1 || exit 1"]

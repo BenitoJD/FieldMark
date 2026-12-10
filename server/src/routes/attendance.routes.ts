@@ -6,6 +6,8 @@ import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser, signFileToken } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
 import { computeOvertimeMinutes, formatOvertimeMinutes, resolveOvertimePolicy } from '../overtime';
+import { buildDedupeKey, createNotificationBatch } from '../notifications';
+import { formatNotificationDate } from '../notificationRules';
 
 const router = Router();
 router.use(requireAuth);
@@ -119,29 +121,6 @@ async function loadOvertimePolicy(orgId: string) {
   return resolveOvertimePolicy(rows[0]?.value ?? null);
 }
 
-/** Respect the org's notification type toggles for attendance events. */
-async function attendanceNotificationsEnabled(orgId: string): Promise<boolean> {
-  const { rows } = await query<{ value: string | null }>(
-    `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
-    [orgId],
-  );
-  if (!rows[0]?.value) return true;
-  try {
-    const enabled: string[] = JSON.parse(rows[0].value).enabledTypes ?? [];
-    return enabled.length === 0 || enabled.includes('ATTENDANCE');
-  } catch {
-    return true;
-  }
-}
-
-/** "2026-06-01" → "1 Jun 2026" (UTC, so the date key never shifts). */
-function formatNotificationDate(value: string): string {
-  const date = new Date(value + 'T00:00:00Z');
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
-  });
-}
 
 /**
  * Tell every active ADMIN/HR (except the employee themselves) that a completed
@@ -161,37 +140,37 @@ async function notifyOvertimePending(params: {
   actorId?: string | null;
 }): Promise<void> {
   try {
-    if (!(await attendanceNotificationsEnabled(params.orgId))) return;
-    const employee = params.record.employee_name || 'An employee';
-    const date = formatNotificationDate(params.record.date);
-    const amount = formatOvertimeMinutes(params.minutes);
-    const metadata = JSON.stringify({
-      kind: 'OVERTIME_PENDING',
-      overtimeMinutes: params.minutes,
-      employeeName: employee,
-      date: params.record.date,
-    });
-    await query(
-      `insert into notifications
-         (organization_id, user_id, type, title, message, priority,
-          reference_type, reference_id, action_url, metadata)
-       select $1, p.id, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5, 'overtime', $6::jsonb
-         from profiles p
+    const { rows: recipients } = await query<{ id: string }>(
+      `select p.id from profiles p
         where p.organization_id = $1
           and p.role in ('ADMIN','HR')
           and p.status = 'ACTIVE'
           and ($2::uuid is null or p.id <> $2::uuid)
-          and ($7::uuid is null or p.id <> $7::uuid)`,
-      [
-        params.orgId,
-        params.record.profile_id,
-        'Overtime needs approval',
-        `${employee} · ${date} · ${amount} overtime awaiting your decision.`,
-        String(params.record.id),
-        metadata,
-        params.actorId ?? null,
-      ],
+          and ($3::uuid is null or p.id <> $3::uuid)`,
+      [params.orgId, params.record.profile_id, params.actorId ?? null],
     );
+    if (recipients.length === 0) return;
+    const employee = params.record.employee_name || 'An employee';
+    const date = formatNotificationDate(params.record.date);
+    const amount = formatOvertimeMinutes(params.minutes);
+    await createNotificationBatch({
+      orgId: params.orgId,
+      userIds: recipients.map((row) => row.id),
+      type: 'ATTENDANCE',
+      title: 'Overtime needs approval',
+      message: `${employee} · ${date} · ${amount} overtime awaiting your decision.`,
+      priority: 'NORMAL',
+      referenceType: 'attendance',
+      referenceId: String(params.record.id),
+      actionUrl: 'overtime',
+      metadata: {
+        kind: 'OVERTIME_PENDING',
+        overtimeMinutes: params.minutes,
+        employeeName: employee,
+        date: params.record.date,
+      },
+      dedupeKey: buildDedupeKey('overtime-pending', params.record.id),
+    });
   } catch (e) {
     console.warn('[attendance] overtime pending notification failed:', e);
   }
@@ -453,21 +432,18 @@ router.post('/', asyncHandler(async (req, res) => {
   // Late check-in → notify the line manager (fire-and-forget semantics).
   if (status === 'LATE' && subject.lineManagerId) {
     try {
-      const cfg = await query(
-        `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
-        [orgId],
-      );
-      const enabled: string[] = cfg.rows[0]?.value ? (JSON.parse(cfg.rows[0].value).enabledTypes ?? []) : [];
-      if (enabled.length === 0 || enabled.includes('ATTENDANCE')) {
-        await query(
-          `insert into notifications (organization_id, user_id, type, title, message, priority, reference_type, reference_id)
-           values ($1, $2, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5)`,
-          [orgId, subject.lineManagerId,
-           `${subject.name} checked in late`,
-           `Checked in at ${b.check_in ?? '—'} on ${b.date}`,
-           String(record.id)],
-        );
-      }
+      await createNotificationBatch({
+        orgId,
+        userIds: [subject.lineManagerId],
+        type: 'ATTENDANCE',
+        title: `${subject.name} checked in late`,
+        message: `Checked in at ${b.check_in ?? '—'} on ${b.date}`,
+        priority: 'NORMAL',
+        referenceType: 'attendance',
+        referenceId: String(record.id),
+        actionUrl: 'attendance-audit',
+        dedupeKey: buildDedupeKey('attendance-late', record.id),
+      });
     } catch (e) {
       console.warn('[attendance] late notification failed:', e);
     }
@@ -687,35 +663,41 @@ router.patch('/:id/overtime', requireRole(...ADMIN_OR_HR), asyncHandler(async (r
 
   if (!updated[0]) throw notFound('Attendance record not found');
 
-  // Tell the employee about the decision (in-app only, same gate as the other
-  // attendance notifications). Reopening is internal and sends nothing.
+  // Tell the employee about the decision (in-app only). Reopening is internal
+  // and sends nothing.
   if (decided && record.profile_id && record.profile_id !== req.user!.id) {
     try {
-      if (await attendanceNotificationsEnabled(orgId)) {
-        const date = formatNotificationDate(record.date);
-        const calculatedAmount = formatOvertimeMinutes(calculated);
-        const approvedAmount = formatOvertimeMinutes(approvedMinutes ?? calculated);
-        const approver = req.user!.name || 'ADMIN/HR';
-        const title = status === 'APPROVED' ? 'Overtime approved' : 'Overtime rejected';
-        const message = status === 'APPROVED'
-          ? approvedMinutes !== null && approvedMinutes < calculated
-            ? `Your overtime for ${date} was approved for ${approvedAmount} (calculated ${calculatedAmount}) by ${approver}.`
-            : `Your overtime for ${date} (${approvedAmount}) was approved by ${approver}.`
-          : `Your overtime for ${date} (${calculatedAmount}) was not approved by ${approver}.`;
-        const metadata = JSON.stringify({
+      const date = formatNotificationDate(record.date);
+      const calculatedAmount = formatOvertimeMinutes(calculated);
+      const approvedAmount = formatOvertimeMinutes(approvedMinutes ?? calculated);
+      const approver = req.user!.name || 'ADMIN/HR';
+      const title = status === 'APPROVED' ? 'Overtime approved' : 'Overtime rejected';
+      const message = status === 'APPROVED'
+        ? approvedMinutes !== null && approvedMinutes < calculated
+          ? `Your overtime for ${date} was approved for ${approvedAmount} (calculated ${calculatedAmount}) by ${approver}.`
+          : `Your overtime for ${date} (${approvedAmount}) was approved by ${approver}.`
+        : `Your overtime for ${date} (${calculatedAmount}) was not approved by ${approver}.`;
+      await createNotificationBatch({
+        orgId,
+        userIds: [record.profile_id],
+        type: 'ATTENDANCE',
+        title,
+        message,
+        priority: 'NORMAL',
+        referenceType: 'attendance',
+        referenceId: String(record.id),
+        actionUrl: 'overtime',
+        metadata: {
           kind: status === 'APPROVED' ? 'OVERTIME_APPROVED' : 'OVERTIME_REJECTED',
           overtimeMinutes: calculated,
           approvedMinutes: status === 'APPROVED' ? (approvedMinutes ?? calculated) : 0,
           date: record.date,
-        });
-        await query(
-          `insert into notifications
-             (organization_id, user_id, type, title, message, priority,
-              reference_type, reference_id, action_url, metadata)
-           values ($1, $2, 'ATTENDANCE', $3, $4, 'NORMAL', 'attendance', $5, 'overtime', $6::jsonb)`,
-          [orgId, record.profile_id, title, message, String(record.id), metadata],
-        );
-      }
+        },
+        dedupeKey: buildDedupeKey(
+          'overtime-decision', record.id, status,
+          status === 'APPROVED' ? (approvedMinutes ?? calculated) : 0,
+        ),
+      });
     } catch (e) {
       console.warn('[attendance] overtime decision notification failed:', e);
     }

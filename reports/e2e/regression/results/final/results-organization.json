@@ -1,0 +1,84 @@
+{
+ "suite": "organization",
+ "startedAt": "2026-12-10T03:31:54.844Z",
+ "durationMs": 110697,
+ "counts": {
+  "total": 12,
+  "pass": 12,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "O01",
+   "title": "all nine organization tabs render",
+   "status": "PASS",
+   "ms": 22026
+  },
+  {
+   "id": "O02",
+   "title": "add + edit + delete department persists and is confirmed",
+   "status": "PASS",
+   "ms": 10514
+  },
+  {
+   "id": "O03",
+   "title": "add + delete designation persists with confirm",
+   "status": "PASS",
+   "ms": 4471
+  },
+  {
+   "id": "O04",
+   "title": "team create/edit/delete with confirmation",
+   "status": "PASS",
+   "ms": 10346
+  },
+  {
+   "id": "O05",
+   "title": "holiday add + delete",
+   "status": "PASS",
+   "ms": 4683
+  },
+  {
+   "id": "O06",
+   "title": "shift add + delete",
+   "status": "PASS",
+   "ms": 4805
+  },
+  {
+   "id": "O07",
+   "title": "office geofence add + delete",
+   "status": "PASS",
+   "ms": 4685
+  },
+  {
+   "id": "O08",
+   "title": "leave defaults autosave and custom override does not touch global defaults",
+   "status": "PASS",
+   "ms": 17502
+  },
+  {
+   "id": "O09",
+   "title": "notification settings save and persist",
+   "status": "PASS",
+   "ms": 9103
+  },
+  {
+   "id": "O10",
+   "title": "organization name save and restore",
+   "status": "PASS",
+   "ms": 10043
+  },
+  {
+   "id": "O11",
+   "title": "workflow approval route change persists and restores",
+   "status": "PASS",
+   "ms": 10494
+  },
+  {
+   "id": "O12",
+   "title": "no console errors during organization edits",
+   "status": "PASS",
+   "ms": 1
+  }
+ ]
+}

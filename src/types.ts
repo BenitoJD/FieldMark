@@ -323,45 +323,128 @@ export interface Announcement {
   updated: string;
 }
 
-// Notification Types
-export type NotificationType = 'ANNOUNCEMENT' | 'LEAVE' | 'ATTENDANCE' | 'REVIEW' | 'SYSTEM' | 'NEW_REGISTRATION' | 'UPGRADE_REQUEST';
-export type NotificationPriority = 'NORMAL' | 'URGENT';
+// --- Notifications ---------------------------------------------------------
+// The contract lives in docs/NOTIFICATIONS.md. Wire format is snake_case; the
+// client maps everything to the camelCase shapes below.
+
+export type NotificationType =
+  | 'ANNOUNCEMENT'
+  | 'LEAVE'
+  | 'ATTENDANCE'
+  | 'REVIEW'
+  | 'SYSTEM'
+  | 'NEW_REGISTRATION'
+  | 'UPGRADE_REQUEST';
+
+export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+
+/** HH:MM wall-clock window; crossing midnight (start > end) is supported. */
+export interface QuietHours {
+  start: string;
+  end: string;
+}
 
 export interface AppNotification {
   id: string;
+  organizationId: string;
   userId: string;
   type: NotificationType;
   title: string;
   message?: string;
   isRead: boolean;
+  /** When the row was marked read; cleared when marked unread. */
+  readAt?: string | null;
   priority: NotificationPriority;
-  referenceId?: string;
-  referenceType?: string;
-  actionUrl?: string;
-  metadata?: Record<string, any>;
-  organizationId: string;
+  referenceId?: string | null;
+  referenceType?: string | null;
+  actionUrl?: string | null;
+  metadata?: Record<string, any> | null;
   created: string;
   updated: string;
+  // Present only on organization-wide admin queries (all=1).
+  recipientName?: string;
+  recipientEmail?: string;
+  recipientRole?: string;
+}
+
+export interface NotificationPage {
+  data: AppNotification[];
+  page: { nextCursor: string | null; hasMore: boolean; limit: number };
+  unreadCount: number;
+  /** Number of rows matching the current filters. */
+  total: number;
+}
+
+export interface NotificationCounts {
+  total: number;
+  unread: number;
+  byType: Partial<Record<NotificationType, number>>;
+  unreadByType: Partial<Record<NotificationType, number>>;
+}
+
+export interface NotificationStatsDay {
+  date: string;
+  count: number;
+}
+
+export interface NotificationStats {
+  total: number;
+  unread: number;
+  today: number;
+  last7d: NotificationStatsDay[];
+  byType: Partial<Record<NotificationType, number>>;
+  recipients: number;
+}
+
+/** Org-level config shown next to the user's own preferences. */
+export interface OrgNotificationContext {
+  quietHours: QuietHours | null;
+  enabledTypes: NotificationType[];
+}
+
+export interface NotificationPreferencesResponse {
+  prefs: UserNotificationPreferences;
+  org: OrgNotificationContext;
 }
 
 // Notification Config Types
-export type EmailDigestFrequency = 'IMMEDIATE' | 'DAILY' | 'WEEKLY' | 'OFF';
-
 export interface OrgNotificationConfig {
+  /** Automatic-event types that create notifications for the org.
+   *  - missing settings key → server defaults to the five standard types
+   *  - explicit empty array → NO automatic types are enabled (deliberate
+   *    admin choice; manual ADMIN/HR sends are never gated by this list) */
   enabledTypes: NotificationType[];
-  /**
-   * Canonical shape stored in settings.notification_config — the UI must write
-   * exactly these keys (previously it wrote emailDigestFrequency/quietHours*
-   * keys that the server never read, so the settings were dead).
-   */
-  digestFrequency: EmailDigestFrequency;
-  /** null = quiet hours disabled. Times are HH:mm in the org timezone. */
-  quietHours: { start: string; end: string } | null;
+  /** null = quiet hours disabled. HH:mm org-local wall clock. */
+  quietHours: QuietHours | null;
 }
 
 export interface UserNotificationPreferences {
   mutedTypes: NotificationType[];
-  emailDigestFrequency: EmailDigestFrequency;
+  /** null = inherit org quiet hours; false = explicitly off; object = custom. */
+  quietHours: QuietHours | null | false;
+  /** Show transient in-app toasts for live arrivals. */
+  toasts: boolean;
+}
+
+/** Wire payload used by the admin send console. */
+export interface SendNotificationPayload {
+  userId: string;
+  type: NotificationType;
+  title: string;
+  message?: string;
+  priority?: NotificationPriority;
+  actionUrl?: string | null;
+  metadata?: Record<string, any> | null;
+}
+
+export interface SendBulkNotificationPayload {
+  userIds: string[];
+  type: NotificationType;
+  title: string;
+  message?: string;
+  priority?: NotificationPriority;
+  actionUrl?: string | null;
+  metadata?: Record<string, any> | null;
 }
 
 // Performance Review Types

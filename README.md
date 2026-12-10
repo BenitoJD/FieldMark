@@ -43,6 +43,9 @@ is loopback-only, and a nightly backup + restore drill protects the data.
   environment variable with its default and whether it is required.
 - **[deploy/README.md](deploy/README.md)** — VPS/SSH specifics and the files the
   release pipeline installs on the server.
+- **[docs/UPDATES.md](docs/UPDATES.md)** — self-updating clients: service-worker
+  updates for the PWA and a signed-APK updater for the installed Android app,
+  including the release runbook, signing key rules and rollback.
 
 Generate strong secrets with `bash scripts/generate-secrets.sh` (or
 `openssl rand -hex 32`). Never commit `.env`; the production server refuses to
@@ -80,8 +83,10 @@ cd .. && VITE_API_URL=http://localhost:8080 npm run dev                         
 | Duty location worker (15 min, app closed) | `android/app/src/main/java/com/gracewood/industry/pings/` |
 | Overtime calculation + policy | `server/src/overtime.ts` → `GET /api/attendance` |
 | Overtime page + CSV export (`#/overtime`) | `src/pages/Overtime.tsx` |
+| Notifications: live SSE, bell, inbox, preferences, admin console | `src/context/NotificationContext.tsx`, `src/pages/Notifications.tsx`, `server/src/notifications.ts`, [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) |
 | Duty location guide and test results | `docs/DUTY-LOCATION.md`, `reports/location-tracking/` |
 | Android launcher icon (adaptive + legacy) | `scripts/generate-android-icons.py`, `reports/android-icon/` |
+| Auto updater (PWA service worker + Android APK) | `src/services/updates/`, `src/components/updates/`, `android/app/src/main/java/com/gracewood/industry/updates/`, `docs/UPDATES.md` |
 | Release certification + Android smoke | `reports/release-certification/`, `reports/android-smoke/` |
 | Dual-camera guide and test results | `docs/DUAL-CAMERA.md`, `reports/dual-camera/` |
 | Container image (multi-stage, non-root, tini) | `Dockerfile`, `.dockerignore` |
@@ -169,6 +174,37 @@ Sessions closed automatically by the nightly cron (`[System: Auto-Closed]` /
 `[System: Max Time Reached]`) are excluded, so a forgotten check-out is not
 counted as overtime. Overtime is tracked in **hours only** — payroll rates are
 not calculated by this module.
+
+### Notifications
+
+Everything is in-app (no email is sent, and the deployment needs no mail or push
+provider). The header bell and the **Notification Center** (`#/notifications`)
+show a live inbox for every role; the **Manage Notifications** console
+(`#/admin-notifications`, ADMIN/HR) sends and audits organisation-wide
+notifications.
+
+- **Live delivery** — the browser opens an authenticated server-sent-event
+  stream. New notifications update the bell badge, the inbox and an in-app toast
+  immediately, in every open tab. If the stream cannot connect, the client
+  falls back to polling and reconnects with backoff.
+- **Preferences** — per user: mute notification types, turn toasts off, and
+  choose quiet hours (inherit the organisation's window, custom times, or off).
+  Muting hides a type from the inbox and unread count without deleting the row,
+  so it is fully reversible. Quiet hours never silence `URGENT` notifications.
+- **Organisation settings** — Organization → Notifications controls which
+  automatic event types are delivered (announcements, leave, attendance,
+  reviews, system) and the organisation's quiet-hours window.
+- **Event sources** — leave requests/decisions, late check-ins, overtime
+  pending/decision, checkout reminders, review-cycle openings, and
+  announcements (created server-side so delivery never depends on the author's
+  browser) all flow through one server write path with dedupe keys, so retries
+  and overlapping cron ticks cannot double-notify anyone.
+- **Lifecycle** — `NOTIFICATION_RETENTION_DAYS` (default 365, 0 = keep forever)
+  prunes old rows in batches from the daily retention job.
+
+See **[docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md)** for the data model, HTTP
+and SSE contract, preference semantics, dedupe/retention rules and the test
+strategy (unit + API + Playwright E2E).
 
 ### Attendance offline behavior
 

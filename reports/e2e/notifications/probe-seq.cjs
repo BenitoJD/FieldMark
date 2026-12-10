@@ -1,0 +1,27 @@
+const L = require('./lib.cjs'); const F = require('./fixtures.cjs'); const U = require('./ui.cjs');
+(async () => {
+  const tag = F.title('seq-dbg');
+  for (let i = 0; i < 3; i++) await F.makeNotification({ to: 'EMPLOYEE', type: 'SYSTEM', title: tag + '-' + i, message: 'm' + i });
+  const b = await L.makeBrowser();
+  const sess = await L.openSession(b, 'EMPLOYEE');
+  await sess.goto('#/notifications', 2500);
+  await U.waitCenterReady(sess.page);
+  const token = 'Tok' + Math.random().toString(36).slice(2, 8);
+  await F.makeNotification({ to: 'EMPLOYEE', type: 'SYSTEM', title: tag + '-search-' + token, message: 'searchable ' + token });
+  await sess.page.reload({ waitUntil: 'domcontentloaded' });
+  await U.waitCenterReady(sess.page);
+  await sess.page.getByLabel('Search notifications').fill(token);
+  await sess.page.waitForTimeout(1200);
+  console.log('after token fill rows', await sess.page.locator('#notif-tabpanel li').count(), 'value', await sess.page.getByLabel('Search notifications').inputValue());
+  await sess.page.getByLabel('Clear notification search').click();
+  await sess.page.waitForTimeout(1200);
+  console.log('after clear value', await sess.page.getByLabel('Search notifications').inputValue(), 'rows', await sess.page.locator('#notif-tabpanel li').count());
+  await sess.page.getByLabel('Search notifications').fill('zzz-no-such-notification');
+  await sess.page.waitForTimeout(1200);
+  const main = await L.mainText(sess.page);
+  console.log('after zzz value', await sess.page.getByLabel('Search notifications').inputValue());
+  console.log('filtered empty?', main.includes('No notifications match those filters'), 'rows', await sess.page.locator('#notif-tabpanel li').count());
+  console.log('head', JSON.stringify(main.slice(0, 260)));
+  await sess.close(); await b.close();
+  console.log('cleanup', JSON.stringify(U.cleanupAllE2E()));
+})().catch(e => { console.error('FAIL', e); process.exit(1); });

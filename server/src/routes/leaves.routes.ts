@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
 import { asyncHandler, badRequest, forbidden, notFound, orgTodayKey, textField } from '../util';
+import { buildDedupeKey, createNotificationBatch } from '../notifications';
 
 const router = Router();
 router.use(requireAuth);
@@ -56,40 +57,33 @@ const READABLE = `id, organization_id, employee_id, employee_name, line_manager_
                   approver_remarks, decided_by, decided_by_name, decided_at, created, updated`;
 
 /**
- * In-app leave notifications. LEAVE rows are gated on the org
- * notification_config.enabledTypes (mirrors the attendance late-notification
- * convention); delivery is best-effort — a notification failure must never
- * fail the leave request itself.
+ * In-app leave notifications through the shared notification domain (org type
+ * toggles, dedupe keys, live events). Delivery is best-effort — a notification
+ * failure must never fail the leave request itself.
  */
-async function leaveNotificationsEnabled(orgId: string): Promise<boolean> {
-  try {
-    const { rows } = await query(
-      `select value from settings where organization_id = $1 and key = 'notification_config' limit 1`,
-      [orgId],
-    );
-    const config = rows[0]?.value ? JSON.parse(rows[0].value) : null;
-    const enabled: string[] = Array.isArray(config?.enabledTypes) ? config.enabledTypes : [];
-    return enabled.length === 0 || enabled.includes('LEAVE');
-  } catch {
-    return true;
-  }
-}
-
 async function notifyLeave(
   orgId: string,
   userId: string | null | undefined,
   title: string,
   message: string,
   leaveId: string,
+  dedupeKey: string | null = null,
 ): Promise<void> {
   if (!userId) return;
   try {
-    if (!(await leaveNotificationsEnabled(orgId))) return;
-    await query(
-      `insert into notifications (organization_id, user_id, type, title, message, priority, reference_type, reference_id)
-       values ($1, $2, 'LEAVE', $3, $4, 'NORMAL', 'leave', $5)`,
-      [orgId, userId, title, message, String(leaveId)],
-    );
+    await createNotificationBatch({
+      orgId,
+      userIds: [userId],
+      type: 'LEAVE',
+      title,
+      message,
+      referenceType: 'leave',
+      referenceId: String(leaveId),
+      // Deep-link the bell/center row to the Leave page (approvers and the
+      // requester both land where they can act on the request).
+      actionUrl: 'leave',
+      dedupeKey,
+    });
   } catch (err) {
     console.warn('[leaves] notification failed:', err);
   }
@@ -106,7 +100,10 @@ async function notifyLeaveApprovers(
 ): Promise<void> {
   const summary = `${subject.name || 'An employee'} applied for ${type} leave from ${leave.start_date} to ${leave.end_date} (${leave.total_days} day(s)).`;
   if (status === 'PENDING_MANAGER' && subject.lineManagerId) {
-    await notifyLeave(orgId, subject.lineManagerId, 'Leave request awaiting your review', summary, leave.id);
+    await notifyLeave(
+      orgId, subject.lineManagerId, 'Leave request awaiting your review', summary, leave.id,
+      buildDedupeKey('leave-pending', leave.id, 'manager'),
+    );
     return;
   }
   if (status === 'PENDING_HR') {
@@ -116,7 +113,10 @@ async function notifyLeaveApprovers(
       [orgId, actorId],
     );
     for (const approver of rows) {
-      await notifyLeave(orgId, approver.id, 'Leave request awaiting HR verification', summary, leave.id);
+      await notifyLeave(
+        orgId, approver.id, 'Leave request awaiting HR verification', summary, leave.id,
+        buildDedupeKey('leave-pending', leave.id, 'hr'),
+      );
     }
   }
 }
@@ -296,6 +296,7 @@ router.post('/', asyncHandler(async (req, res) => {
       'Your ' + leaveType + ' leave from ' + created.start_date + ' to ' + created.end_date +
         ' was ' + String(status).toLowerCase() + ' by ' + (user.name ?? 'your approver') + '.',
       created.id,
+      buildDedupeKey('leave-decision', created.id, status),
     );
   }
   res.status(201).json({ data: created });
@@ -465,6 +466,24 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   );
   const updated = rows[0];
 
+  // When the manager stage forwards a request, the next approvers (ADMIN/HR)
+  // must be told — previously only a request created directly into PENDING_HR
+  // notified them, so manager-approved requests silently sat with no alert.
+  if (nextStatus === 'PENDING_HR' && leave.status !== 'PENDING_HR') {
+    await notifyLeaveApprovers(
+      orgId,
+      user.id,
+      {
+        id: String(updated.employee_id),
+        name: String(updated.employee_name ?? 'An employee'),
+        lineManagerId: updated.line_manager_id ? String(updated.line_manager_id) : null,
+      },
+      'PENDING_HR',
+      updated,
+      String(updated.type),
+    );
+  }
+
   // In-app notification for the requester when their request is decided
   // (APPROVED/REJECTED), whichever stage made the decision.
   if (['APPROVED', 'REJECTED'].includes(nextStatus) && leave.employee_id !== user.id) {
@@ -480,6 +499,7 @@ router.patch('/:id', asyncHandler(async (req, res) => {
         ' was ' + decision + ' by ' + (user.name ?? 'your approver') + '.' +
         (remarks ? ' Remarks: ' + remarks : ''),
       leave.id,
+      buildDedupeKey('leave-decision', leave.id, nextStatus),
     );
   }
 

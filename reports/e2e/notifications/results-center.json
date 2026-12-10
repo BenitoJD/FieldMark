@@ -1,0 +1,312 @@
+{
+ "suite": "center",
+ "title": "Notification Center",
+ "spec": "center",
+ "startedAt": "2026-12-10T03:53:19.719Z",
+ "durationMs": 55868,
+ "counts": {
+  "total": 23,
+  "pass": 23,
+  "fail": 0,
+  "skip": 0
+ },
+ "results": [
+  {
+   "id": "NT-CTR-01",
+   "title": "Center header and summary counts match the API",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 62,
+   "evidence": [
+    "screens/ctr-01-header.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-02",
+   "title": "Rows are grouped under day headings with counts",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 30,
+   "evidence": [
+    "screens/ctr-02-groups.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-03",
+   "title": "Row renders title, message, priority badge, type label and action link label",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 32,
+   "evidence": [
+    "screens/ctr-03-rows.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-04",
+   "title": "All/Unread tabs filter rows and expose aria-selected",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 1946,
+   "evidence": [
+    "screens/ctr-04-tabs.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-05",
+   "title": "Type chips show counts and filter the list",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 1933,
+   "evidence": [
+    "screens/ctr-05-chips.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-06",
+   "title": "Search is debounced, filters rows, and Clear restores them",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 3887,
+   "evidence": [
+    "screens/ctr-06-search.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-07",
+   "title": "No-hit search shows filtered empty state and Clear filters resets",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 762,
+   "evidence": [
+    "screens/ctr-07-empty-filtered.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-08",
+   "title": "Activating a row marks it read and follows its action_url",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2426,
+   "evidence": [
+    "screens/ctr-08-activate.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-09",
+   "title": "Row toggle read/unread updates DB, UI and live region",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 698,
+   "evidence": [
+    "screens/ctr-09-toggle.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-10",
+   "title": "Row delete asks for confirmation; cancel keeps, confirm removes",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2141,
+   "evidence": [
+    "screens/ctr-10-delete.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-11",
+   "title": "Mark all read clears unread state and disables when nothing unread",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 1109,
+   "evidence": [
+    "screens/ctr-11-mark-all.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-12",
+   "title": "Selection mode: select rows and bulk mark read",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2055,
+   "evidence": [
+    "screens/ctr-12-bulk-read.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-13",
+   "title": "Bulk delete: cancel keeps selection, confirm deletes rows",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 1935,
+   "evidence": [
+    "screens/ctr-13-bulk-delete.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-14",
+   "title": "Cursor pagination: Load more appends pages in order",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 4289,
+   "evidence": [
+    "screens/ctr-14-load-more.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-22",
+   "title": "Burst rows created in one transaction paginate fully (same-millisecond cursor)",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 3975,
+   "evidence": [
+    "screens/ctr-22-burst.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-15",
+   "title": "Empty state for a user with no notifications",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2786,
+   "evidence": [
+    "screens/ctr-15-empty.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-16",
+   "title": "List error shows error + Retry; retry recovers",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 4160,
+   "evidence": [
+    "screens/ctr-16-error.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-17",
+   "title": "Loading skeleton is shown while the first page is in flight",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2190,
+   "evidence": [
+    "screens/ctr-17-skeleton.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-18",
+   "title": "Preferences button opens the preferences modal from the center",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2930,
+   "evidence": [
+    "screens/ctr-18-prefs.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-19",
+   "title": "Keyboard: rows are reachable and activatable with Enter",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 1486,
+   "evidence": [
+    "screens/ctr-19-keyboard.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-20",
+   "title": "Deep links: direct #/notifications renders; browser Back returns to the previous page",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 3606,
+   "evidence": [
+    "screens/ctr-20-deeplink.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-CTR-23",
+   "title": "Document title carries the unread prefix and clears when read",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 2610,
+   "evidence": [
+    "screens/ctr-23-doc-title.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "(2) Dashboard — Grace Wood Industry HR"
+  },
+  {
+   "id": "NT-CTR-21",
+   "title": "Center page has no console/page/HTTP errors",
+   "suite": "center",
+   "status": "PASS",
+   "ms": 3557,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  }
+ ]
+}

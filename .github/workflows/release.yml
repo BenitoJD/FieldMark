@@ -47,6 +47,8 @@ jobs:
       - run: npx tsc --noEmit
         working-directory: server
       - run: npx vitest run
+      - name: Server unit tests
+        run: npm run test:server
 
   image:
     name: Build & push image
@@ -59,6 +61,12 @@ jobs:
 
       - id: ref
         run: echo "image=${IMAGE}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - id: appver
+        run: echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
+
+      - id: buildtime
+        run: echo "time=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -77,11 +85,96 @@ jobs:
           # traced back to the exact commit it was built from.
           build-args: |
             GIT_SHA=${{ github.sha }}
+            APP_VERSION=${{ steps.appver.outputs.version }}
+            BUILD_TIME=${{ steps.buildtime.outputs.time }}
           tags: |
             ${{ steps.ref.outputs.image }}
             ${{ env.IMAGE }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # ── Android APK (auto-updater payload) ────────────────────────────────────
+  # Builds the signed APK that installed phones download. Skipped (green)
+  # until the signing secrets and APP_URL variable exist, so a fork or a fresh
+  # repository can still run the web pipeline.
+  android:
+    name: Build Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.gate.outputs.ok }}
+    env:
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: gate
+        name: Check Android release configuration
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$APP_URL" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping the Android APK — set the ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD secrets plus the APP_URL repository variable (docs/UPDATES.md)."
+          fi
+
+      - if: steps.gate.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - if: steps.gate.outputs.ok == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+
+      - if: steps.gate.outputs.ok == 'true'
+        run: npm ci
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Build the web bundle for the installed app
+        env:
+          VITE_API_URL: ${{ vars.APP_URL }}
+        run: npm run build
+
+      - if: steps.gate.outputs.ok == 'true'
+        run: npx cap sync android
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Decode the release keystore
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > android/release.keystore
+          test -s android/release.keystore
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Assemble the signed release APK
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/android/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - if: steps.gate.outputs.ok == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
 
   deploy:
     name: Deploy to VPS
@@ -141,6 +234,8 @@ jobs:
           script: |
             set -euo pipefail
             cd /opt/fieldmark
+            # Bind-mounted read-only into the app container (published APKs).
+            mkdir -p releases
 
             # 1. Pin the image for this deploy (idempotent: replaces any old line).
             sed -i '/^IMAGE_TAG=/d' .env
@@ -230,3 +325,57 @@ jobs:
             echo "- host: `${{ secrets.VPS_HOST }}`"
             echo "- health: local /api/ready + public /api/health (when DOMAIN set)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # ── Publish the APK + manifest ────────────────────────────────────────────
+  # Runs after the web deploy so /api/app/release exists, then uploads the APK
+  # first and android.json last (clients never see a manifest for a missing
+  # file). The signature is checked against android/signing-cert.sha256, so a
+  # build signed with the wrong key can never be published.
+  publish-android:
+    name: Publish APK to update server
+    needs: [android, deploy]
+    if: needs.android.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ secrets.VPS_USER }}
+      VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: gate
+        name: Check deploy credentials
+        run: |
+          if [ -n "$VPS_HOST" ] && [ -n "$VPS_USER" ] && [ -n "$VPS_SSH_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "VPS secrets are not configured — skipping the APK upload."
+          fi
+
+      - if: steps.gate.outputs.ok == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: artifacts
+
+      - if: steps.gate.outputs.ok == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Upload APK and manifest over SSH
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          node scripts/publish-release.mjs \
+            --apk artifacts/app-release.apk \
+            --require-signature-check \
+            --skip-if-published \
+            --host "$VPS_USER@$VPS_HOST" \
+            --ssh-key ~/.ssh/deploy_key \
+            --notes "Automated release ${GITHUB_SHA:0:7}"

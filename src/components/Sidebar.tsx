@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import HelpButton from './onboarding/HelpButton';
 import { avatarSrc } from '../utils/avatar';
+import { useNotificationContextOptional } from '../context/NotificationContext';
 
 interface SidebarProps {
   currentPath: string;
@@ -29,7 +30,11 @@ interface SidebarProps {
   user?: any;
 }
 
+const ALL_ROLES = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'];
+
 const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, role, user }) => {
+  const notifications = useNotificationContextOptional();
+  const unreadCount = notifications?.unreadCount ?? 0;
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'] },
     { id: 'profile', label: 'My Profile', icon: UserCircle, roles: ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'] },
@@ -39,7 +44,9 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
     { id: 'audit', label: 'Audit Trail', icon: FileClock, roles: ['ADMIN', 'HR'] },
     { id: 'leave', label: 'Leave', icon: CalendarDays, roles: ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'] },
     { id: 'announcements', label: 'Announcements', icon: Megaphone, roles: ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'] },
-    { id: 'admin-notifications', label: 'Notifications', icon: Bell, roles: ['ADMIN', 'HR'] },
+    { id: 'notifications', label: 'Notifications', icon: Bell, roles: ALL_ROLES },
+    // ADMIN/HR organisation-wide delivery log + send console.
+    { id: 'admin-notifications', label: 'Manage Notifications', icon: Bell, roles: ['ADMIN', 'HR'] },
     // EMPLOYEE can open the read-only team view (same page, employee-scoped API
     // path) — previously it was hidden but deep links still rendered it.
     { id: 'employees', label: 'Team Directory', icon: Users, roles: ['ADMIN', 'HR', 'MANAGER', 'EMPLOYEE'] },
@@ -86,6 +93,14 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
               )}
               <item.icon size={22} aria-hidden="true" className={currentPath === item.id ? 'text-primary' : 'text-slate-400'} />
               <span className="font-bold text-sm tracking-tight truncate">{item.label}</span>
+              {item.id === 'notifications' && unreadCount > 0 && (
+                <span
+                  className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-rose-500 text-white text-[10px] font-bold"
+                  aria-label={unreadCount + ' unread notifications'}
+                >
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
             </button>
             <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-1">
               <HelpButton helpPointId={`sidebar.${item.id}`} size={14} variant="sidebar" />

@@ -1,8 +1,39 @@
+import fs from 'fs';
 import path from 'path';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+/**
+ * Single source of truth for the app version (also read by Gradle and the
+ * release publisher). Stamped into the bundle so the running client can report
+ * exactly which build it is — that is what the updater compares against the
+ * server's release manifest.
+ */
+function readAppVersion(): { version: string; versionCode: number } {
+  try {
+    const raw = fs.readFileSync(path.resolve(process.cwd(), 'version.json'), 'utf-8');
+    const parsed = JSON.parse(raw) as {
+      version?: string;
+      android?: { versionCode?: number };
+    };
+    return {
+      version: typeof parsed.version === 'string' && parsed.version ? parsed.version : '0.0.0-dev',
+      versionCode:
+        typeof parsed.android?.versionCode === 'number' ? parsed.android.versionCode : 0,
+    };
+  } catch {
+    return { version: '0.0.0-dev', versionCode: 0 };
+  }
+}
+
+const appVersion = readAppVersion();
+// CI passes the commit SHA; a local build gets a timestamp instead. The build
+// id is informational (the updater compares versions), but it makes "which
+// build is this device actually running?" answerable from Settings.
+const appBuildId = process.env.GIT_SHA || process.env.APP_BUILD_ID || String(Date.now());
+const appBuildTime = new Date().toISOString();
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
@@ -19,6 +50,10 @@ export default defineConfig(({ mode }) => {
     return {
       define: {
         __API_URL__: JSON.stringify(apiUrl),
+        __APP_VERSION__: JSON.stringify(appVersion.version),
+        __APP_VERSION_CODE__: JSON.stringify(appVersion.versionCode),
+        __APP_BUILD_ID__: JSON.stringify(appBuildId),
+        __APP_BUILD_TIME__: JSON.stringify(appBuildTime),
       },
       server: {
         port: 3000,

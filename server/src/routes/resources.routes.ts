@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
+import { notifyAnnouncement } from '../notifications';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
 import {
   asyncHandler, badRequest, notFound, forbidden,
@@ -33,6 +34,11 @@ interface ResourceDef {
   writeScope?: (user: AuthUser, id: string) => Promise<{ where: string; params: unknown[] }>;
   /** Hook before every insert/update (e.g. single-default enforcement). */
   beforeWrite?: (values: Record<string, unknown>, id: string | null) => Promise<void>;
+  /**
+   * Best-effort hook after a successful CREATE (e.g. announcement fan-out).
+   * A failure is logged and never fails the insert — the row is already stored.
+   */
+  afterCreate?: (user: AuthUser, row: Record<string, unknown>) => Promise<void> | void;
   /** Row-level PATCH scoping (non-privileged callers). */
   patchScope?: (user: AuthUser, id: string, values: Record<string, unknown>) => Promise<{ where: string; params: unknown[]; allowedFields?: string[] }>;
   /** JSONB columns — JS arrays/objects must be stringified before pg sees them. */
@@ -175,6 +181,13 @@ function makeResourceRouter(def: ResourceDef): Router {
     if (keys.length === 0) throw badRequest('Empty payload');
     const sql = `insert into ${def.table} (${keys.join(', ')}) values (${keys.map((_, i) => `$${i + 1}`).join(', ')}) returning ${cols}`;
     const { rows } = await query(sql, keys.map(k => values[k]));
+    if (def.afterCreate && rows[0]) {
+      try {
+        await def.afterCreate(req.user!, rows[0] as Record<string, unknown>);
+      } catch (err) {
+        console.warn('[resources] afterCreate hook failed for ' + def.table + ':', err instanceof Error ? err.message : err);
+      }
+    }
     res.status(201).json({ data: rows[0] });
   }));
 
@@ -368,6 +381,19 @@ export const announcementsRouter = makeResourceRouter({
   },
   writable: ['author_id', 'author_name', 'title', 'content', 'items', 'priority', 'target_roles', 'expires_at'],
   orderBy: 'created desc',
+  // Server-side notification fan-out: delivery must not depend on the author's
+  // browser staying open (the client used to create these rows after the POST).
+  afterCreate: async (_user, row) => {
+    const orgId = await getOrgId();
+    await notifyAnnouncement(orgId, {
+      id: String(row.id),
+      title: String(row.title ?? ''),
+      content: String(row.content ?? ''),
+      priority: row.priority ? String(row.priority) : null,
+      target_roles: Array.isArray(row.target_roles) ? row.target_roles.map(String) : null,
+      author_id: row.author_id ? String(row.author_id) : null,
+    });
+  },
 });
 
 export const reviewCyclesRouter = makeResourceRouter({

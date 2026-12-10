@@ -1,4 +1,34 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
+
+// ── version ────────────────────────────────────────────────────────────────
+// version.json at the repository root is the single source of truth shared by
+// the web bundle, this APK and the release publisher, so the app and its
+// update manifest can never disagree. CI may override via APP_VERSION_* env.
+def versionFile = rootProject.file('../version.json')
+def versionInfo = versionFile.exists() ? new JsonSlurper().parse(versionFile) : [:]
+def appVersionName = System.getenv('APP_VERSION_NAME') ?: (versionInfo.android?.versionName ?: versionInfo.version ?: '0.0.0')
+def appVersionCode = (System.getenv('APP_VERSION_CODE') ?: (versionInfo.android?.versionCode ?: 1)) as Integer
+
+// ── release signing ────────────────────────────────────────────────────────
+// Either android/keystore.properties (local, never committed) or the CI env.
+// The SAME key must sign every release: Android refuses to install an update
+// signed by a different certificate. Without a keystore, assembleDebug still
+// works but assembleRelease produces an UNSIGNED apk that must not be published.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+def releaseStoreFile = keystoreProperties.getProperty('storeFile') ?: System.getenv('ANDROID_KEYSTORE_PATH')
+def releaseStorePassword = keystoreProperties.getProperty('storePassword') ?: System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def releaseKeyAlias = keystoreProperties.getProperty('keyAlias') ?: System.getenv('ANDROID_KEY_ALIAS')
+def releaseKeyPassword = keystoreProperties.getProperty('keyPassword') ?: System.getenv('ANDROID_KEY_PASSWORD')
+def hasReleaseSigning = releaseStoreFile && releaseStorePassword && releaseKeyAlias && releaseKeyPassword
+if (!hasReleaseSigning) {
+    logger.info('Release signing is not configured — assembleRelease will produce an UNSIGNED apk.')
+}
 
 android {
     namespace = "com.gracewood.industry"
@@ -7,8 +37,9 @@ android {
         applicationId "com.gracewood.industry"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Compared by the in-app updater: it must increase on every release.
+        versionCode appVersionCode
+        versionName appVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +47,22 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (hasReleaseSigning) {
+                // Relative paths are resolved against android/app/.
+                storeFile file(releaseStoreFile)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
     buildTypes {
         release {
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

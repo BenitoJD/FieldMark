@@ -1,0 +1,72 @@
+{
+ "suite": "settings",
+ "startedAt": "2026-12-10T03:20:02.759Z",
+ "durationMs": 42755,
+ "counts": {
+  "total": 10,
+  "pass": 10,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "S01",
+   "title": "appearance Light/Dark/System switches theme and persists",
+   "status": "PASS",
+   "ms": 6913
+  },
+  {
+   "id": "S02",
+   "title": "profile prefilled, read-only fields locked, password fields toggle",
+   "status": "PASS",
+   "ms": 2297
+  },
+  {
+   "id": "S03",
+   "title": "update mobile number persists and can be restored",
+   "status": "PASS",
+   "ms": 7930
+  },
+  {
+   "id": "S04",
+   "title": "profile validation: bad mobile, missing current pw, short pw, mismatch",
+   "status": "PASS",
+   "ms": 1885
+  },
+  {
+   "id": "S05",
+   "title": "admin tool: pending verification panel loads and refreshes",
+   "status": "PASS",
+   "ms": 3138
+  },
+  {
+   "id": "S06",
+   "title": "Back button returns to dashboard",
+   "status": "PASS",
+   "ms": 2864
+  },
+  {
+   "id": "S07",
+   "title": "employee changes own password; new password works after re-login",
+   "status": "PASS",
+   "ms": 4958
+  },
+  {
+   "id": "S08",
+   "title": "wrong current password is rejected with error toast",
+   "status": "PASS",
+   "ms": 1894
+  },
+  {
+   "id": "S09",
+   "title": "employee avatar upload saves and renders",
+   "status": "PASS",
+   "ms": 7554
+  },
+  {
+   "id": "S10",
+   "title": "no unexpected console errors on settings flows",
+   "status": "PASS",
+   "ms": 0
+  }
+ ]
+}

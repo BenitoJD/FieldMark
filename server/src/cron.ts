@@ -15,6 +15,7 @@ import { env } from './env';
 import { AUDITED_TABLES } from './auditTables';
 import { cleanupRevokedTokens } from './auth';
 import { getOrgTimeZone, orgTimeParts, toDateKeyInTimeZone } from './util';
+import { buildDedupeKey, createNotificationBatch, pruneNotifications } from './notifications';
 
 const CLOSED_REMARK = ' [System: Auto-Closed]';
 const MAX_TIME_REMARK = ' [System: Max Time Reached]';
@@ -156,21 +157,18 @@ export async function attendanceReminders(): Promise<void> {
   );
 
   for (const r of rows) {
-    // One reminder per person per day: skip if one exists already
-    const existing = await query(
-      `select 1 from notifications
-       where organization_id = $1 and user_id = $2 and type = 'ATTENDANCE'
-         and title like 'Checkout reminder%' and created::date = $3::date limit 1`,
-      [orgId, r.profile_id, today],
-    );
-    if (existing.rows.length > 0) continue;
-    await query(
-      `insert into notifications (organization_id, user_id, type, title, message, priority)
-       values ($1, $2, 'ATTENDANCE', $3, $4, 'NORMAL')`,
-      [orgId, r.profile_id,
-       'Checkout reminder',
-       `Hi ${r.name ?? 'there'} — your shift ends at ${String(r.end_time).slice(0, 5)}. Don't forget to check out.`],
-    );
+    // The dedupe key makes "one reminder per person per day" an atomic
+    // guarantee, even when two cron ticks overlap.
+    await createNotificationBatch({
+      orgId,
+      userIds: [r.profile_id],
+      type: 'ATTENDANCE',
+      title: 'Checkout reminder',
+      message: `Hi ${r.name ?? 'there'} — your shift ends at ${String(r.end_time).slice(0, 5)}. Don't forget to check out.`,
+      priority: 'NORMAL',
+      actionUrl: 'attendance',
+      dedupeKey: buildDedupeKey('attendance-reminder', r.profile_id, today),
+    });
   }
 }
 
@@ -193,13 +191,24 @@ export async function reviewTransitions(): Promise<void> {
   );
   for (const cycle of toOpen) {
     await query('update review_cycles set is_active = true where id = $1', [cycle.id]);
-    await query(
-      `insert into notifications (organization_id, user_id, type, title, message, priority)
-       select organization_id, id, 'REVIEW', $3, $4, 'NORMAL' from profiles
-       where organization_id = $1 and status = 'ACTIVE' and role <> 'ADMIN'`,
-      [orgId, cycle.id, `Review cycle open: ${cycle.name}`,
-       `The review cycle "${cycle.name}" is now open. Submit your self-assessment${cycle.review_end_date ? ` by ${cycle.review_end_date}` : ''}.`],
+    const { rows: recipients } = await query<{ id: string }>(
+      `select id from profiles where organization_id = $1 and status = 'ACTIVE' and role <> 'ADMIN'`,
+      [orgId],
     );
+    if (recipients.length > 0) {
+      await createNotificationBatch({
+        orgId,
+        userIds: recipients.map((row) => row.id),
+        type: 'REVIEW',
+        title: `Review cycle open: ${cycle.name}`,
+        message: `The review cycle "${cycle.name}" is now open. Submit your self-assessment${cycle.review_end_date ? ` by ${cycle.review_end_date}` : ''}.`,
+        priority: 'NORMAL',
+        actionUrl: 'performance-review',
+        referenceType: 'review_cycle',
+        referenceId: String(cycle.id),
+        dedupeKey: buildDedupeKey('review-open', cycle.id),
+      });
+    }
   }
 
   // Close cycles past their end
@@ -342,6 +351,15 @@ export async function pruneOldData(): Promise<void> {
       env.pingRetentionDays + ' days',
     );
   }
+  // In-app notifications: bounded like the other high-volume history tables.
+  try {
+    await pruneNotifications();
+  } catch (err) {
+    console.warn(
+      '[cron] retention: could not prune notifications: ' +
+      (err instanceof Error ? err.message : String(err)),
+    );
+  }
 }
 
 export function startCron(): void {
@@ -393,7 +411,7 @@ export function startCron(): void {
   console.log(
     '[cron] scheduled: auto-close+reminders (5min), auto-absent (1min), ' +
     'review transitions (daily), revoked-token cleanup (hourly), data retention (daily: ' +
-    'audit_logs + ' + AUDITED_TABLES.length + ' *_audit mirrors + location_pings)',
+    'audit_logs + ' + AUDITED_TABLES.length + ' *_audit mirrors + location_pings + notifications)',
   );
 }
 

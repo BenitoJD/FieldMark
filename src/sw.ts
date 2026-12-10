@@ -35,6 +35,13 @@ registerRoute(
   new NetworkOnly(),
 );
 
+// Release manifest — always live. A cached copy would hide a new build (or a
+// rollback) for up to the runtime-cache lifetime.
+registerRoute(
+  ({ url }) => /^\/api\/app\/release$/.test(url.pathname),
+  new NetworkOnly(),
+);
+
 // REST API — NetworkFirst with 8s timeout for iOS LTE.
 registerRoute(
   ({ url, request }) =>

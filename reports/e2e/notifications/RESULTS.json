@@ -1,0 +1,1822 @@
+{
+ "task": "task-2 — exhaustive notification E2E",
+ "runId": "1210035210-0a60",
+ "startedAt": "2026-12-10T03:52:11.003Z",
+ "durationMs": 416232,
+ "environment": {
+  "web": "http://localhost:3001",
+  "api": "http://127.0.0.1:8081",
+  "db": "fieldmark_e2e",
+  "browser": "Playwright/Chromium headless (global)",
+  "node": "v24.14.1",
+  "viewports": [
+   "1440x900",
+   "375x812 (mobile)",
+   "dark mode"
+  ],
+  "assets": "screens/ (evidence), RESULTS.json, REPORT.md"
+ },
+ "counts": {
+  "total": 138,
+  "pass": 138,
+  "fail": 0,
+  "skip": 0
+ },
+ "suites": [
+  {
+   "id": "api",
+   "title": "API contract & security matrix",
+   "counts": {
+    "total": 47,
+    "pass": 47,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 1582
+  },
+  {
+   "id": "bell",
+   "title": "Notification bell (header)",
+   "counts": {
+    "total": 17,
+    "pass": 17,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 66587
+  },
+  {
+   "id": "center",
+   "title": "Notification Center",
+   "counts": {
+    "total": 23,
+    "pass": 23,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 55868
+  },
+  {
+   "id": "admin",
+   "title": "Admin notification console",
+   "counts": {
+    "total": 19,
+    "pass": 19,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 50885
+  },
+  {
+   "id": "realtime",
+   "title": "Live delivery & realtime UI",
+   "counts": {
+    "total": 16,
+    "pass": 16,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 59616
+  },
+  {
+   "id": "roles-responsive",
+   "title": "Roles, responsive & dark mode",
+   "counts": {
+    "total": 16,
+    "pass": 16,
+    "fail": 0,
+    "skip": 0
+   },
+   "durationMs": 180918
+  }
+ ],
+ "defects": [
+  {
+   "id": "DEF-1",
+   "testIds": [
+    "NT-API-38",
+    "NT-API-13",
+    "NT-API-14"
+   ],
+   "severity": "P1",
+   "title": "Any non-empty mutedTypes broke every visible inbox read (400)",
+   "status": "FIXED + VERIFIED",
+   "detail": "PUT /api/notifications/preferences with mutedTypes non-empty made GET /api/notifications, /unread-count and /counts return 400 {\"error\":\"Invalid identifier or date format\"} (backend Postgres 22P02). Root cause: the two count helpers spread the muted type array into parameters so a scalar text value reached a text[] comparison. Fix landed+restarted; regression covered by NT-API-38 (muted hidden from list/unread/counts, include_muted works) and the muted SSE test NT-RT-07.",
+   "repro": "PUT prefs {mutedTypes:[\"LEAVE\"],quietHours:null,toasts:true} -> 200; GET /api/notifications -> 400; restore mutedTypes:[] -> 200.",
+   "evidence": "evidence/mute-400-repro.txt"
+  },
+  {
+   "id": "DEF-2",
+   "testIds": [
+    "NT-API-05"
+   ],
+   "severity": "P2",
+   "title": "Cursor pagination skipped rows created in the same second",
+   "status": "FIXED + VERIFIED",
+   "detail": "The list route built nextCursor with String(last.created); String(Date) has second precision, so the cursor rounded DOWN to the second and every remaining row inside that second was skipped (page 2 empty for a 25-row burst). Root cause was the call site (encodeCursor itself was fine). Fix: pass the Date/toISOString so milliseconds are kept. Re-verified: 25 rows page 10/10/5; NT-API-05 green.",
+   "repro": "Create 25 notifications ~6ms apart, GET limit=10, follow nextCursor -> second page returned 0 rows instead of 10.",
+   "evidence": "evidence/cursor-ms-truncation.txt"
+  },
+  {
+   "id": "DEF-3",
+   "testIds": [
+    "NT-CTR-22"
+   ],
+   "severity": "P2",
+   "title": "Cursor pagination skipped same-millisecond (microsecond) burst rows",
+   "status": "FIXED + VERIFIED",
+   "detail": "Residual of DEF-2: even with milliseconds, Postgres created carries microseconds while the cursor was encoded from a JS Date (ms only). A single-statement insert of 45 rows shares one created value; page 2 returned [] because every remaining row sorted after the truncated bound. Fix: the list now returns an internal created_cursor text column (to_char ... .US microseconds), encodeCursorTimestamp base64urls it and the helper column is stripped from responses. Re-verified with the same-microsecond burst: 20/20/5, 45 unique ids.",
+   "repro": "Insert 45 notifications in one SQL statement; GET limit=20 then follow cursor -> 0 rows on page 2.",
+   "evidence": "evidence/cursor-microsecond-truncation.txt"
+  },
+  {
+   "id": "DEF-4",
+   "testIds": [],
+   "severity": "P3",
+   "title": "Preferences PUT accepted unknown keys instead of rejecting them (documentation mismatch)",
+   "status": "DOCUMENTED (contract clarified, no code change needed)",
+   "detail": "docs/NOTIFICATIONS.md said unknown keys are rejected; the server ignores unknown/legacy keys (including emailDigestFrequency) and fills omitted fields with defaults. Lead standardised the documented semantics as: PUT replaces the whole object, omitted fields reset to defaults, unknown/legacy keys are ignored. NT-API-37 verifies legacy digest keys are ignored/dropped; NT-API-35 verifies strict type/shape validation still returns 400.",
+   "repro": "PUT prefs {\"mutedTypes\":[],\"quietHours\":null,\"toasts\":true,\"foo\":1} -> 200 (ignored foo).",
+   "evidence": "review note in RESULTS.json; test NT-API-35/37"
+  }
+ ],
+ "results": [
+  {
+   "id": "NT-API-01",
+   "suite": "api",
+   "title": "All notification endpoints reject unauthenticated requests with 401",
+   "status": "PASS",
+   "ms": 7,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "[]"
+   ]
+  },
+  {
+   "id": "NT-API-02",
+   "suite": "api",
+   "title": "Admin/HR endpoints are role-guarded (stats, all=1, send, bulk, scope=all)",
+   "status": "PASS",
+   "ms": 33,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-03",
+   "suite": "api",
+   "title": "GET /notifications returns documented envelope and complete DTO",
+   "status": "PASS",
+   "ms": 7,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-04",
+   "suite": "api",
+   "title": "GET /notifications default limit is 20 and page.limit echoes it",
+   "status": "PASS",
+   "ms": 43,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-05",
+   "suite": "api",
+   "title": "Cursor pagination: 25 rows over 3 pages, ordered, no overlap, terminal page",
+   "status": "PASS",
+   "ms": 284,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-06",
+   "suite": "api",
+   "title": "Cursor pagination terminal page has hasMore=false and nextCursor=null",
+   "status": "PASS",
+   "ms": 17,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-07",
+   "suite": "api",
+   "title": "Invalid cursors are rejected with 400 (garbage, malformed, bad date, bad uuid)",
+   "status": "PASS",
+   "ms": 3,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-08",
+   "suite": "api",
+   "title": "limit validation: 0 and non-numeric rejected; >100 rejected or clamped; 1/100 accepted",
+   "status": "PASS",
+   "ms": 10,
+   "error": null,
+   "severity": null,
+   "note": "limit=101 -> 200 page.limit=100",
+   "evidence": []
+  },
+  {
+   "id": "NT-API-09",
+   "suite": "api",
+   "title": "type filter returns only the requested allowlisted type; bad type -> 400",
+   "status": "PASS",
+   "ms": 14,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-10",
+   "suite": "api",
+   "title": "unread=1 filter excludes read rows and respects q",
+   "status": "PASS",
+   "ms": 18,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-11",
+   "suite": "api",
+   "title": "q search is case-insensitive over title and message",
+   "status": "PASS",
+   "ms": 13,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-12",
+   "suite": "api",
+   "title": "q escapes LIKE wildcards % and _ (no wildcard leakage)",
+   "status": "PASS",
+   "ms": 17,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-13",
+   "suite": "api",
+   "title": "unread-count shape/count consistency and excludes read rows",
+   "status": "PASS",
+   "ms": 12,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-14",
+   "suite": "api",
+   "title": "counts endpoint shape and internal consistency",
+   "status": "PASS",
+   "ms": 3,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-15",
+   "suite": "api",
+   "title": "stats endpoint shape: total/unread/today/last7d/byType/recipients",
+   "status": "PASS",
+   "ms": 2,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-16",
+   "suite": "api",
+   "title": "all=1 exposes recipient identity and recipientId filters the org log",
+   "status": "PASS",
+   "ms": 12,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-17",
+   "suite": "api",
+   "title": "all=1 unreadCount is the caller's own visible unread count",
+   "status": "PASS",
+   "ms": 4,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-18",
+   "suite": "api",
+   "title": "Non-admin list never leaks recipient identity fields",
+   "status": "PASS",
+   "ms": 3,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-19",
+   "suite": "api",
+   "title": "POST single send: 201 {data, delivered:1}, DB row with read_at null",
+   "status": "PASS",
+   "ms": 16,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-20",
+   "suite": "api",
+   "title": "POST single send validation matrix (recipient/type/priority/title/message/json)",
+   "status": "PASS",
+   "ms": 18,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-21",
+   "suite": "api",
+   "title": "action_url allowlist: internal routes accepted, unsafe URLs rejected",
+   "status": "PASS",
+   "ms": 26,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-22",
+   "suite": "api",
+   "title": "POST bulk send: 201 delivered n, one DB row per recipient",
+   "status": "PASS",
+   "ms": 17,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-23",
+   "suite": "api",
+   "title": "Bulk validation: unknown recipient atomic 400, empty list, >500 cap, invalid id",
+   "status": "PASS",
+   "ms": 30,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-24",
+   "suite": "api",
+   "title": "Bulk send dedupes duplicate user ids (one row per user)",
+   "status": "PASS",
+   "ms": 16,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-25",
+   "suite": "api",
+   "title": "PATCH read: read_at set, unreadCount returned, unread-count drops",
+   "status": "PASS",
+   "ms": 37,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-26",
+   "suite": "api",
+   "title": "PATCH validation: empty body, non-boolean, unknown id, invalid uuid",
+   "status": "PASS",
+   "ms": 8,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-27",
+   "suite": "api",
+   "title": "PATCH authorization: non-owner EMPLOYEE/MANAGER blocked (404), HR/ADMIN allowed",
+   "status": "PASS",
+   "ms": 25,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-28",
+   "suite": "api",
+   "title": "POST read-all marks only caller rows read and returns updated count",
+   "status": "PASS",
+   "ms": 54,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-29",
+   "suite": "api",
+   "title": "DELETE single: owner delete removes row; repeat 404; non-owner blocked; admin allowed",
+   "status": "PASS",
+   "ms": 50,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-30",
+   "suite": "api",
+   "title": "SAFETY: DELETE with no params deletes only caller rows (scope mine), not org",
+   "status": "PASS",
+   "ms": 45,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-31",
+   "suite": "api",
+   "title": "DELETE scope=mine and legacy ?mine=1 remove only caller rows; invalid scope 400",
+   "status": "PASS",
+   "ms": 71,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-32",
+   "suite": "api",
+   "title": "DELETE scope=all: ADMIN/HR only, deletes whole org and reports scope organization",
+   "status": "PASS",
+   "ms": 86,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-33",
+   "suite": "api",
+   "title": "Preferences GET returns v2 defaults and org config",
+   "status": "PASS",
+   "ms": 7,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-34",
+   "suite": "api",
+   "title": "Preferences PUT round-trips and persists in settings store",
+   "status": "PASS",
+   "ms": 17,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-35",
+   "suite": "api",
+   "title": "Preferences PUT validation: bad type, bad HH:MM, bad shapes, bad toasts",
+   "status": "PASS",
+   "ms": 5,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-36",
+   "suite": "api",
+   "title": "Preferences quietHours accepts null, false, cross-midnight and start===end",
+   "status": "PASS",
+   "ms": 10,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-37",
+   "suite": "api",
+   "title": "Legacy prefs alias shares the store; emailDigestFrequency ignored and dropped",
+   "status": "PASS",
+   "ms": 20,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-38",
+   "suite": "api",
+   "title": "Muted types are hidden from list/unread/counts but rows remain; include_muted shows them",
+   "status": "PASS",
+   "ms": 45,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-39",
+   "suite": "api",
+   "title": "Preferences are per-user isolated (muting does not leak to other users)",
+   "status": "PASS",
+   "ms": 17,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-40",
+   "suite": "api",
+   "title": "Org enabledTypes gates automatic fan-out but never explicit admin sends",
+   "status": "PASS",
+   "ms": 119,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-41",
+   "suite": "api",
+   "title": "Announcement create fans out server-side to targeted roles, excluding author",
+   "status": "PASS",
+   "ms": 81,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-42",
+   "suite": "api",
+   "title": "Explicit admin sends use no dedupe key (identical sends create separate rows)",
+   "status": "PASS",
+   "ms": 27,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-43",
+   "suite": "api",
+   "title": "DB schema: read_at + dedupe_key columns and documented indexes exist",
+   "status": "PASS",
+   "ms": 44,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-44",
+   "suite": "api",
+   "title": "SSE handshake: 200 text/event-stream, no-cache headers, ready event",
+   "status": "PASS",
+   "ms": 104,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-45",
+   "suite": "api",
+   "title": "Combined filters (q + type + unread + limit) compose correctly",
+   "status": "PASS",
+   "ms": 19,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-46",
+   "suite": "api",
+   "title": "q/type/cursor injection attempts are rejected or safely parameterised (no 500)",
+   "status": "PASS",
+   "ms": 26,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-API-47",
+   "suite": "api",
+   "title": "Retention config is present and fresh rows are never pruned by read paths",
+   "status": "PASS",
+   "ms": 38,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-BELL-01",
+   "suite": "bell",
+   "title": "Bell badge and aria-label match the API unread count",
+   "status": "PASS",
+   "ms": 51,
+   "error": null,
+   "severity": null,
+   "note": "{\"aria\":\"Notifications, 3 unread\",\"unread\":3,\"badgeText\":\"3\",\"badge\":3}",
+   "evidence": [
+    "screens/bell-01-badge.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-02",
+   "suite": "bell",
+   "title": "Panel opens as a labelled dialog with recent rows and footer actions",
+   "status": "PASS",
+   "ms": 613,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-02-panel.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-03",
+   "suite": "bell",
+   "title": "Panel shows at most 8 recent notifications, newest first",
+   "status": "PASS",
+   "ms": 2173,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-03-recent-cap.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-04",
+   "suite": "bell",
+   "title": "Activating a row marks it read and deep-links to its action_url",
+   "status": "PASS",
+   "ms": 1599,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-04-activate.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-05",
+   "suite": "bell",
+   "title": "Row toggle read action updates badge and DB without navigation",
+   "status": "PASS",
+   "ms": 1593,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-05-toggle-read.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-06",
+   "suite": "bell",
+   "title": "Mark all read clears badge, API count, and DB read state",
+   "status": "PASS",
+   "ms": 3012,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-06-mark-all.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-07",
+   "suite": "bell",
+   "title": "Escape closes the panel and restores focus to the bell",
+   "status": "PASS",
+   "ms": 723,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-07-escape.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-08",
+   "suite": "bell",
+   "title": "Keyboard: ArrowDown opens panel, Tab stays in dialog, Escape closes",
+   "status": "PASS",
+   "ms": 403,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-08-keyboard.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-09",
+   "suite": "bell",
+   "title": "Empty state: no notifications shows caught-up message and no badge",
+   "status": "PASS",
+   "ms": 2874,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-09-empty.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-10",
+   "suite": "bell",
+   "title": "Error state: failed list shows error + Retry, retry recovers",
+   "status": "PASS",
+   "ms": 3732,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-10-error.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-11",
+   "suite": "bell",
+   "title": "Preferences modal opens from the bell and closes with Escape",
+   "status": "PASS",
+   "ms": 33197,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-11-prefs-modal.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-12",
+   "suite": "bell",
+   "title": "View all notifications navigates to the Notification Center",
+   "status": "PASS",
+   "ms": 2839,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-12-view-all.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-13",
+   "suite": "bell",
+   "title": "Admin bell offers Manage notifications link; employee bell does not",
+   "status": "PASS",
+   "ms": 3662,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-13-admin-link.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-14",
+   "suite": "bell",
+   "title": "Badge caps at 99+ while aria-label keeps the exact unread count",
+   "status": "PASS",
+   "ms": 2178,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/bell-14-99plus.png"
+   ]
+  },
+  {
+   "id": "NT-BELL-15",
+   "suite": "bell",
+   "title": "Clicking outside closes the panel",
+   "status": "PASS",
+   "ms": 789,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-BELL-16",
+   "suite": "bell",
+   "title": "Bell exposes an aria-live unread announcement for screen readers",
+   "status": "PASS",
+   "ms": 2,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-BELL-17",
+   "suite": "bell",
+   "title": "No console/page/HTTP errors on the dashboard with notifications",
+   "status": "PASS",
+   "ms": 1778,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-CTR-01",
+   "suite": "center",
+   "title": "Center header and summary counts match the API",
+   "status": "PASS",
+   "ms": 62,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-01-header.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-02",
+   "suite": "center",
+   "title": "Rows are grouped under day headings with counts",
+   "status": "PASS",
+   "ms": 30,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-02-groups.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-03",
+   "suite": "center",
+   "title": "Row renders title, message, priority badge, type label and action link label",
+   "status": "PASS",
+   "ms": 32,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-03-rows.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-04",
+   "suite": "center",
+   "title": "All/Unread tabs filter rows and expose aria-selected",
+   "status": "PASS",
+   "ms": 1946,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-04-tabs.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-05",
+   "suite": "center",
+   "title": "Type chips show counts and filter the list",
+   "status": "PASS",
+   "ms": 1933,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-05-chips.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-06",
+   "suite": "center",
+   "title": "Search is debounced, filters rows, and Clear restores them",
+   "status": "PASS",
+   "ms": 3887,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-06-search.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-07",
+   "suite": "center",
+   "title": "No-hit search shows filtered empty state and Clear filters resets",
+   "status": "PASS",
+   "ms": 762,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-07-empty-filtered.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-08",
+   "suite": "center",
+   "title": "Activating a row marks it read and follows its action_url",
+   "status": "PASS",
+   "ms": 2426,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-08-activate.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-09",
+   "suite": "center",
+   "title": "Row toggle read/unread updates DB, UI and live region",
+   "status": "PASS",
+   "ms": 698,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-09-toggle.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-10",
+   "suite": "center",
+   "title": "Row delete asks for confirmation; cancel keeps, confirm removes",
+   "status": "PASS",
+   "ms": 2141,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-10-delete.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-11",
+   "suite": "center",
+   "title": "Mark all read clears unread state and disables when nothing unread",
+   "status": "PASS",
+   "ms": 1109,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-11-mark-all.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-12",
+   "suite": "center",
+   "title": "Selection mode: select rows and bulk mark read",
+   "status": "PASS",
+   "ms": 2055,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-12-bulk-read.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-13",
+   "suite": "center",
+   "title": "Bulk delete: cancel keeps selection, confirm deletes rows",
+   "status": "PASS",
+   "ms": 1935,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-13-bulk-delete.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-14",
+   "suite": "center",
+   "title": "Cursor pagination: Load more appends pages in order",
+   "status": "PASS",
+   "ms": 4289,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-14-load-more.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-22",
+   "suite": "center",
+   "title": "Burst rows created in one transaction paginate fully (same-millisecond cursor)",
+   "status": "PASS",
+   "ms": 3975,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-22-burst.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-15",
+   "suite": "center",
+   "title": "Empty state for a user with no notifications",
+   "status": "PASS",
+   "ms": 2786,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-15-empty.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-16",
+   "suite": "center",
+   "title": "List error shows error + Retry; retry recovers",
+   "status": "PASS",
+   "ms": 4160,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-16-error.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-17",
+   "suite": "center",
+   "title": "Loading skeleton is shown while the first page is in flight",
+   "status": "PASS",
+   "ms": 2190,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-17-skeleton.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-18",
+   "suite": "center",
+   "title": "Preferences button opens the preferences modal from the center",
+   "status": "PASS",
+   "ms": 2930,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-18-prefs.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-19",
+   "suite": "center",
+   "title": "Keyboard: rows are reachable and activatable with Enter",
+   "status": "PASS",
+   "ms": 1486,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-19-keyboard.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-20",
+   "suite": "center",
+   "title": "Deep links: direct #/notifications renders; browser Back returns to the previous page",
+   "status": "PASS",
+   "ms": 3606,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/ctr-20-deeplink.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-23",
+   "suite": "center",
+   "title": "Document title carries the unread prefix and clears when read",
+   "status": "PASS",
+   "ms": 2610,
+   "error": null,
+   "severity": null,
+   "note": "(2) Dashboard — Grace Wood Industry HR",
+   "evidence": [
+    "screens/ctr-23-doc-title.png"
+   ]
+  },
+  {
+   "id": "NT-CTR-21",
+   "suite": "center",
+   "title": "Center page has no console/page/HTTP errors",
+   "status": "PASS",
+   "ms": 3557,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-ADM-01",
+   "suite": "admin",
+   "title": "Role guard: EMPLOYEE and MANAGER cannot open the admin console",
+   "status": "PASS",
+   "ms": 7155,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-01-role-guard.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-02",
+   "suite": "admin",
+   "title": "Header and stats cards match the API stats",
+   "status": "PASS",
+   "ms": 46,
+   "error": null,
+   "severity": null,
+   "note": "[\"TOTAL 3\",\"UNREAD 2\",\"TODAY 3\",\"RECIPIENTS 2\"]",
+   "evidence": [
+    "screens/adm-02-stats.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-03",
+   "suite": "admin",
+   "title": "Delivery log shows organisation rows with recipient identity and read state",
+   "status": "PASS",
+   "ms": 37,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-03-delivery-log.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-04",
+   "suite": "admin",
+   "title": "Search filters the org log and Clear search restores it",
+   "status": "PASS",
+   "ms": 2487,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-04-search.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-05",
+   "suite": "admin",
+   "title": "Type filter and Unread-only toggle narrow the log",
+   "status": "PASS",
+   "ms": 5649,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-05-filters.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-06",
+   "suite": "admin",
+   "title": "Refresh control reloads the log without errors",
+   "status": "PASS",
+   "ms": 1546,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-ADM-07",
+   "suite": "admin",
+   "title": "Send modal exposes recipient modes, fields, priorities and recipient count",
+   "status": "PASS",
+   "ms": 154,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-07-send-modal.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-08",
+   "suite": "admin",
+   "title": "Send to ALL users: delivered count, DB fan-out, toast and log refresh",
+   "status": "PASS",
+   "ms": 224,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-08-send-all.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-09",
+   "suite": "admin",
+   "title": "Send BY_ROLE: only selected role receives, delivered count matches",
+   "status": "PASS",
+   "ms": 344,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-09-send-role.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-10",
+   "suite": "admin",
+   "title": "Send SPECIFIC user with URGENT priority and action link",
+   "status": "PASS",
+   "ms": 664,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-10-send-specific.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-11",
+   "suite": "admin",
+   "title": "Send validation: no title / no recipients produce inline errors and no request",
+   "status": "PASS",
+   "ms": 2252,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-11-validation.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-12",
+   "suite": "admin",
+   "title": "Send failure surfaces an error alert and keeps the modal open",
+   "status": "PASS",
+   "ms": 2220,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-12-send-failure.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-13",
+   "suite": "admin",
+   "title": "Delete one log row: cancel keeps, confirm removes from DB and toast",
+   "status": "PASS",
+   "ms": 2777,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-13-delete-one.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-14",
+   "suite": "admin",
+   "title": "Clear all: cancel keeps rows; confirm deletes whole organisation log",
+   "status": "PASS",
+   "ms": 2567,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-14-clear-all.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-15",
+   "suite": "admin",
+   "title": "Log load error shows error + Retry and recovers",
+   "status": "PASS",
+   "ms": 4820,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-15-error.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-16",
+   "suite": "admin",
+   "title": "Log pagination: Load more appends rows and End of log is terminal",
+   "status": "PASS",
+   "ms": 1562,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-16-pagination.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-17",
+   "suite": "admin",
+   "title": "HR can use the console and send a notification",
+   "status": "PASS",
+   "ms": 3920,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/adm-17-hr-send.png"
+   ]
+  },
+  {
+   "id": "NT-ADM-18",
+   "suite": "admin",
+   "title": "Console is clean: no console/page/HTTP errors on load and filter use",
+   "status": "PASS",
+   "ms": 4289,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-ADM-19",
+   "suite": "admin",
+   "title": "Console aria-live region announces sends and deletes",
+   "status": "PASS",
+   "ms": 3,
+   "error": null,
+   "severity": null,
+   "note": "live=\"No unread notifications\"",
+   "evidence": []
+  },
+  {
+   "id": "NT-RT-01",
+   "suite": "realtime",
+   "title": "Live notification reaches an open tab: toast, badge and bell list without reload",
+   "status": "PASS",
+   "ms": 650,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-01-live-toast.png"
+   ]
+  },
+  {
+   "id": "NT-RT-02",
+   "suite": "realtime",
+   "title": "Toast exposes title, message, type, View and Dismiss actions in a live region",
+   "status": "PASS",
+   "ms": 41,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-02-toast-content.png"
+   ]
+  },
+  {
+   "id": "NT-RT-03",
+   "suite": "realtime",
+   "title": "Toast auto-dismisses after its timeout",
+   "status": "PASS",
+   "ms": 6092,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-03-toast-dismissed.png"
+   ]
+  },
+  {
+   "id": "NT-RT-04",
+   "suite": "realtime",
+   "title": "Toast View action deep-links and marks the notification read",
+   "status": "PASS",
+   "ms": 418,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-04-toast-view.png"
+   ]
+  },
+  {
+   "id": "NT-RT-05",
+   "suite": "realtime",
+   "title": "Toast Dismiss action removes it without navigating",
+   "status": "PASS",
+   "ms": 849,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RT-06",
+   "suite": "realtime",
+   "title": "At most three toasts stack for a burst of arrivals",
+   "status": "PASS",
+   "ms": 1556,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-06-toast-max.png"
+   ]
+  },
+  {
+   "id": "NT-RT-07",
+   "suite": "realtime",
+   "title": "Muted type does not toast or appear in the inbox, but the row exists",
+   "status": "PASS",
+   "ms": 3488,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-07-muted-live.png"
+   ]
+  },
+  {
+   "id": "NT-RT-08",
+   "suite": "realtime",
+   "title": "Toasts disabled in preferences: badge updates but no toast",
+   "status": "PASS",
+   "ms": 2962,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-08-toasts-off.png"
+   ]
+  },
+  {
+   "id": "NT-RT-09",
+   "suite": "realtime",
+   "title": "Quiet hours silence NORMAL toasts but URGENT still shows",
+   "status": "PASS",
+   "ms": 3080,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-09-quiet-hours.png"
+   ]
+  },
+  {
+   "id": "NT-RT-10",
+   "suite": "realtime",
+   "title": "A hidden document suppresses arrival toasts (runs in its own context)",
+   "status": "PASS",
+   "ms": 6984,
+   "error": null,
+   "severity": null,
+   "note": "document.hidden=true",
+   "evidence": [
+    "screens/rt-10-hidden-tab.png"
+   ]
+  },
+  {
+   "id": "NT-RT-11",
+   "suite": "realtime",
+   "title": "Cross-tab read propagation updates the badge without reload",
+   "status": "PASS",
+   "ms": 3103,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-11-cross-tab.png"
+   ]
+  },
+  {
+   "id": "NT-RT-12",
+   "suite": "realtime",
+   "title": "Multi-user isolation: live delivery only reaches the addressed user",
+   "status": "PASS",
+   "ms": 3248,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-12-isolation.png"
+   ]
+  },
+  {
+   "id": "NT-RT-13",
+   "suite": "realtime",
+   "title": "Reconnect after offline resyncs notifications and badge",
+   "status": "PASS",
+   "ms": 3092,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rt-13-reconnect.png"
+   ]
+  },
+  {
+   "id": "NT-RT-14",
+   "suite": "realtime",
+   "title": "Hovering a toast pauses its auto-dismiss timer",
+   "status": "PASS",
+   "ms": 13934,
+   "error": null,
+   "severity": null,
+   "note": "visible after 7.5s hover=true",
+   "evidence": [
+    "screens/rt-14-toast-pause.png"
+   ]
+  },
+  {
+   "id": "NT-RT-15",
+   "suite": "realtime",
+   "title": "Document title unread prefix updates live on arrival",
+   "status": "PASS",
+   "ms": 2575,
+   "error": null,
+   "severity": null,
+   "note": "(1) Dashboard — Grace Wood Industry HR",
+   "evidence": [
+    "screens/rt-15-live-title.png"
+   ]
+  },
+  {
+   "id": "NT-RT-16",
+   "suite": "realtime",
+   "title": "No console/page/HTTP errors during realtime delivery",
+   "status": "PASS",
+   "ms": 2507,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RR-01",
+   "suite": "roles-responsive",
+   "title": "Sidebar shows Notifications for every role; Manage Notifications only for ADMIN/HR",
+   "status": "PASS",
+   "ms": 6,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RR-02",
+   "suite": "roles-responsive",
+   "title": "Sidebar unread badge mirrors the unread count for each role",
+   "status": "PASS",
+   "ms": 96056,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RR-03",
+   "suite": "roles-responsive",
+   "title": "Every role can open the bell panel and the preferences modal",
+   "status": "PASS",
+   "ms": 4110,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-03-prefs-all-roles.png"
+   ]
+  },
+  {
+   "id": "NT-RR-04",
+   "suite": "roles-responsive",
+   "title": "Direct deep link to the admin console is denied for EMPLOYEE and MANAGER",
+   "status": "PASS",
+   "ms": 7033,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-04-admin-denied.png"
+   ]
+  },
+  {
+   "id": "NT-RR-05",
+   "suite": "roles-responsive",
+   "title": "Notifications entry in the sidebar navigates every role to the center",
+   "status": "PASS",
+   "ms": 8916,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-05-sidebar-nav.png"
+   ]
+  },
+  {
+   "id": "NT-RR-06",
+   "suite": "roles-responsive",
+   "title": "Mobile 375: center has no horizontal overflow and stays operable",
+   "status": "PASS",
+   "ms": 3992,
+   "error": null,
+   "severity": null,
+   "note": "{\"scrollWidth\":375,\"innerWidth\":375,\"overflow\":false}",
+   "evidence": [
+    "screens/rr-06-mobile-center.png"
+   ]
+  },
+  {
+   "id": "NT-RR-07",
+   "suite": "roles-responsive",
+   "title": "Mobile 375: admin console and send modal fit without overflow",
+   "status": "PASS",
+   "ms": 3209,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-07-mobile-admin.png"
+   ]
+  },
+  {
+   "id": "NT-RR-08",
+   "suite": "roles-responsive",
+   "title": "Dark mode: center, bell panel and preferences modal render dark and readable",
+   "status": "PASS",
+   "ms": 5846,
+   "error": null,
+   "severity": null,
+   "note": "center bg lightness=0",
+   "evidence": [
+    "screens/rr-08-dark-center.png",
+    "screens/rr-08-dark-prefs.png"
+   ]
+  },
+  {
+   "id": "NT-RR-09",
+   "suite": "roles-responsive",
+   "title": "Preferences type toggle persists to the API and can be reverted",
+   "status": "PASS",
+   "ms": 2966,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-09-prefs-toggle.png"
+   ]
+  },
+  {
+   "id": "NT-RR-10",
+   "suite": "roles-responsive",
+   "title": "Preferences quiet hours: custom window persists, equal times show disabled notice, inherit restores",
+   "status": "PASS",
+   "ms": 3531,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-10-quiet-hours.png"
+   ]
+  },
+  {
+   "id": "NT-RR-11",
+   "suite": "roles-responsive",
+   "title": "Preferences toasts toggle persists to the API",
+   "status": "PASS",
+   "ms": 2369,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RR-12",
+   "suite": "roles-responsive",
+   "title": "Keyboard: Escape closes preferences and focus returns to the trigger",
+   "status": "PASS",
+   "ms": 2454,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-12-focus-restore.png"
+   ]
+  },
+  {
+   "id": "NT-RR-13",
+   "suite": "roles-responsive",
+   "title": "Clean console/page/HTTP for all roles on dashboard and center",
+   "status": "PASS",
+   "ms": 15637,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": []
+  },
+  {
+   "id": "NT-RR-14",
+   "suite": "roles-responsive",
+   "title": "Mobile 375: bell panel opens, fits, and closes with Escape",
+   "status": "PASS",
+   "ms": 2214,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-14-mobile-bell.png"
+   ]
+  },
+  {
+   "id": "NT-RR-15",
+   "suite": "roles-responsive",
+   "title": "Mobile 375: center preferences modal fits and closes",
+   "status": "PASS",
+   "ms": 2793,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-15-mobile-prefs.png"
+   ]
+  },
+  {
+   "id": "NT-RR-16",
+   "suite": "roles-responsive",
+   "title": "Dark mode bell and center keep readable contrast",
+   "status": "PASS",
+   "ms": 4554,
+   "error": null,
+   "severity": null,
+   "note": null,
+   "evidence": [
+    "screens/rr-16-dark-contrast.png"
+   ]
+  }
+ ]
+}

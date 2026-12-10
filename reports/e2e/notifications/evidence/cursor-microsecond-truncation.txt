@@ -1,0 +1,37 @@
+# Evidence — cursor skips same-millisecond rows (microsecond truncation)
+
+Captured 2026-12-10 ~02:30 IST, API :8081.
+
+The earlier NT-API-05 defect (String(Date) -> second precision) is fixed. A residual
+precision bug remains: Postgres stores timestamps with MICROSECOND precision, the
+cursor is built from a JS Date (MILLISECOND precision) so the bound is truncated
+down by up to 999us and rows created in the same millisecond with higher
+microseconds are skipped.
+
+Repro (deterministic, no races):
+1. insert 45 notifications for one user in ONE SQL statement (same created value):
+   insert into notifications (organization_id,user_id,type,title,created)
+   select org, uid, 'SYSTEM', 'batch-'||g, now() from generate_series(1,45) g;
+2. GET /api/notifications?limit=20 (EMPLOYEE)
+   -> 20 rows, total 45, hasMore true, nextCursor=<base64>
+3. GET /api/notifications?limit=20&cursor=<nextCursor>
+   -> 200 { data: [], page: { hasMore:false, nextCursor:null }, total: 45 }
+
+The remaining 25 rows share the exact same created value
+(e.g. 2026-12-10 02:24:15.154167+05:30). The cursor's timestamptz is
+2026-12-10T02:24:15.154Z (truncated at ms), so every remaining row has
+created > cursor.createdAt and the row comparison (created,id) < (cursor) is
+false for all of them.
+
+UI impact: Notification Center / admin log "Load more" silently stops early when a
+burst of notifications lands with identical timestamps - announcement fan-out and
+bulk sends insert many rows in one transaction. Observed in the center page:
+20 + 7 rows instead of 20 + 20 + 5 for a 45-row burst.
+
+Suggested fix: encode created at full database precision instead of via JS Date -
+return a text form with 6 fractional digits for the last row (e.g.
+to_char(created at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || 'Z') and pass
+that literal into the timestamptz cursor predicate; decodeCursor must accept
+6-digit fractional seconds.
+
+Tests capturing this: NT-CTR-22 (browser Load more with a burst).

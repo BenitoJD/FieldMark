@@ -1,0 +1,49 @@
+{
+ "suite": "notif-a11y",
+ "startedAt": "2026-12-10T03:41:15.695Z",
+ "durationMs": 30013,
+ "counts": {
+  "total": 6,
+  "pass": 6,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "A11Y-01",
+   "title": "bell: dialog semantics, aria-expanded/haspopup, live region, keyboard open/Escape, axe clean",
+   "status": "PASS",
+   "ms": 3319
+  },
+  {
+   "id": "A11Y-02",
+   "title": "preferences modal: role/aria-modal/labelledby, focus trap, Escape+restore, axe, control target sizes",
+   "status": "PASS",
+   "ms": 3233
+  },
+  {
+   "id": "A11Y-03",
+   "title": "center page: single h1, tablist keyboard, accessible row names, live region, axe, target sizes",
+   "status": "PASS",
+   "ms": 4369
+  },
+  {
+   "id": "A11Y-04",
+   "title": "admin send modal: dialog semantics, focus trap, labels/required, Escape+restore, axe",
+   "status": "PASS",
+   "ms": 4479
+  },
+  {
+   "id": "A11Y-05",
+   "title": "375px + dark mode: bell/center/prefs/send no overflow, toasts reachable, screenshots",
+   "status": "PASS",
+   "ms": 9917
+  },
+  {
+   "id": "A11Y-06",
+   "title": "keyboard-only journey: login → bell → panel → center → mark read → prefs, no dead ends",
+   "status": "PASS",
+   "ms": 4255
+  }
+ ],
+ "a11yFindings": []
+}

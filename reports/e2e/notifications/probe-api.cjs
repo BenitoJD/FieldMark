@@ -1,0 +1,44 @@
+const L = require('./lib.cjs');
+(async () => {
+  const P = L.PREFIX;
+  const j = (r) => r.status + ' ' + JSON.stringify(r.body).slice(0, 300);
+  console.log('list', j(await L.api('/api/notifications', { as: 'EMPLOYEE' })));
+  console.log('unread', j(await L.api('/api/notifications/unread-count', { as: 'EMPLOYEE' })));
+  console.log('counts', j(await L.api('/api/notifications/counts', { as: 'EMPLOYEE' })));
+  console.log('stats', j(await L.api('/api/notifications/stats', { as: 'ADMIN' })));
+  console.log('prefs', j(await L.api('/api/notifications/preferences', { as: 'EMPLOYEE' })));
+  console.log('alias', j(await L.api('/api/settings/user-prefs/notification', { as: 'EMPLOYEE' })));
+  console.log('limit0', j(await L.api('/api/notifications?limit=0', { as: 'EMPLOYEE' })));
+  console.log('limit101', j(await L.api('/api/notifications?limit=101', { as: 'EMPLOYEE' })));
+  console.log('limitabc', j(await L.api('/api/notifications?limit=abc', { as: 'EMPLOYEE' })));
+  console.log('badcursor', j(await L.api('/api/notifications?cursor=garbage', { as: 'EMPLOYEE' })));
+  console.log('badtype', j(await L.api('/api/notifications?type=BOGUS', { as: 'EMPLOYEE' })));
+  console.log('q101', j(await L.api('/api/notifications?q=' + 'x'.repeat(101), { as: 'EMPLOYEE' })));
+  console.log('all1emp', j(await L.api('/api/notifications?all=1', { as: 'EMPLOYEE' })));
+  console.log('statsemp', j(await L.api('/api/notifications/stats', { as: 'EMPLOYEE' })));
+  const uid = L.userId('EMPLOYEE');
+  const mk = (title, extra) => L.api('/api/notifications', { method: 'POST', as: 'ADMIN', body: Object.assign({ user_id: uid, type: 'SYSTEM', title }, extra || {}) });
+  console.log('send', j(await mk(P + 'probe-send-' + Date.now())));
+  console.log('unknown recipient', j(await L.api('/api/notifications', { method: 'POST', as: 'ADMIN', body: { user_id: '00000000-0000-4000-8000-000000000000', type: 'SYSTEM', title: P + 'probe-unknown' } })));
+  console.log('bad type', j(await mk(P + 'probe-badtype', { type: 'BOGUS' })));
+  console.log('bad priority', j(await mk(P + 'probe-badprio', { priority: 'CRITICAL' })));
+  console.log('missing title', j(await L.api('/api/notifications', { method: 'POST', as: 'ADMIN', body: { user_id: uid, type: 'SYSTEM' } })));
+  console.log('title 201', j(await mk('T'.repeat(201))));
+  console.log('msg 4001', j(await mk(P + 'probe-msg', { message: 'm'.repeat(4001) })));
+  for (const url of ['javascript:alert(1)', 'https://evil.example/x', '../etc/passwd', '/dashboard', 'dashboard', 'notifications', '#/notifications', 'not-real-page']) {
+    console.log('action_url ' + JSON.stringify(url), j(await mk(P + 'probe-url-' + Math.random().toString(36).slice(2, 6), { action_url: url })));
+  }
+  const created = await mk(P + 'probe-patch-' + Date.now());
+  console.log('patch read', j(await L.api('/api/notifications/' + created.body.data.id, { method: 'PATCH', as: 'EMPLOYEE', body: { is_read: true } })));
+  console.log('patch empty', j(await L.api('/api/notifications/' + created.body.data.id, { method: 'PATCH', as: 'EMPLOYEE', body: {} })));
+  console.log('patch bad', j(await L.api('/api/notifications/' + created.body.data.id, { method: 'PATCH', as: 'EMPLOYEE', body: { is_read: 'yes' } })));
+  console.log('patch unknown', j(await L.api('/api/notifications/00000000-0000-4000-8000-000000000000', { method: 'PATCH', as: 'EMPLOYEE', body: { is_read: true } })));
+  console.log('patch nonuuid', j(await L.api('/api/notifications/abc', { method: 'PATCH', as: 'EMPLOYEE', body: { is_read: true } })));
+  console.log('readall', j(await L.api('/api/notifications/read-all', { method: 'POST', as: 'EMPLOYEE' })));
+  console.log('bulk unknown', j(await L.api('/api/notifications/bulk', { method: 'POST', as: 'ADMIN', body: { userIds: [uid, '00000000-0000-4000-8000-000000000000'], type: 'SYSTEM', title: P + 'probe-bulk-unknown' } })));
+  console.log('bulk empty', j(await L.api('/api/notifications/bulk', { method: 'POST', as: 'ADMIN', body: { userIds: [], type: 'SYSTEM', title: P + 'probe-bulk-empty' } })));
+  console.log('bulk 501', j(await L.api('/api/notifications/bulk', { method: 'POST', as: 'ADMIN', body: { userIds: Array(501).fill(uid), type: 'SYSTEM', title: P + 'probe-bulk-501' } })));
+  console.log('delete scope invalid', j(await L.api('/api/notifications?scope=bogus', { method: 'DELETE', as: 'ADMIN' })));
+  console.log('recipientId bad', j(await L.api('/api/notifications?all=1&recipientId=abc', { as: 'ADMIN' })));
+  console.log('cleanup', JSON.stringify(L.cleanupPrefix()));
+})().catch(e => { console.error('PROBE FAIL', e); process.exit(1); });

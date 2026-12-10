@@ -123,13 +123,13 @@ export const DEFAULT_REVIEW_CONFIG: OrgReviewConfig = {
 
 export const DEFAULT_NOTIFICATION_CONFIG: OrgNotificationConfig = {
   enabledTypes: ['ANNOUNCEMENT', 'LEAVE', 'ATTENDANCE', 'REVIEW', 'SYSTEM'],
-  digestFrequency: 'IMMEDIATE',
   quietHours: null,
 };
 
 export const DEFAULT_USER_NOTIFICATION_PREFS: UserNotificationPreferences = {
   mutedTypes: [],
-  emailDigestFrequency: 'IMMEDIATE',
+  quietHours: null,
+  toasts: true,
 };
 
 export const TIMEZONE_OPTIONS = [

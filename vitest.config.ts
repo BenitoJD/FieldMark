@@ -9,6 +9,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     globals: true,
     pool: 'threads',
+    // Server unit tests run under vitest.server.config.ts (node environment).
+    exclude: ['**/node_modules/**', 'server/**'],
   },
   resolve: {
     alias: {

@@ -1,0 +1,24 @@
+{
+ "counts": {
+  "total": 3,
+  "pass": 3,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "CR-01",
+   "status": "PASS",
+   "detail": "attendance-reminder:d1e0c68d-bbf0-46f5-9ef9-d0f600ead67b:2026-12-10"
+  },
+  {
+   "id": "CR-02",
+   "status": "PASS",
+   "detail": "still 1"
+  },
+  {
+   "id": "CR-03",
+   "status": "PASS",
+   "detail": "gated off"
+  }
+ ]
+}

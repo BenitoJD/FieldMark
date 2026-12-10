@@ -1,0 +1,32 @@
+# Evidence — mutedTypes breaks inbox reads (API)
+
+Captured: 2026-12-10 ~01:41 IST against API http://127.0.0.1:8081 (fieldmark_e2e).
+
+Repro (employee = arjun@gw.demo):
+1. PUT /api/notifications/preferences
+   body: {"mutedTypes":["LEAVE"],"quietHours":null,"toasts":true}
+   -> 200 {"prefs":{"mutedTypes":["LEAVE"],...}}
+2. GET /api/notifications
+   -> 400 {"error":"Invalid identifier or date format"}
+3. GET /api/notifications/unread-count
+   -> 400 {"error":"Invalid identifier or date format"}
+4. GET /api/notifications/counts
+   -> 400 {"error":"Invalid identifier or date format"}
+5. PUT prefs {"mutedTypes":[]} -> 200
+6. GET /api/notifications -> 200 again.
+
+Additional: GET /api/notifications?include_muted=1 while muted -> same 400.
+Reproduced twice (probe-api2.cjs, probe-api3.cjs transcripts).
+Admin all=1 (no muted filtering) still 200.
+
+Expected per docs/NOTIFICATIONS.md §2 "Muting (per user, enforced at read time)":
+muted types hidden from list/unread/counts, rows still stored, include_muted=1 shows them.
+
+Actual: any non-empty mutedTypes makes every visible-inbox read endpoint fail 400
+with a raw backend-style validation message. The user's whole inbox/unread badge /
+counts / center page break as soon as one type is muted.
+
+Hypothesis: muted filter SQL binds a JS array (e.g. 'type <> all($n)' / dynamic IN)
+in a form node-postgres encodes as a Postgres array literal incompatible with the
+notifications.type column, raising 22P02; the central error mapper turns it into a
+400 "Invalid identifier or date format" (same class as previously reported B-02).

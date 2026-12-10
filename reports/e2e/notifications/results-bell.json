@@ -1,0 +1,230 @@
+{
+ "suite": "bell",
+ "title": "Notification bell (header)",
+ "spec": "bell",
+ "startedAt": "2026-12-10T03:52:13.065Z",
+ "durationMs": 66587,
+ "counts": {
+  "total": 17,
+  "pass": 17,
+  "fail": 0,
+  "skip": 0
+ },
+ "results": [
+  {
+   "id": "NT-BELL-01",
+   "title": "Bell badge and aria-label match the API unread count",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 51,
+   "evidence": [
+    "screens/bell-01-badge.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "{\"aria\":\"Notifications, 3 unread\",\"unread\":3,\"badgeText\":\"3\",\"badge\":3}"
+  },
+  {
+   "id": "NT-BELL-02",
+   "title": "Panel opens as a labelled dialog with recent rows and footer actions",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 613,
+   "evidence": [
+    "screens/bell-02-panel.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-03",
+   "title": "Panel shows at most 8 recent notifications, newest first",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 2173,
+   "evidence": [
+    "screens/bell-03-recent-cap.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-04",
+   "title": "Activating a row marks it read and deep-links to its action_url",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 1599,
+   "evidence": [
+    "screens/bell-04-activate.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-05",
+   "title": "Row toggle read action updates badge and DB without navigation",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 1593,
+   "evidence": [
+    "screens/bell-05-toggle-read.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-06",
+   "title": "Mark all read clears badge, API count, and DB read state",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 3012,
+   "evidence": [
+    "screens/bell-06-mark-all.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-07",
+   "title": "Escape closes the panel and restores focus to the bell",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 723,
+   "evidence": [
+    "screens/bell-07-escape.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-08",
+   "title": "Keyboard: ArrowDown opens panel, Tab stays in dialog, Escape closes",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 403,
+   "evidence": [
+    "screens/bell-08-keyboard.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-09",
+   "title": "Empty state: no notifications shows caught-up message and no badge",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 2874,
+   "evidence": [
+    "screens/bell-09-empty.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-10",
+   "title": "Error state: failed list shows error + Retry, retry recovers",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 3732,
+   "evidence": [
+    "screens/bell-10-error.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-11",
+   "title": "Preferences modal opens from the bell and closes with Escape",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 33197,
+   "evidence": [
+    "screens/bell-11-prefs-modal.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-12",
+   "title": "View all notifications navigates to the Notification Center",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 2839,
+   "evidence": [
+    "screens/bell-12-view-all.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-13",
+   "title": "Admin bell offers Manage notifications link; employee bell does not",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 3662,
+   "evidence": [
+    "screens/bell-13-admin-link.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-14",
+   "title": "Badge caps at 99+ while aria-label keeps the exact unread count",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 2178,
+   "evidence": [
+    "screens/bell-14-99plus.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-15",
+   "title": "Clicking outside closes the panel",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 789,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-16",
+   "title": "Bell exposes an aria-live unread announcement for screen readers",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 2,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-BELL-17",
+   "title": "No console/page/HTTP errors on the dashboard with notifications",
+   "suite": "bell",
+   "status": "PASS",
+   "ms": 1778,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  }
+ ]
+}

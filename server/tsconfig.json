@@ -12,5 +12,7 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  // Unit tests run through vitest (esbuild) and are never shipped in the image.
+  "exclude": ["src/**/*.test.ts"]
 }

@@ -1,0 +1,333 @@
+{
+ "startedAt": "2026-12-10T03:22:11.969Z",
+ "roles": {
+  "ADMIN": {
+   "routes": {
+    "dashboard": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Grace Wood Admin |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days | ",
+     "newErrors": []
+    },
+    "profile": {
+     "hash": "#/profile",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    },
+    "employees": {
+     "hash": "#/employees",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Organization Directory |  | Managing 16 personnel accounts. |  | DEPTS | CSV | PDF | PROVISION NEW USER | Grace Wood Admin |  | HR MANAG",
+     "newErrors": []
+    },
+    "attendance": {
+     "hash": "#/attendance",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "attendance-logs": {
+     "hash": "#/attendance-logs",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "overtime": {
+     "hash": "#/overtime",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Overtime |  | Extra hours derived from attendance, approved by ADMIN/HR. |  | EXPORT CSV |  | 6 overtime entries need approval. | ",
+     "newErrors": []
+    },
+    "leave": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Grace Wood Admin |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days | ",
+     "newErrors": []
+    },
+    "announcements": {
+     "hash": "#/announcements",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Announcements |  | 0 announcements |  | NEW |  | No announcements yet |  | Create one to get started",
+     "newErrors": []
+    },
+    "notifications": {
+     "hash": "#/notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notifications updated. | Notifications |  | Your inbox |  | Preferences | Mark all read | All | Unread | Select | All types | Announcement",
+     "newErrors": []
+    },
+    "admin-notifications": {
+     "hash": "#/admin-notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notification log updated. | Manage Notifications |  | Organisation-wide delivery log, stats and manual sends |  | Clear all | Se",
+     "newErrors": []
+    },
+    "audit": {
+     "hash": "#/audit",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Audit Trail |  | Every recorded change and security event in your organization — read-only. |  | Refresh | Export CSV | FILTERS | ",
+     "newErrors": []
+    },
+    "performance-review": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Grace Wood Admin |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days | ",
+     "newErrors": []
+    },
+    "reports": {
+     "hash": "#/reports",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Audit & Reports |  | Employee attendance summary & detailed record extraction |  | PERIOD |  | THIS WEEK | THIS MONTH | THIS YEAR | LA",
+     "newErrors": []
+    },
+    "organization": {
+     "hash": "#/organization",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Organization & Setup |  | Core structural and policy configurations |  | STRUCTURE |  | STRUCTURE | TEAMS | PLACEMENT | SHIFTS |  | POLICI",
+     "newErrors": []
+    },
+    "settings": {
+     "hash": "#/settings",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    }
+   },
+   "errors": [],
+   "prefsOverflow": 0
+  },
+  "HR": {
+   "routes": {
+    "dashboard": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Priya Sharma |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEA",
+     "newErrors": []
+    },
+    "profile": {
+     "hash": "#/profile",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    },
+    "employees": {
+     "hash": "#/employees",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Organization Directory |  | Managing 16 personnel accounts. |  | DEPTS | CSV | PDF | PROVISION NEW USER | Grace Wood Admin |  | HR MANAG",
+     "newErrors": []
+    },
+    "attendance": {
+     "hash": "#/attendance",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "attendance-logs": {
+     "hash": "#/attendance-logs",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "overtime": {
+     "hash": "#/overtime",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Overtime |  | Extra hours derived from attendance, approved by ADMIN/HR. |  | EXPORT CSV |  | 6 overtime entries need approval. | ",
+     "newErrors": []
+    },
+    "leave": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Priya Sharma |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEA",
+     "newErrors": []
+    },
+    "announcements": {
+     "hash": "#/announcements",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Announcements |  | 0 announcements |  | NEW |  | No announcements yet |  | Create one to get started",
+     "newErrors": []
+    },
+    "notifications": {
+     "hash": "#/notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notifications updated. | Notifications |  | Your inbox |  | Preferences | Mark all read | All | Unread | Select | All types | Announcement",
+     "newErrors": []
+    },
+    "admin-notifications": {
+     "hash": "#/admin-notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notification log updated. | Manage Notifications |  | Organisation-wide delivery log, stats and manual sends |  | Clear all | Se",
+     "newErrors": []
+    },
+    "audit": {
+     "hash": "#/audit",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Audit Trail |  | Every recorded change and security event in your organization — read-only. |  | Refresh | Export CSV | FILTERS | ",
+     "newErrors": []
+    },
+    "performance-review": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Priya Sharma |  | HR Manager • Human Resources |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEA",
+     "newErrors": []
+    },
+    "reports": {
+     "hash": "#/reports",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Audit & Reports |  | Employee attendance summary & detailed record extraction |  | PERIOD |  | THIS WEEK | THIS MONTH | THIS YEAR | LA",
+     "newErrors": []
+    },
+    "organization": {
+     "hash": "#/organization",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Organization & Setup |  | Core structural and policy configurations |  | STRUCTURE |  | STRUCTURE | TEAMS | PLACEMENT | SHIFTS |  | POLICI",
+     "newErrors": []
+    },
+    "settings": {
+     "hash": "#/settings",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    }
+   },
+   "errors": []
+  },
+  "MANAGER": {
+   "routes": {
+    "dashboard": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "profile": {
+     "hash": "#/profile",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    },
+    "employees": {
+     "hash": "#/employees",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Team & Reports |  | Viewing 0 members within your scope. |  | NO MATCHING PERSONNEL FOUND.",
+     "newErrors": []
+    },
+    "attendance": {
+     "hash": "#/attendance",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "attendance-logs": {
+     "hash": "#/attendance-logs",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "overtime": {
+     "hash": "#/overtime",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Overtime |  | Extra hours derived from attendance, approved by ADMIN/HR. |  | EXPORT CSV | THIS WEEK | THIS MONTH | LAST MONTH | THI",
+     "newErrors": []
+    },
+    "leave": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "announcements": {
+     "hash": "#/announcements",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Announcements |  | 0 announcements |  | No announcements yet |  | Create one to get started",
+     "newErrors": []
+    },
+    "notifications": {
+     "hash": "#/notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notifications updated. | Notifications |  | Your inbox |  | Preferences | Mark all read | All | Unread | Select | All types | Announcement",
+     "newErrors": []
+    },
+    "admin-notifications": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "audit": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "performance-review": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "reports": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "organization": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    },
+    "settings": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Deepa Iyer |  | Design Lead • Design |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE USED |  | N",
+     "newErrors": []
+    }
+   },
+   "errors": []
+  },
+  "EMPLOYEE": {
+   "routes": {
+    "dashboard": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "profile": {
+     "hash": "#/profile",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | System & Profile |  | Manage preferences, appearance, and personal data |  | Appearance |  | Choose your preferred display mode | ",
+     "newErrors": []
+    },
+    "employees": {
+     "hash": "#/employees",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Teammates |  | Viewing 0 members within your scope. |  | NO MATCHING PERSONNEL FOUND.",
+     "newErrors": []
+    },
+    "attendance": {
+     "hash": "#/attendance",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "attendance-logs": {
+     "hash": "#/attendance-logs",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | My Attendance History |  | Your consolidated workday records |  | LATEST |  | NO MATCHING LOGS FOUND.",
+     "newErrors": []
+    },
+    "overtime": {
+     "hash": "#/overtime",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Overtime |  | Extra hours derived from attendance, approved by ADMIN/HR. |  | EXPORT CSV | THIS WEEK | THIS MONTH | LAST MONTH | THI",
+     "newErrors": []
+    },
+    "leave": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "announcements": {
+     "hash": "#/announcements",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Announcements |  | 0 announcements |  | No announcements yet |  | Create one to get started",
+     "newErrors": []
+    },
+    "notifications": {
+     "hash": "#/notifications",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications | Notifications updated. | Notifications |  | Your inbox |  | Preferences | Mark all read | All | Unread | Select | All types | Announcement",
+     "newErrors": []
+    },
+    "admin-notifications": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "audit": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "performance-review": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "reports": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | No unread notifications |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE U",
+     "newErrors": []
+    },
+    "organization": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | 2 unread notifications | 2 |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE ",
+     "newErrors": []
+    },
+    "settings": {
+     "hash": "#/dashboard",
+     "main": "GRACE WOOD INDUSTRY | 2 unread notifications | 2 |  | GRACE WOOD INDUSTRY |  | Arjun Patel |  | CNC Operator • Operations |  | CLIENT SITE | WORKSHOP | Dashboard summary | 0 Days |  | LEAVE ",
+     "newErrors": []
+    }
+   },
+   "errors": [],
+   "centerOverflow": 0
+  }
+ },
+ "issues": [],
+ "mobile": {
+  "overflow": 0,
+  "errors": []
+ },
+ "finishedAt": "2026-12-10T03:23:35.360Z"
+}

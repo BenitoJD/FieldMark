@@ -1,0 +1,256 @@
+{
+ "suite": "admin",
+ "title": "Admin notification console",
+ "spec": "admin",
+ "startedAt": "2026-12-10T03:54:15.638Z",
+ "durationMs": 50885,
+ "counts": {
+  "total": 19,
+  "pass": 19,
+  "fail": 0,
+  "skip": 0
+ },
+ "results": [
+  {
+   "id": "NT-ADM-01",
+   "title": "Role guard: EMPLOYEE and MANAGER cannot open the admin console",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 7155,
+   "evidence": [
+    "screens/adm-01-role-guard.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-02",
+   "title": "Header and stats cards match the API stats",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 46,
+   "evidence": [
+    "screens/adm-02-stats.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "[\"TOTAL 3\",\"UNREAD 2\",\"TODAY 3\",\"RECIPIENTS 2\"]"
+  },
+  {
+   "id": "NT-ADM-03",
+   "title": "Delivery log shows organisation rows with recipient identity and read state",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 37,
+   "evidence": [
+    "screens/adm-03-delivery-log.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-04",
+   "title": "Search filters the org log and Clear search restores it",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 2487,
+   "evidence": [
+    "screens/adm-04-search.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-05",
+   "title": "Type filter and Unread-only toggle narrow the log",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 5649,
+   "evidence": [
+    "screens/adm-05-filters.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-06",
+   "title": "Refresh control reloads the log without errors",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 1546,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-07",
+   "title": "Send modal exposes recipient modes, fields, priorities and recipient count",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 154,
+   "evidence": [
+    "screens/adm-07-send-modal.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-08",
+   "title": "Send to ALL users: delivered count, DB fan-out, toast and log refresh",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 224,
+   "evidence": [
+    "screens/adm-08-send-all.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-09",
+   "title": "Send BY_ROLE: only selected role receives, delivered count matches",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 344,
+   "evidence": [
+    "screens/adm-09-send-role.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-10",
+   "title": "Send SPECIFIC user with URGENT priority and action link",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 664,
+   "evidence": [
+    "screens/adm-10-send-specific.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-11",
+   "title": "Send validation: no title / no recipients produce inline errors and no request",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 2252,
+   "evidence": [
+    "screens/adm-11-validation.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-12",
+   "title": "Send failure surfaces an error alert and keeps the modal open",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 2220,
+   "evidence": [
+    "screens/adm-12-send-failure.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-13",
+   "title": "Delete one log row: cancel keeps, confirm removes from DB and toast",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 2777,
+   "evidence": [
+    "screens/adm-13-delete-one.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-14",
+   "title": "Clear all: cancel keeps rows; confirm deletes whole organisation log",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 2567,
+   "evidence": [
+    "screens/adm-14-clear-all.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-15",
+   "title": "Log load error shows error + Retry and recovers",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 4820,
+   "evidence": [
+    "screens/adm-15-error.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-16",
+   "title": "Log pagination: Load more appends rows and End of log is terminal",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 1562,
+   "evidence": [
+    "screens/adm-16-pagination.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-17",
+   "title": "HR can use the console and send a notification",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 3920,
+   "evidence": [
+    "screens/adm-17-hr-send.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-18",
+   "title": "Console is clean: no console/page/HTTP errors on load and filter use",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 4289,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-ADM-19",
+   "title": "Console aria-live region announces sends and deletes",
+   "suite": "admin",
+   "status": "PASS",
+   "ms": 3,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": "live=\"No unread notifications\""
+  }
+ ]
+}

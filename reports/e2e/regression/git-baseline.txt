@@ -1,0 +1,170 @@
+48eddce856df4a237766103be12081f9a5d2ba69
+Thu Dec 10 01:32:28 IST 2026
+ M .dockerignore
+ M .env.example
+ M .github/workflows/release.yml
+ M .gitignore
+ M Dockerfile
+ M README.md
+ M android/app/build.gradle
+ M android/app/src/main/AndroidManifest.xml
+ M android/app/src/main/java/com/gracewood/industry/MainActivity.java
+ M deploy/docker-compose.prod.yml
+ M docker-compose.yml
+ M docs/production/ENVIRONMENT.md
+ M package.json
+ M server/src/env.ts
+ M server/src/index.ts
+ M src/App.tsx
+ M src/components/PWAUpdateBanner.tsx
+ M src/components/attendance/DualCameraFeed.tsx
+ M src/hooks/useServiceWorker.ts
+ M src/pages/Settings.tsx
+ M src/sw.ts
+ M vite.config.ts
+?? android/app/src/main/java/com/gracewood/industry/updates/
+?? android/signing-cert.sha256
+?? docs/NOTIFICATIONS.md
+?? docs/UPDATES.md
+?? releases/
+?? reports/apk/
+?? reports/e2e/TEST-REPORT.md
+?? reports/e2e/api/
+?? reports/e2e/explore.cjs
+?? reports/e2e/flows/attendance/REPORT.md
+?? reports/e2e/flows/attendance/RESULTS.before-fix.json
+?? reports/e2e/flows/attendance/RESULTS.json
+?? reports/e2e/flows/attendance/RESULTS.run1-prescribed-stack.json
+?? reports/e2e/flows/attendance/downloads/
+?? reports/e2e/flows/attendance/evidence/
+?? reports/e2e/flows/attendance/lib-att.cjs
+?? reports/e2e/flows/attendance/results-detailed.before-fix.json
+?? reports/e2e/flows/attendance/results-detailed.json
+?? reports/e2e/flows/attendance/results-detailed.run1-prescribed-stack.json
+?? reports/e2e/flows/attendance/run-all.cjs
+?? reports/e2e/flows/attendance/screens/
+?? reports/e2e/flows/attendance/spec-attendance.cjs
+?? reports/e2e/flows/attendance/spec-audit.cjs
+?? reports/e2e/flows/attendance/spec-reports.cjs
+?? reports/e2e/flows/attendance/vite.e2e.config.ts
+?? reports/e2e/flows/people/REPORT.md
+?? reports/e2e/flows/people/RESULTS.before-fix.json
+?? reports/e2e/flows/people/RESULTS.json
+?? reports/e2e/flows/people/debug-hr.cjs
+?? reports/e2e/flows/people/debug-lv46.cjs
+?? reports/e2e/flows/people/debug-notif.cjs
+?? reports/e2e/flows/people/debug-nt14.cjs
+?? reports/e2e/flows/people/debug-prefs.cjs
+?? reports/e2e/flows/people/debug-rv04.cjs
+?? reports/e2e/flows/people/explore.cjs
+?? reports/e2e/flows/people/finalize.cjs
+?? reports/e2e/flows/people/helpers.cjs
+?? reports/e2e/flows/people/lib.cjs
+?? reports/e2e/flows/people/results-announcements.before-fix.json
+?? reports/e2e/flows/people/results-announcements.json
+?? reports/e2e/flows/people/results-announcements.postfix-unpatched.json
+?? reports/e2e/flows/people/results-leave.before-fix.json
+?? reports/e2e/flows/people/results-leave.isolated-rerun-crash.json
+?? reports/e2e/flows/people/results-leave.json
+?? reports/e2e/flows/people/results-notifications.before-fix.json
+?? reports/e2e/flows/people/results-notifications.json
+?? reports/e2e/flows/people/results-notifications.postfix-unpatched.json
+?? reports/e2e/flows/people/results-reviews.before-fix.json
+?? reports/e2e/flows/people/results-reviews.json
+?? reports/e2e/flows/people/results-reviews.postfix-unpatched.json
+?? reports/e2e/flows/people/screens/
+?? reports/e2e/flows/people/spec-announcements.cjs
+?? reports/e2e/flows/people/spec-leave.cjs
+?? reports/e2e/flows/people/spec-notifications.cjs
+?? reports/e2e/flows/people/spec-reviews.cjs
+?? reports/e2e/flows/people/ui-map.json
+?? reports/e2e/flows/people/verify-selfapprove.cjs
+?? reports/e2e/lib.cjs
+?? reports/e2e/probe-an17b.cjs
+?? reports/e2e/probe-an17d.cjs
+?? reports/e2e/probe-card.cjs
+?? reports/e2e/probe-dashbuttons.cjs
+?? reports/e2e/probe-login-buttons.cjs
+?? reports/e2e/probe-maint.cjs
+?? reports/e2e/probe-provision.cjs
+?? reports/e2e/probe-shift.cjs
+?? reports/e2e/probe-shift2.cjs
+?? reports/e2e/probe-toast.cjs
+?? reports/e2e/prod/
+?? reports/e2e/regression/
+?? reports/e2e/results-audit-reports-partial.json
+?? reports/e2e/results-audit-reports.json
+?? reports/e2e/results-auth.json
+?? reports/e2e/results-controls-release-admin.json
+?? reports/e2e/results-controls-roles.json
+?? reports/e2e/results-controls.json
+?? reports/e2e/results-employees.json
+?? reports/e2e/results-global.json
+?? reports/e2e/results-organization.json
+?? reports/e2e/results-prod-controls-employee.json
+?? reports/e2e/results-prod-controls-hr-manager.json
+?? reports/e2e/results-settings.json
+?? reports/e2e/screens/
+?? reports/e2e/spec-audit-reports.cjs
+?? reports/e2e/spec-auth.cjs
+?? reports/e2e/spec-controls.cjs
+?? reports/e2e/spec-employees.cjs
+?? reports/e2e/spec-global.cjs
+?? reports/e2e/spec-organization.cjs
+?? reports/e2e/spec-settings.cjs
+?? reports/e2e/ui-audit/
+?? reports/e2e/verify-empty-config.cjs
+?? reports/e2e/verify-fresh-slate.cjs
+?? reports/fixes/a11y-modal/before-modal-evidence.json
+?? reports/fixes/a11y-modal/probe-modals.cjs
+?? reports/fixes/a11y-modal/probe-sweep.cjs
+?? reports/fixes/a11y-modal/results-modals.json
+?? reports/fixes/a11y-modal/results-sweep.json
+?? reports/fixes/a11y-modal/screens/
+?? reports/fixes/a11y-shell/probe.cjs
+?? reports/fixes/a11y-shell/results-after.json
+?? reports/fixes/a11y-shell/screens/
+?? reports/fixes/audit/api-integration.mjs
+?? reports/fixes/audit/browser-audit.cjs
+?? reports/fixes/audit/diag-regressions.cjs
+?? reports/fixes/audit/evidence/
+?? reports/fixes/audit/lib.mjs
+?? reports/fixes/audit/prod-audit-trail.png
+?? reports/fixes/audit/prod-live-verification.json
+?? reports/fixes/audit/results-api.json
+?? reports/fixes/audit/results-browser.json
+?? reports/fixes/audit/results-idempotency.json
+?? reports/fixes/audit/results-retention.json
+?? reports/fixes/audit/retention-check.mts
+?? reports/fixes/audit/screens/
+?? reports/fixes/audit/seed-demo-regression.cjs
+?? reports/fixes/audit/verify-audit-feature.cjs
+?? reports/fixes/audit/verify-audit-page.png
+?? reports/fixes/audit/verify-local.json
+?? reports/fixes/client/RESULTS.json
+?? reports/fixes/client/downloads/
+?? reports/fixes/client/evidence/
+?? reports/fixes/client/lib.cjs
+?? reports/fixes/client/screens/
+?? reports/fixes/client/verify.cjs
+?? reports/fixes/client/vite.test.config.ts
+?? reports/fixes/server/after-evidence.json
+?? reports/fixes/server/before-evidence.json
+?? reports/fixes/server/before-probe.mjs
+?? reports/fixes/server/verify.mjs
+?? scripts/bump-version.mjs
+?? scripts/publish-release.mjs
+?? server/src/notificationRules.ts
+?? server/src/releases.ts
+?? server/src/routes/app.routes.ts
+?? server/src/version.ts
+?? src/components/updates/
+?? src/context/UpdateContext.tsx
+?? src/hooks/useAppUpdate.ts
+?? src/hooks/useUpdateBlocker.ts
+?? src/services/updates/
+?? src/test/appUpdates.test.ts
+?? src/test/releaseManifestServer.test.ts
+?? src/test/updateNative.test.ts
+?? src/test/updateUi.test.tsx
+?? version.json

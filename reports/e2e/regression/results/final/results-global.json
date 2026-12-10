@@ -1,0 +1,66 @@
+{
+ "suite": "global",
+ "startedAt": "2026-12-10T03:30:38.987Z",
+ "durationMs": 75643,
+ "counts": {
+  "total": 9,
+  "pass": 9,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "G01",
+   "title": "mobile navigation drawer opens, navigates, and closes (375px)",
+   "status": "PASS",
+   "ms": 4160
+  },
+  {
+   "id": "G02",
+   "title": "no horizontal overflow at 375px across main pages",
+   "status": "PASS",
+   "ms": 17166
+  },
+  {
+   "id": "G03",
+   "title": "dark mode applies and persists across every route",
+   "status": "PASS",
+   "ms": 13975
+  },
+  {
+   "id": "G04",
+   "title": "browser back/forward navigates hash routes",
+   "status": "PASS",
+   "ms": 6434
+  },
+  {
+   "id": "G05",
+   "title": "skip link is keyboard reachable and jumps to main content",
+   "status": "PASS",
+   "ms": 2627
+  },
+  {
+   "id": "G06",
+   "title": "API failure surfaces connection banner, dismiss works",
+   "status": "PASS",
+   "ms": 5924
+  },
+  {
+   "id": "G07",
+   "title": "notification panel mark-all-read clears unread badge",
+   "status": "PASS",
+   "ms": 7585
+  },
+  {
+   "id": "G08",
+   "title": "employee sidebar excludes admin-only pages; direct links redirect",
+   "status": "PASS",
+   "ms": 6774
+  },
+  {
+   "id": "G09",
+   "title": "no console/page errors across global navigation",
+   "status": "PASS",
+   "ms": 10790
+  }
+ ]
+}

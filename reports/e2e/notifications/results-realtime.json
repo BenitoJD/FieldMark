@@ -1,0 +1,219 @@
+{
+ "suite": "realtime",
+ "title": "Live delivery & realtime UI",
+ "spec": "realtime",
+ "startedAt": "2026-12-10T03:55:06.581Z",
+ "durationMs": 59616,
+ "counts": {
+  "total": 16,
+  "pass": 16,
+  "fail": 0,
+  "skip": 0
+ },
+ "results": [
+  {
+   "id": "NT-RT-01",
+   "title": "Live notification reaches an open tab: toast, badge and bell list without reload",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 650,
+   "evidence": [
+    "screens/rt-01-live-toast.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-02",
+   "title": "Toast exposes title, message, type, View and Dismiss actions in a live region",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 41,
+   "evidence": [
+    "screens/rt-02-toast-content.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-03",
+   "title": "Toast auto-dismisses after its timeout",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 6092,
+   "evidence": [
+    "screens/rt-03-toast-dismissed.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-04",
+   "title": "Toast View action deep-links and marks the notification read",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 418,
+   "evidence": [
+    "screens/rt-04-toast-view.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-05",
+   "title": "Toast Dismiss action removes it without navigating",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 849,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-06",
+   "title": "At most three toasts stack for a burst of arrivals",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 1556,
+   "evidence": [
+    "screens/rt-06-toast-max.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-07",
+   "title": "Muted type does not toast or appear in the inbox, but the row exists",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 3488,
+   "evidence": [
+    "screens/rt-07-muted-live.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-08",
+   "title": "Toasts disabled in preferences: badge updates but no toast",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 2962,
+   "evidence": [
+    "screens/rt-08-toasts-off.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-09",
+   "title": "Quiet hours silence NORMAL toasts but URGENT still shows",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 3080,
+   "evidence": [
+    "screens/rt-09-quiet-hours.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-10",
+   "title": "A hidden document suppresses arrival toasts (runs in its own context)",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 6984,
+   "evidence": [
+    "screens/rt-10-hidden-tab.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "document.hidden=true"
+  },
+  {
+   "id": "NT-RT-11",
+   "title": "Cross-tab read propagation updates the badge without reload",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 3103,
+   "evidence": [
+    "screens/rt-11-cross-tab.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-12",
+   "title": "Multi-user isolation: live delivery only reaches the addressed user",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 3248,
+   "evidence": [
+    "screens/rt-12-isolation.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-13",
+   "title": "Reconnect after offline resyncs notifications and badge",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 3092,
+   "evidence": [
+    "screens/rt-13-reconnect.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": null
+  },
+  {
+   "id": "NT-RT-14",
+   "title": "Hovering a toast pauses its auto-dismiss timer",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 13934,
+   "evidence": [
+    "screens/rt-14-toast-pause.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "visible after 7.5s hover=true"
+  },
+  {
+   "id": "NT-RT-15",
+   "title": "Document title unread prefix updates live on arrival",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 2575,
+   "evidence": [
+    "screens/rt-15-live-title.png"
+   ],
+   "error": null,
+   "severity": null,
+   "note": "(1) Dashboard — Grace Wood Industry HR"
+  },
+  {
+   "id": "NT-RT-16",
+   "title": "No console/page/HTTP errors during realtime delivery",
+   "suite": "realtime",
+   "status": "PASS",
+   "ms": 2507,
+   "evidence": [],
+   "error": null,
+   "severity": null,
+   "note": null
+  }
+ ]
+}

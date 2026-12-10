@@ -7,6 +7,7 @@ import { ToastProvider, useToast } from './context/ToastContext';
 import MainLayout from './layouts/MainLayout';
 import SearchDialog from './components/search/SearchDialog';
 import { PWAUpdateBanner } from './components/PWAUpdateBanner';
+import { UpdateProvider } from './context/UpdateContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ConnectionBanner } from './components/common/ConnectionBanner';
 import { lazyWithReload } from './utils/lazyWithReload';
@@ -31,11 +32,14 @@ const Organization = lazyWithReload(() => import('./pages/Organization'));
 const PerformanceReview = lazyWithReload(() => import('./pages/PerformanceReview'));
 const Announcements = lazyWithReload(() => import('./pages/Announcements'));
 const AdminNotifications = lazyWithReload(() => import('./pages/AdminNotifications'));
+const Notifications = lazyWithReload(() => import('./pages/Notifications'));
 const AuditTrail = lazyWithReload(() => import('./pages/AuditTrail'));
 const DualCameraLab = lazyWithReload(() => import('./pages/DualCameraLab'));
 
 import { getCurrentRoute, navigateToRoute, replaceRoute, DeepLinkRoute } from './utils/deeplink';
 import { ConfirmHost } from './components/common/ConfirmHost';
+import { NotificationProvider } from './context/NotificationContext';
+import { setDocumentTitlePage, setDocumentTitleSignedOut } from './utils/documentTitle';
 
 const suspenseFallback = (
   <div className="h-screen w-full flex items-center justify-center bg-slate-50">
@@ -66,8 +70,7 @@ const isRouteAllowed = (path: string, role?: string): boolean => {
 
 // The app is hash-routed, so the document title never changed on navigation.
 // Keep a descriptive title per route (and restore the login title on logout).
-const APP_TITLE = 'Grace Wood Industry HR';
-const DEFAULT_DOCUMENT_TITLE = 'Grace Wood Industry HR';
+// The notification provider overlays the unread prefix: (3) Dashboard — …
 const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Dashboard',
   profile: 'My Profile',
@@ -78,7 +81,8 @@ const PAGE_TITLES: Record<string, string> = {
   overtime: 'Overtime',
   leave: 'Leave',
   announcements: 'Announcements',
-  'admin-notifications': 'Notifications',
+  notifications: 'Notifications',
+  'admin-notifications': 'Manage Notifications',
   audit: 'Audit Trail',
   'performance-review': 'Performance Reviews',
   settings: 'Settings',
@@ -94,15 +98,17 @@ const AppContent: React.FC = () => {
   const [navParams, setNavParams] = useState<any>(null);
   const [showPasswordReset, setShowPasswordReset] = useState(false);
 
-  // Descriptive document.title per route (web + AT tab labels).
+  // Descriptive document.title per route (web + AT tab labels). The unread
+  // prefix is owned by NotificationProvider via utils/documentTitle, so both
+  // writers compose instead of overwriting each other.
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
-      document.title = 'Sign In — ' + APP_TITLE;
+      setDocumentTitleSignedOut(true);
       return;
     }
-    const label = PAGE_TITLES[currentPath];
-    document.title = label ? label + ' — ' + APP_TITLE : DEFAULT_DOCUMENT_TITLE;
+    setDocumentTitleSignedOut(false);
+    setDocumentTitlePage(PAGE_TITLES[currentPath] ?? null);
   }, [user, isLoading, currentPath]);
 
   // Check URL for a password recovery redirect on mount: /?reset=1 (query)
@@ -250,6 +256,7 @@ const AppContent: React.FC = () => {
       case 'overtime': return <Overtime user={user} />;
       case 'leave': return <Leave user={user} autoOpen={navParams?.autoOpen} openLeaveId={navParams?.openLeaveId} />;
       case 'announcements': return <Announcements user={user} />;
+      case 'notifications': return <Notifications onNavigate={handleNavigate} />;
       case 'admin-notifications': return <AdminNotifications user={user} />;
       case 'audit': return <AuditTrail />;
       case 'performance-review': return <PerformanceReview user={user} />;
@@ -280,14 +287,21 @@ const AppContent: React.FC = () => {
     </ErrorBoundary>
   );
 
-  if (currentPath === 'attendance') {
-    return page;
-  }
+  // Authenticated shell. NotificationProvider owns the live stream, unread
+  // badge, preferences and toast queue for every role; it must sit inside
+  // ToastProvider (it is) so the two toast systems share a layer model.
+  const shell = currentPath === 'attendance'
+    ? page
+    : (
+      <MainLayout currentPath={currentPath} onNavigate={handleNavigate}>
+        {page}
+      </MainLayout>
+    );
 
   return (
-    <MainLayout currentPath={currentPath} onNavigate={handleNavigate}>
-      {page}
-    </MainLayout>
+    <NotificationProvider onNavigate={handleNavigate}>
+      {shell}
+    </NotificationProvider>
   );
 };
 
@@ -297,15 +311,17 @@ const App: React.FC = () => {
       <ThemeProvider>
         <ToastProvider>
           <SearchProvider>
-            <ErrorBoundary area="app">
-              <Suspense fallback={suspenseFallback}>
-                <AppContent />
-              </Suspense>
-            </ErrorBoundary>
-            <SearchDialog />
-            <PWAUpdateBanner />
-            <ConfirmHost />
-            <ConnectionBanner />
+            <UpdateProvider>
+              <ErrorBoundary area="app">
+                <Suspense fallback={suspenseFallback}>
+                  <AppContent />
+                </Suspense>
+              </ErrorBoundary>
+              <SearchDialog />
+              <PWAUpdateBanner />
+              <ConfirmHost />
+              <ConnectionBanner />
+            </UpdateProvider>
           </SearchProvider>
         </ToastProvider>
       </ThemeProvider>

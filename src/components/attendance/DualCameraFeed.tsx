@@ -17,6 +17,7 @@ import type {
   EngineStage,
 } from '../../services/dualCamera/types';
 import { CaptureModeBadge } from './CaptureModeBadge';
+import { useUpdateBlocker } from '../../hooks/useUpdateBlocker';
 
 interface Props {
   stage: EngineStage;
@@ -122,6 +123,11 @@ export const DualCameraFeed: React.FC<Props> = ({
   onOpenLab,
   children,
 }) => {
+  // A service-worker update reloads the page. That must never happen while a
+  // punch is being captured, the cameras are switching, or the pair is waiting
+  // to be reviewed/submitted.
+  useUpdateBlocker(stage === 'capturing' || stage === 'switching' || stage === 'review');
+
   const isManual = stage === 'manual' || mode === 'MANUAL';
   const isStarting = stage === 'starting';
   const isCapturing = stage === 'capturing';

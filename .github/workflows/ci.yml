@@ -46,8 +46,11 @@ jobs:
         run: npx tsc --noEmit
         working-directory: server
 
-      - name: Tests
+      - name: Client tests
         run: npx vitest run
+
+      - name: Server unit tests
+        run: npm run test:server
 
   build:
     name: Production build

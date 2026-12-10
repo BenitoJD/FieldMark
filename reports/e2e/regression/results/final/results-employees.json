@@ -1,0 +1,126 @@
+{
+ "suite": "employees",
+ "startedAt": "2026-12-10T03:16:44.941Z",
+ "durationMs": 65978,
+ "counts": {
+  "total": 19,
+  "pass": 19,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "E01",
+   "title": "directory lists all personnel with role badges",
+   "status": "PASS",
+   "ms": 1608
+  },
+  {
+   "id": "E02",
+   "title": "search by name, ID, email and designation",
+   "status": "PASS",
+   "ms": 4200
+  },
+  {
+   "id": "E03",
+   "title": "search with no matches shows empty state",
+   "status": "PASS",
+   "ms": 1452
+  },
+  {
+   "id": "E04",
+   "title": "refresh button re-renders directory without breaking",
+   "status": "PASS",
+   "ms": 1890
+  },
+  {
+   "id": "E05",
+   "title": "CSV and PDF exports download valid files",
+   "status": "PASS",
+   "ms": 850
+  },
+  {
+   "id": "E06",
+   "title": "department filter popover select/clear all and scoped export",
+   "status": "PASS",
+   "ms": 3129
+  },
+  {
+   "id": "E07",
+   "title": "employee card opens personnel profile modal and closes",
+   "status": "PASS",
+   "ms": 1197
+  },
+  {
+   "id": "E08",
+   "title": "deep-link #/employee/<id> opens profile modal",
+   "status": "PASS",
+   "ms": 3573
+  },
+  {
+   "id": "E09",
+   "title": "provision validation: empty, bad email, short password, duplicates",
+   "status": "PASS",
+   "ms": 2170
+  },
+  {
+   "id": "E10",
+   "title": "provision a new employee end-to-end",
+   "status": "PASS",
+   "ms": 30437
+  },
+  {
+   "id": "E11",
+   "title": "edit employee persists all fields and never calls update-me (P0 regression)",
+   "status": "PASS",
+   "ms": 1947
+  },
+  {
+   "id": "E12",
+   "title": "admin password reset makes new password work and old one fail",
+   "status": "PASS",
+   "ms": 1811
+  },
+  {
+   "id": "E13",
+   "title": "offboard employee revokes login, reactivate restores it",
+   "status": "PASS",
+   "ms": 381
+  },
+  {
+   "id": "E14",
+   "title": "delete requires confirmation; cancel keeps employee, confirm removes",
+   "status": "PASS",
+   "ms": 2787
+  },
+  {
+   "id": "E15",
+   "title": "self-delete is prevented for an admin (throwaway account)",
+   "status": "PASS",
+   "ms": 127
+  },
+  {
+   "id": "E16",
+   "title": "self line-manager assignment rejected",
+   "status": "PASS",
+   "ms": 4
+  },
+  {
+   "id": "E17",
+   "title": "manager sees team-only directory with no management actions",
+   "status": "PASS",
+   "ms": 3351
+  },
+  {
+   "id": "E18",
+   "title": "employee sees teammates directory without management actions",
+   "status": "PASS",
+   "ms": 3321
+  },
+  {
+   "id": "E19",
+   "title": "no unexpected console errors on directory flows",
+   "status": "PASS",
+   "ms": 0
+  }
+ ]
+}

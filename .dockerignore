@@ -49,6 +49,7 @@ skills-lock.json
 
 # Mobile / native build output (not used by the web image)
 android/
+releases/
 ios/
 capacitor.config.ts
 assets/

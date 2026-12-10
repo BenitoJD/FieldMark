@@ -1,10 +1,21 @@
+/**
+ * Organisation notification settings (ADMIN/HR).
+ *
+ * v2 semantics from docs/NOTIFICATIONS.md:
+ *  - enabledTypes gates AUTOMATIC notifications only (leave, attendance,
+ *    reviews, announcements, cron). Manual admin sends are never gated.
+ *  - quietHours is the org default users may inherit; it only suppresses
+ *    transient toasts, never inbox rows.
+ *  - Email digest settings were removed: this product sends no email.
+ */
 
-import React, { useState, useEffect } from 'react';
-import { Bell, Mail, Moon, Save, Loader2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Bell, Moon, Save, Loader2, Info, AlertCircle } from 'lucide-react';
+import { OrgNotificationConfig, NotificationType } from '../../types';
 import {
-  OrgNotificationConfig, NotificationType, EmailDigestFrequency,
-} from '../../types';
-import { DEFAULT_NOTIFICATION_CONFIG } from '../../constants';
+  normalizeOrgNotificationConfig, validateQuietHoursInput, NOTIFICATION_TYPES,
+} from '../../utils/notificationPreferences';
+import { TYPE_LABELS, TYPE_DESCRIPTIONS, TYPE_ICONS } from '../notifications/notificationMeta';
 import { useToast } from '../../context/ToastContext';
 
 interface Props {
@@ -12,90 +23,32 @@ interface Props {
   onSave: (config: OrgNotificationConfig) => Promise<void>;
 }
 
-const NOTIFICATION_TYPE_LABELS: Record<NotificationType, { label: string; description: string }> = {
-  ANNOUNCEMENT: { label: 'Announcements', description: 'Noticeboard and company-wide announcements' },
-  LEAVE: { label: 'Leave Requests', description: 'Leave submissions, approvals, and rejections' },
-  ATTENDANCE: { label: 'Attendance', description: 'Late alerts, missed check-outs' },
-  REVIEW: { label: 'Performance Reviews', description: 'Review cycle updates and assessment notifications' },
-  SYSTEM: { label: 'System', description: 'System alerts, maintenance, and admin notifications' },
-  NEW_REGISTRATION: { label: 'New Registrations', description: 'New organization sign-up alerts' },
-  UPGRADE_REQUEST: { label: 'Upgrade Requests', description: 'Organization upgrade request alerts' },
-};
-
-const DIGEST_OPTIONS: { value: EmailDigestFrequency; label: string }[] = [
-  { value: 'IMMEDIATE', label: 'Immediate' },
-  { value: 'DAILY', label: 'Daily Digest' },
-  { value: 'WEEKLY', label: 'Weekly Digest' },
-  { value: 'OFF', label: 'Off' },
-];
-
-const VALID_DIGESTS: EmailDigestFrequency[] = ['IMMEDIATE', 'DAILY', 'WEEKLY', 'OFF'];
-const VALID_TYPES = Object.keys(NOTIFICATION_TYPE_LABELS) as NotificationType[];
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-const toHHMM = (value: unknown, fallback: string): string => {
-  if (typeof value !== 'string') return fallback;
-  const trimmed = value.trim().slice(0, 5);
-  return HHMM.test(trimmed) ? trimmed : fallback;
-};
-
-/**
- * The settings row must store exactly the canonical
- * { enabledTypes, digestFrequency, quietHours: {start,end} | null } shape.
- * Older builds wrote emailDigestFrequency / quietHoursEnabled / quietHoursStart
- * / quietHoursEnd keys — normalize those on load so the UI never loses state.
- */
-export const normalizeNotificationConfig = (raw: any): OrgNotificationConfig => {
-  const source = raw && typeof raw === 'object' ? raw : {};
-  const enabledTypes: NotificationType[] = Array.isArray(source.enabledTypes)
-    ? VALID_TYPES.filter(t => source.enabledTypes.includes(t))
-    : Array.isArray(source.enabled_types)
-    ? VALID_TYPES.filter(t => source.enabled_types.includes(t))
-    : [...DEFAULT_NOTIFICATION_CONFIG.enabledTypes];
-
-  const digestFrequency: EmailDigestFrequency =
-    VALID_DIGESTS.includes(source.digestFrequency) ? source.digestFrequency
-    : VALID_DIGESTS.includes(source.emailDigestFrequency) ? source.emailDigestFrequency
-    : DEFAULT_NOTIFICATION_CONFIG.digestFrequency;
-
-  let quietHours: { start: string; end: string } | null = null;
-  if (source.quietHours && typeof source.quietHours === 'object') {
-    quietHours = {
-      start: toHHMM(source.quietHours.start, '22:00'),
-      end: toHHMM(source.quietHours.end, '07:00'),
-    };
-  } else if (source.quietHoursEnabled === true) {
-    quietHours = {
-      start: toHHMM(source.quietHoursStart, '22:00'),
-      end: toHHMM(source.quietHoursEnd, '07:00'),
-    };
-  }
-
-  return { enabledTypes, digestFrequency, quietHours };
-};
-
 export const OrgNotifications: React.FC<Props> = ({ config, onSave }) => {
   const { showToast } = useToast();
-  const [localConfig, setLocalConfig] = useState<OrgNotificationConfig>(() => normalizeNotificationConfig(config));
+  const [localConfig, setLocalConfig] = useState<OrgNotificationConfig>(() => normalizeOrgNotificationConfig(config));
   const [isSaving, setIsSaving] = useState(false);
   const [hasChanges, setHasChanges] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLocalConfig(normalizeNotificationConfig(config));
+    setLocalConfig(normalizeOrgNotificationConfig(config));
     setHasChanges(false);
+    setValidationError(null);
   }, [config]);
 
   const updateConfig = (updates: Partial<OrgNotificationConfig>) => {
-    setLocalConfig(prev => normalizeNotificationConfig({ ...prev, ...updates }));
+    setLocalConfig(prev => normalizeOrgNotificationConfig({ ...prev, ...updates }));
     setHasChanges(true);
+    setValidationError(null);
   };
 
   const toggleType = (type: NotificationType) => {
     const enabled = localConfig.enabledTypes.includes(type);
-    const next = enabled
-      ? localConfig.enabledTypes.filter(t => t !== type)
-      : [...localConfig.enabledTypes, type];
-    updateConfig({ enabledTypes: next });
+    updateConfig({
+      enabledTypes: enabled
+        ? localConfig.enabledTypes.filter(item => item !== type)
+        : [...localConfig.enabledTypes, type],
+    });
   };
 
   const toggleQuietHours = (enabled: boolean) => {
@@ -106,152 +59,200 @@ export const OrgNotifications: React.FC<Props> = ({ config, onSave }) => {
     });
   };
 
+  const updateQuietTime = (field: 'start' | 'end', value: string) => {
+    updateConfig({
+      quietHours: {
+        start: localConfig.quietHours?.start || '22:00',
+        end: localConfig.quietHours?.end || '07:00',
+        [field]: value,
+      },
+    });
+  };
+
   const handleSave = async () => {
+    if (localConfig.quietHours) {
+      const error = validateQuietHoursInput(localConfig.quietHours.start, localConfig.quietHours.end);
+      if (error) {
+        setValidationError(error);
+        return;
+      }
+    }
     setIsSaving(true);
     try {
-      // Send the canonical shape only — never the legacy UI-only keys.
-      const payload: OrgNotificationConfig = {
+      // Canonical v2 shape only — no email-digest keys.
+      await onSave({
         enabledTypes: localConfig.enabledTypes,
-        digestFrequency: localConfig.digestFrequency,
         quietHours: localConfig.quietHours,
-      };
-      await onSave(payload);
-      setLocalConfig(payload);
+      });
       setHasChanges(false);
       showToast('Notification settings saved.', 'success');
     } catch {
-      showToast('Failed to save notification config.', 'error');
+      showToast('Failed to save notification settings.', 'error');
     } finally {
       setIsSaving(false);
     }
   };
 
+  const allEnabled = localConfig.enabledTypes.length === NOTIFICATION_TYPES.length;
+
   return (
     <div className="space-y-6">
-      {/* Section 1: Enabled Notification Types */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-3">
-          <Bell size={18} className="text-primary" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">Enabled Notification Types</h3>
-            <p className="text-[10px] text-slate-400 font-medium">Control which notification types are active for your organization</p>
+      {/* Enabled types */}
+      <section className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center gap-3">
+          <Bell size={18} className="text-primary shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-800">Automatic notification types</h3>
+            <p className="text-[10px] text-slate-400 font-medium">
+              Controls which events create notifications for your organization
+            </p>
           </div>
         </div>
-        <div className="p-6 space-y-3">
-          {(Object.keys(NOTIFICATION_TYPE_LABELS) as NotificationType[]).map(type => {
-            const { label, description } = NOTIFICATION_TYPE_LABELS[type];
-            const isEnabled = localConfig.enabledTypes.includes(type);
+        <div className="p-5 sm:p-6 space-y-3">
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-primary/5 border border-primary/10">
+            <Info size={14} className="text-primary shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              These switches gate automatic events only. Notifications an ADMIN or HR user sends from
+              <span className="font-semibold text-slate-600"> Manage Notifications</span> are always delivered.
+            </p>
+          </div>
+
+          <div className="flex items-center justify-between px-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              {localConfig.enabledTypes.length} of {NOTIFICATION_TYPES.length} enabled
+              {allEnabled ? ' (all)' : ''}
+            </p>
+            <button
+              type="button"
+              onClick={() => updateConfig({
+                enabledTypes: allEnabled ? [] : [...NOTIFICATION_TYPES],
+              })}
+              className="text-[11px] font-semibold text-primary hover:text-primary-hover rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              {allEnabled ? 'Disable all' : 'Enable all'}
+            </button>
+          </div>
+
+          {NOTIFICATION_TYPES.map(type => {
+            const enabled = localConfig.enabledTypes.includes(type);
             return (
-              <label key={type} className={`flex items-center gap-4 p-4 rounded-xl border cursor-pointer transition-all ${isEnabled ? 'bg-primary/5 border-primary/20' : 'bg-slate-50 border-slate-100'}`}>
+              <label
+                key={type}
+                className={
+                  'flex items-center gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-xl border cursor-pointer transition-colors ' +
+                  (enabled ? 'bg-primary/5 border-primary/20' : 'bg-slate-50 border-slate-100')
+                }
+              >
+                <span className={'p-2 rounded-xl shrink-0 ' + (enabled ? 'bg-white text-primary shadow-sm' : 'bg-slate-100 text-slate-400')}>
+                  {TYPE_ICONS[type]}
+                </span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-semibold text-slate-700">{TYPE_LABELS[type]}</span>
+                  <span className="block text-[10px] text-slate-400">{TYPE_DESCRIPTIONS[type]}</span>
+                </span>
                 <input
                   type="checkbox"
-                  checked={isEnabled}
+                  checked={enabled}
                   onChange={() => toggleType(type)}
-                  aria-label={`Enable ${label} notifications`}
-                  className="w-4 h-4 accent-primary rounded"
+                  aria-label={'Create automatic ' + TYPE_LABELS[type] + ' notifications'}
+                  className="w-4 h-4 accent-primary shrink-0"
                 />
-                <div className="flex-1">
-                  <p className="text-sm font-semibold text-slate-700">{label}</p>
-                  <p className="text-[10px] text-slate-400">{description}</p>
-                </div>
               </label>
             );
           })}
+          {localConfig.enabledTypes.length === 0 && (
+            <p role="status" className="text-[11px] text-amber-800 bg-amber-50 border border-amber-100 rounded-xl px-3 py-2">
+              All automatic notification types are off, so the system will not create leave, attendance,
+              review or announcement notifications. Manual admin sends still deliver. Save to apply.
+            </p>
+          )}
         </div>
-      </div>
+      </section>
 
-      {/* Section 2: Email Digest */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-3">
-          <Mail size={18} className="text-primary" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">Email Digest Frequency</h3>
-            <p className="text-[10px] text-slate-400 font-medium">Default email digest frequency for all users</p>
+      {/* Org quiet hours */}
+      <section className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center gap-3">
+          <Moon size={18} className="text-primary shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-800">Organization quiet hours</h3>
+            <p className="text-[10px] text-slate-400 font-medium">
+              Default toast-silencing window users inherit unless they opt out
+            </p>
           </div>
         </div>
-        <div className="p-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {DIGEST_OPTIONS.map(opt => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => updateConfig({ digestFrequency: opt.value })}
-                aria-label={`Email digest: ${opt.label}`}
-                aria-pressed={localConfig.digestFrequency === opt.value}
-                className={`py-3 px-4 rounded-xl text-xs font-semibold border transition-all ${localConfig.digestFrequency === opt.value ? 'bg-primary text-white border-primary shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-100 hover:border-slate-200'}`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+        <div className="p-5 sm:p-6 space-y-4">
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            Quiet hours only suppress transient toasts — inbox rows and unread badges are never
+            suppressed. URGENT priority always shows a toast. Users can inherit, override or disable
+            this window in their own preferences.
+          </p>
 
-      {/* Section 3: Quiet Hours */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center gap-3">
-          <Moon size={18} className="text-primary" />
-          <div>
-            <h3 className="text-sm font-bold text-slate-800">Quiet Hours</h3>
-            <p className="text-[10px] text-slate-400 font-medium">Suppress notifications during specified hours</p>
-          </div>
-        </div>
-        <div className="p-6 space-y-4">
           <label className="flex items-center gap-3 p-4 bg-slate-50 rounded-xl border border-slate-100 cursor-pointer">
             <input
               type="checkbox"
               checked={!!localConfig.quietHours}
-              onChange={e => toggleQuietHours(e.target.checked)}
-              aria-label="Enable quiet hours"
-              className="w-4 h-4 accent-primary"
+              onChange={event => toggleQuietHours(event.target.checked)}
+              aria-label="Enable organization quiet hours"
+              className="w-4 h-4 accent-primary shrink-0"
             />
-            <span className="text-sm font-semibold text-slate-700">Enable Quiet Hours</span>
+            <span className="text-sm font-semibold text-slate-700">Enable organization quiet hours</span>
           </label>
 
           {localConfig.quietHours && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1 min-w-0">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Start Time</label>
+              <label className="space-y-1 min-w-0">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase px-1">Start time</span>
                 <input
                   type="time"
-                  aria-label="Quiet hours start time"
+                  required
+                  aria-label="Organization quiet hours start time"
                   value={localConfig.quietHours.start}
-                  onChange={e => updateConfig({
-                    quietHours: { start: e.target.value, end: localConfig.quietHours?.end || '07:00' },
-                  })}
-                  className="w-full min-w-0 px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-4 focus:ring-primary/10 transition-all"
+                  onChange={event => updateQuietTime('start', event.target.value)}
+                  className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
                 />
-              </div>
-              <div className="space-y-1 min-w-0">
-                <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">End Time</label>
+              </label>
+              <label className="space-y-1 min-w-0">
+                <span className="block text-[10px] font-semibold text-slate-400 uppercase px-1">End time</span>
                 <input
                   type="time"
-                  aria-label="Quiet hours end time"
+                  required
+                  aria-label="Organization quiet hours end time"
                   value={localConfig.quietHours.end}
-                  onChange={e => updateConfig({
-                    quietHours: { start: localConfig.quietHours?.start || '22:00', end: e.target.value },
-                  })}
-                  className="w-full min-w-0 px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-4 focus:ring-primary/10 transition-all"
+                  onChange={event => updateQuietTime('end', event.target.value)}
+                  className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold text-sm focus:ring-2 focus:ring-primary/20 focus:outline-none"
                 />
-              </div>
+              </label>
+              {localConfig.quietHours.start === localConfig.quietHours.end && (
+                <p className="sm:col-span-2 text-[11px] text-amber-700 bg-amber-50 rounded-xl px-3 py-2">
+                  Start and end are the same, so quiet hours are treated as disabled.
+                </p>
+              )}
+            </div>
+          )}
+
+          {validationError && (
+            <div role="alert" className="p-3 bg-rose-50 text-rose-700 text-xs font-semibold rounded-xl flex items-center gap-2">
+              <AlertCircle size={14} className="shrink-0" aria-hidden="true" /> {validationError}
             </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* Save Button */}
       {hasChanges && (
-        <div className="flex justify-end">
+        <div className="flex justify-end sticky bottom-4">
           <button
+            type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="flex items-center gap-2 px-8 py-3.5 bg-primary text-white rounded-xl font-semibold text-sm shadow-lg hover:bg-primary-hover transition-all disabled:opacity-50"
+            className="flex items-center gap-2 px-6 sm:px-8 py-3.5 bg-primary text-white rounded-xl font-semibold text-sm shadow-lg hover:bg-primary-hover transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
-            {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-            Save Notification Settings
+            {isSaving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
+            Save notification settings
           </button>
         </div>
       )}
     </div>
   );
 };
+
+export default OrgNotifications;

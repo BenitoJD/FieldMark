@@ -297,8 +297,21 @@ create table if not exists notifications (
   created         timestamptz not null default now(),
   updated         timestamptz not null default now()
 );
+-- Upgrade columns (idempotent): read receipts + event dedupe keys.
+alter table notifications add column if not exists read_at timestamptz;
+alter table notifications add column if not exists dedupe_key text;
 create index if not exists idx_notifications_user_id on notifications(user_id, is_read);
 create index if not exists idx_notifications_organization_id on notifications(organization_id);
+-- Stable ordering/cursor pagination and inbox filtering.
+create index if not exists idx_notifications_user_created on notifications(user_id, created desc, id desc);
+create index if not exists idx_notifications_org_created on notifications(organization_id, created desc, id desc);
+create index if not exists idx_notifications_user_type_created on notifications(user_id, type, created desc);
+-- Dedupe: automatic event notifications carry an event key; the same event can
+-- never be inserted twice for the same user (retries, cron overlaps, replayed
+-- webhooks). Admin sends carry no key and are always inserted.
+create unique index if not exists uq_notifications_org_user_dedupe
+  on notifications(organization_id, user_id, dedupe_key)
+  where dedupe_key is not null;
 drop trigger if exists trg_notifications_updated on notifications;
 create trigger trg_notifications_updated before update on notifications
   for each row execute function touch_updated();

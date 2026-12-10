@@ -114,6 +114,15 @@ async function refreshTokens(): Promise<boolean> {
   return refreshInFlight;
 }
 
+/**
+ * Exchange the stored refresh token for a new pair (single-flight).
+ * Used by the fetch-based SSE reader, which must build its own request and
+ * therefore cannot rely on apiFetch's automatic 401 retry.
+ */
+export async function refreshAuthToken(): Promise<boolean> {
+  return refreshTokens();
+}
+
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;

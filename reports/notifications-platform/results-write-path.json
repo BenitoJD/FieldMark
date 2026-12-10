@@ -1,0 +1,34 @@
+{
+ "counts": {
+  "total": 5,
+  "pass": 5,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "WP-01",
+   "status": "PASS",
+   "detail": "rows=1 after 2 calls"
+  },
+  {
+   "id": "WP-02",
+   "status": "PASS",
+   "detail": "inserted"
+  },
+  {
+   "id": "WP-03",
+   "status": "PASS",
+   "detail": "two rows"
+  },
+  {
+   "id": "WP-04",
+   "status": "PASS",
+   "detail": "automatic skipped, explicit delivered"
+  },
+  {
+   "id": "WP-05",
+   "status": "PASS",
+   "detail": "two recipients, one row each"
+  }
+ ]
+}

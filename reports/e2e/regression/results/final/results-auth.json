@@ -1,0 +1,174 @@
+{
+ "suite": "auth",
+ "startedAt": "2026-12-10T03:29:15.140Z",
+ "durationMs": 83620,
+ "counts": {
+  "total": 27,
+  "pass": 27,
+  "fail": 0
+ },
+ "results": [
+  {
+   "id": "A01",
+   "title": "login page renders brand, fields, helpers",
+   "status": "PASS",
+   "ms": 2640
+  },
+  {
+   "id": "A02",
+   "title": "empty submit blocked by required validation",
+   "status": "PASS",
+   "ms": 2461
+  },
+  {
+   "id": "A03",
+   "title": "malformed email is rejected client-side",
+   "status": "PASS",
+   "ms": 2315
+  },
+  {
+   "id": "A04",
+   "title": "wrong password shows accessible error, stays on login",
+   "status": "PASS",
+   "ms": 1764
+  },
+  {
+   "id": "A05",
+   "title": "password show/hide toggle switches input type + aria-pressed",
+   "status": "PASS",
+   "ms": 1681
+  },
+  {
+   "id": "A06",
+   "title": "forgot-password panel opens and returns to login",
+   "status": "PASS",
+   "ms": 2294
+  },
+  {
+   "id": "A07",
+   "title": "Install App opens install guide modal, close works",
+   "status": "PASS",
+   "ms": 2292
+  },
+  {
+   "id": "A08",
+   "title": "Updates button gives feedback toast",
+   "status": "PASS",
+   "ms": 1712
+  },
+  {
+   "id": "A09",
+   "title": "Reset Cache confirm dialog: cancel keeps session, confirm clears storage+reloads",
+   "status": "PASS",
+   "ms": 5148
+  },
+  {
+   "id": "A10",
+   "title": "admin login reaches dashboard with session token",
+   "status": "PASS",
+   "ms": 1601
+  },
+  {
+   "id": "A11",
+   "title": "session persists across reload",
+   "status": "PASS",
+   "ms": 4559
+  },
+  {
+   "id": "A12",
+   "title": "logout returns to login, clears tokens, revokes access token",
+   "status": "PASS",
+   "ms": 4056
+  },
+  {
+   "id": "A13-HR",
+   "title": "HR can log in and sees scoped navigation",
+   "status": "PASS",
+   "ms": 1544
+  },
+  {
+   "id": "A13-MANAGER",
+   "title": "MANAGER can log in and sees scoped navigation",
+   "status": "PASS",
+   "ms": 1521
+  },
+  {
+   "id": "A13-EMPLOYEE",
+   "title": "EMPLOYEE can log in and sees scoped navigation",
+   "status": "PASS",
+   "ms": 1510
+  },
+  {
+   "id": "A14",
+   "title": "employee deep-link to admin route is denied with toast",
+   "status": "PASS",
+   "ms": 3335
+  },
+  {
+   "id": "A15",
+   "title": "unknown deep-link hash falls back to dashboard",
+   "status": "PASS",
+   "ms": 3124
+  },
+  {
+   "id": "A16",
+   "title": "valid deep links (employees/organization/reviews/leaves) render pages",
+   "status": "PASS",
+   "ms": 8062
+  },
+  {
+   "id": "A17",
+   "title": "Ctrl+K search: query, keyboard nav, result navigation, escape",
+   "status": "PASS",
+   "ms": 5019
+  },
+  {
+   "id": "A18",
+   "title": "search shows no-results state for nonsense query",
+   "status": "PASS",
+   "ms": 2890
+  },
+  {
+   "id": "A19",
+   "title": "notification bell opens panel and closes",
+   "status": "PASS",
+   "ms": 3184
+  },
+  {
+   "id": "A20",
+   "title": "theme toggle switches dark class and persists across reload",
+   "status": "PASS",
+   "ms": 5300
+  },
+  {
+   "id": "A21",
+   "title": "every guide slug serves real HTML content (not SPA shell)",
+   "status": "PASS",
+   "ms": 20
+  },
+  {
+   "id": "A22",
+   "title": "View Guide buttons open valid /how-to-use/ URLs",
+   "status": "PASS",
+   "ms": 2953
+  },
+  {
+   "id": "A23",
+   "title": "repeated failed logins trigger lockout, other IP unaffected",
+   "status": "PASS",
+   "ms": 6512
+  },
+  {
+   "id": "A24",
+   "title": "forgot-password flow makes no network call and leaks no account data",
+   "status": "PASS",
+   "ms": 3446
+  },
+  {
+   "id": "A25",
+   "title": "double-submit sends only one login request",
+   "status": "PASS",
+   "ms": 2569
+  }
+ ]
+}

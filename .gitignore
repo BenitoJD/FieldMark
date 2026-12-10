@@ -77,6 +77,16 @@ monetag-ipp-test/
 android/app/build/
 android/build/
 android/.gradle/
+
+# Android release signing material — NEVER commit the keystore or its passwords
+android/keystore.properties
+android/*.keystore
+android/*.jks
+android/app/*.keystore
+android/app/*.jks
+
+# Locally prepared update artifacts (APKs are uploaded, not versioned)
+releases/publish/
 assets/
 data/
 

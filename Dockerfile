@@ -36,6 +36,10 @@ COPY . .
 # for a split-origin deployment (e.g. CDN-hosted SPA).
 ARG VITE_API_URL=""
 ENV VITE_API_URL=${VITE_API_URL}
+# Stamped into the bundle as the build id so a deployed client can be traced
+# back to a commit (CI passes the SHA; the server reports the same value).
+ARG GIT_SHA=unknown
+ENV GIT_SHA=${GIT_SHA}
 RUN npm run build
 
 # ── Stage 2: server (TypeScript → CommonJS) ─────────────────────────────────
@@ -70,6 +74,8 @@ RUN npm ci --omit=dev --no-audit --no-fund \
 
 COPY --from=server-build /server/dist ./server-dist
 COPY --from=web-build /app/dist ./dist
+# Same version.json that stamped the SPA/APK: /api/app/release reports it.
+COPY version.json ./version.json
 # tsc does not copy non-TS assets: init.sql is read at runtime by initSchema().
 COPY --from=server-build /server/src/db/init.sql ./server-dist/db/init.sql
 
@@ -85,8 +91,17 @@ RUN mkdir -p /app/data \
  && chmod 0755 /app/data
 VOLUME ["/app/data"]
 
-# OCI metadata (build args are optional; CI passes the commit SHA).
+# Build provenance. APP_VERSION comes from version.json and is what the
+# in-app updater compares against; GIT_SHA/BUILD_TIME are diagnostics. All are
+# reported by /api/health and GET /api/app/release.
+ARG APP_VERSION=""
 ARG GIT_SHA=unknown
+ARG BUILD_TIME=""
+ENV APP_VERSION=${APP_VERSION} \
+    GIT_SHA=${GIT_SHA} \
+    BUILD_TIME=${BUILD_TIME}
+
+# OCI metadata (CI passes the commit SHA).
 LABEL org.opencontainers.image.title="Grace Wood Industry HR" \
       org.opencontainers.image.description="Internal HR system (Express API + React SPA, single container)" \
       org.opencontainers.image.source="https://github.com/benitojd/fieldmark" \
