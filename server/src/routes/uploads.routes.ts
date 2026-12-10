@@ -526,10 +526,14 @@ async function serveAttendancePhoto(
   if (bearerUserId) {
     try {
       const { rows } = await query(
-        'select role, id from profiles where id = $1 limit 1',
+        'select role, id, status, verified from profiles where id = $1 limit 1',
         [bearerUserId],
       );
-      if (rows[0]) {
+      // This route bypasses requireAuth (file tokens must work without a
+      // session), so it must apply the same account-state checks itself: an
+      // offboarded/unverified account's still-unexpired token must not keep
+      // fetching private attendance photos.
+      if (rows[0] && rows[0].status !== 'INACTIVE' && rows[0].verified) {
         userId = rows[0].id;
         isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
       }

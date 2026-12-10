@@ -389,7 +389,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                   <p className="font-medium text-sm text-slate-900">{cycle.name}</p>
                   <p className="text-xs text-slate-400">
                     {(cycle.startDate || '').split(/[ T]/)[0]} — {(cycle.endDate || '').split(/[ T]/)[0]}
-                    {cycle.isActive && <span className="ml-2 text-green-600 font-semibold">Active</span>}
+                    {cycle.isActive && <span className="ml-2 text-green-700 font-semibold">Active</span>}
                   </p>
                 </div>
                 <div className="flex items-center gap-2">

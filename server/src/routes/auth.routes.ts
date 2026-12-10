@@ -2,7 +2,7 @@ import { NextFunction, Request, Response, Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { query } from '../db';
 import { signAccessToken, signRefreshToken, verifyToken, revokeToken, isTokenRevoked, requireAuth, JwtPayload, AuthUser } from '../auth';
-import { asyncHandler, badRequest, unauthorized, loginLockStatus, respondLoginLocked, noteLoginFailure, clearLoginFailures } from '../util';
+import { asyncHandler, badRequest, unauthorized, textField, loginLockStatus, respondLoginLocked, noteLoginFailure, clearLoginFailures } from '../util';
 import { recordAuditEvent, writeAuditEvent } from '../audit';
 
 const router = Router();
@@ -311,9 +311,14 @@ router.get('/me', requireAuth, asyncHandler(async (req, res) => {
 router.post('/update-me', requireAuth, asyncHandler(async (req, res) => {
   const b = req.body ?? {};
   const fields: Record<string, unknown> = {};
-  for (const col of ['name', 'mobile', 'emergency_contact', 'location', 'avatar'] as const) {
-    if (b[col] !== undefined) fields[col] = b[col];
-  }
+  // Validate types and lengths exactly like the admin PATCH: a self-service
+  // body is internet-facing too. Previously an object/very long name or a
+  // 5000-character value was stored verbatim (data corruption / UI breakage).
+  if (b.name !== undefined) fields.name = textField(b.name, 'name', { required: true, max: 120 });
+  if (b.mobile !== undefined) fields.mobile = textField(b.mobile, 'mobile', { max: 30 });
+  if (b.emergency_contact !== undefined) fields.emergency_contact = textField(b.emergency_contact, 'emergency_contact', { max: 200 });
+  if (b.location !== undefined) fields.location = textField(b.location, 'location', { max: 120 });
+  if (b.avatar !== undefined) fields.avatar = textField(b.avatar, 'avatar', { max: 500 });
   const keys = Object.keys(fields);
   if (keys.length === 0) throw badRequest('No updatable fields provided');
 

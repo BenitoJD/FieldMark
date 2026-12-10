@@ -45,12 +45,11 @@ export const employeeService = {
   },
 
   async getEmployees(): Promise<Employee[]> {
-    // EMPLOYEE accounts cannot list the org directory — the server answers
-    // GET /api/employees with 403 "Requires role: ADMIN or HR". Callers that
-    // only need their own team derive it from the auth user, so skip the
-    // doomed request instead of letting every page log a 403.
+    // EMPLOYEE accounts get the same endpoint scoped server-side to their own
+    // team (the "My Teammates" page and people search). Other/unknown roles
+    // have no directory access, so skip the doomed request.
     const role = (apiClient.getAuthRole() || '').toUpperCase();
-    const canListDirectory = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(role);
+    const canListDirectory = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'].includes(role);
     if (!canListDirectory) return [];
 
     if (cachedEmployees && Date.now() - empCacheTimestamp < EMP_CACHE_TTL) return cachedEmployees;

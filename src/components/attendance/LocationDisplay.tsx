@@ -35,9 +35,10 @@ const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <p className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-2">Android (Chrome / PWA)</p>
           <ol className="list-decimal list-inside space-y-1.5">
             <li>Open <strong>Settings &gt; Location</strong> and turn it <strong>ON</strong></li>
+            <li>Inside Location, turn on <strong>Google Location Accuracy</strong> — without it many phones get no fix indoors</li>
             <li>Go to <strong>Settings &gt; Apps &gt; Chrome</strong> (or the app name)</li>
             <li>Tap <strong>Permissions &gt; Location &gt; Allow</strong></li>
-            <li>If using PWA: also check <strong>Settings &gt; Apps &gt; Open HR &gt; Permissions &gt; Location</strong></li>
+            <li>If using PWA: also check <strong>Settings &gt; Apps &gt; Grace Wood Industry &gt; Permissions &gt; Location</strong></li>
             <li>Still blocked? Open <strong>Chrome &gt; Settings &gt; Site settings &gt; Location</strong>, find this site and set it to <strong>Allow</strong></li>
             <li>Return to the app and tap <strong>Retry</strong></li>
           </ol>
@@ -54,18 +55,27 @@ const LocationHelpGuide: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </ol>
         </div>
 
-        {/* Desktop Chrome */}
+        {/* Desktop (macOS / Windows) */}
         <div>
-          <p className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-2">Desktop Chrome</p>
+          <p className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-2">Laptop / Desktop (macOS or Windows)</p>
           <ol className="list-decimal list-inside space-y-1.5">
-            <li>Click the <strong>lock/tune icon</strong> in the address bar</li>
-            <li>Find <strong>Location</strong> and set it to <strong>Allow</strong></li>
-            <li>Reload the page or tap <strong>Retry</strong></li>
+            <li><strong>macOS:</strong> System Settings &gt; Privacy &amp; Security &gt; <strong>Location Services</strong> — turn it <strong>ON</strong> and enable your browser in the list</li>
+            <li><strong>Windows:</strong> Settings &gt; Privacy &amp; security &gt; <strong>Location</strong> — turn it <strong>ON</strong></li>
+            <li>In the browser, click the <strong>lock icon</strong> in the address bar and set <strong>Location</strong> to <strong>Allow</strong></li>
+            <li>Keep <strong>Wi-Fi ON</strong> — a laptop positions itself from nearby Wi-Fi networks, not GPS</li>
+            <li>Return to the app and tap <strong>Retry</strong></li>
           </ol>
         </div>
 
+        <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <p className="text-[10px] font-bold text-slate-800 uppercase tracking-wider mb-1">Installed app</p>
+          <p className="text-[11px] text-slate-600 leading-relaxed">
+            An installed app (Android APK, or “Add to Home Screen”) keeps its own permission, separate from the browser. Allow Location when it asks, and check Settings &gt; Apps &gt; this app &gt; Permissions &gt; Location.
+          </p>
+        </div>
+
         <p className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
-          Tip: If location still doesn't work, try turning Wi-Fi ON — it helps with indoor positioning.
+          Tip: Location needs a signal to work with. Indoors, standing near a window or turning Wi-Fi ON usually fixes “location unavailable”.
         </p>
       </div>
     </div>
@@ -107,10 +117,10 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
       <div className="mt-3 flex flex-col items-center gap-1.5 pointer-events-auto">
         {/* Error message (collapsible) */}
         {error && showError && (
-          <div className="px-3 py-2 bg-red-500/90 backdrop-blur-md rounded-xl max-w-[240px]">
+          <div role="alert" className="px-3 py-2 bg-red-500/95 backdrop-blur-md rounded-xl max-w-[280px]">
             <div className="flex items-start gap-1.5">
-              <AlertTriangle size={10} className="text-white mt-0.5 shrink-0" />
-              <span className="text-[7px] font-medium text-white leading-tight">
+              <AlertTriangle size={12} className="text-white mt-0.5 shrink-0" />
+              <span className="text-[10px] font-medium text-white leading-snug">
                 {error}
               </span>
             </div>
@@ -123,17 +133,17 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
             onClick={onRetry}
             className="px-3 py-1.5 bg-blue-500/90 backdrop-blur-md rounded-xl flex items-center gap-1.5 active:scale-95 transition-transform"
           >
-            <RefreshCw size={9} className="text-white" />
-            <span className="text-[8px] font-semibold text-white uppercase tracking-wider">
+            <RefreshCw size={11} className="text-white" />
+            <span className="text-[9px] font-semibold text-white uppercase tracking-wider">
               Retry Location
             </span>
           </button>
 
           <button
             onClick={() => setShowHelp(true)}
-            className="px-3 py-1.5 bg-white/20 backdrop-blur-md rounded-xl flex items-center gap-1"
+            className="px-3 py-1.5 bg-slate-900/60 backdrop-blur-md rounded-xl flex items-center gap-1 active:scale-95 transition-transform"
           >
-            <span className="text-[8px] font-semibold text-white/80 uppercase tracking-wider">
+            <span className="text-[9px] font-semibold text-white uppercase tracking-wider">
               Help
             </span>
           </button>
@@ -144,9 +154,9 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
               aria-label={showError ? 'Hide location error details' : 'Show location error details'}
               title="Toggle error details"
               aria-expanded={showError}
-              className="w-6 h-6 bg-white/10 backdrop-blur-md rounded-lg flex items-center justify-center"
+              className="w-6 h-6 bg-slate-900/50 backdrop-blur-md rounded-lg flex items-center justify-center"
             >
-              {showError ? <ChevronUp size={10} className="text-white/60" /> : <ChevronDown size={10} className="text-white/60" />}
+              {showError ? <ChevronUp size={12} className="text-white/90" /> : <ChevronDown size={12} className="text-white/90" />}
             </button>
           )}
         </div>

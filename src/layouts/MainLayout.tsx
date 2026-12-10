@@ -112,6 +112,16 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
     <div className="flex bg-[#fcfdfe] min-h-screen relative overflow-hidden">
       <a
         href="#main-content"
+        onClick={(event) => {
+          // The app is hash-routed: a bare #main-content fragment was treated
+          // as an unknown route, redirecting the user back to #/dashboard and
+          // dropping focus on <body>. Move focus explicitly instead.
+          event.preventDefault();
+          const target = document.getElementById('main-content');
+          if (!target) return;
+          target.focus({ preventScroll: true });
+          target.scrollIntoView({ block: 'start' });
+        }}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-white focus:font-semibold focus:shadow-lg"
       >
         Skip to content
@@ -200,7 +210,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
         </header>
 
         {/* Content */}
-        <div id="main-content" className="flex-1 p-6 md:p-12 w-full pb-28 md:pb-12 overflow-x-hidden">
+        <div id="main-content" tabIndex={-1} className="flex-1 p-6 md:p-12 w-full pb-28 md:pb-12 overflow-x-hidden outline-none">
           <div className="max-w-4xl mx-auto w-full">
             {activeSessionId && <DutyTrackingNotice active={!!activeSessionId} />}
             {children}

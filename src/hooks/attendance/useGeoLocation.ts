@@ -1,13 +1,16 @@
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { OFFICE_LOCATIONS } from '../../constants';
 import { hrService } from '../../services/hrService';
 import { OfficeLocation } from '../../types';
 import { LocationFailure } from '../../utils/attendanceUtils';
 import { collectLocationDiagnostics } from '../../utils/locationDiagnostics';
+import { describeLocationError, getGeolocationPermission } from '../../utils/locationErrors';
 
 /**
- * Geolocation hook for attendance check-in/check-out (PWA / browser only).
+ * Geolocation hook for attendance check-in/check-out (browser, PWA and the
+ * Capacitor WebView).
  *
  * Location labels are resolved entirely on-device: inside a configured office
  * geofence the label is the office name, otherwise a privacy-safe
@@ -25,24 +28,22 @@ import { collectLocationDiagnostics } from '../../utils/locationDiagnostics';
  *   retry with `enableHighAccuracy: false` for network-based location.
  */
 
-const getLocationErrorMessage = (err: any): string => {
-  const code = err?.code ?? err?.PERMISSION_DENIED;
-
-  switch (code) {
-    case 1: // PERMISSION_DENIED
-      if (window.matchMedia?.('(display-mode: standalone)')?.matches) {
-        return 'Location blocked. Open your device Settings > Apps > find this app > Permissions > Location > Allow.';
-      }
-      return 'Location permission denied. Please tap the lock icon in your browser address bar and allow Location access, then retry.';
-
-    case 2: // POSITION_UNAVAILABLE
-      return 'Location unavailable. Please ensure Location/GPS is turned ON in your device Settings and you are not in airplane mode.';
-
-    case 3: // TIMEOUT
-      return 'Location timed out. Please move to an area with better GPS signal or turn on Wi-Fi for faster location detection, then retry.';
-
-    default:
-      return 'Could not detect location. Please check that Location is enabled in your device Settings and try again.';
+/**
+ * Error copy depends on WHY the provider failed: a granted permission that
+ * still returns no fix needs a different instruction from a blocked one.
+ */
+const describeFailure = async (err: any): Promise<string> => {
+  try {
+    return describeLocationError(err?.code, {
+      permission: await getGeolocationPermission(),
+      ua: typeof navigator !== 'undefined' ? navigator.userAgent : '',
+      maxTouchPoints: typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+      standalone: !!window.matchMedia?.('(display-mode: standalone)')?.matches,
+      native: Capacitor.isNativePlatform(),
+    });
+  } catch {
+    // Never let the explanation itself swallow the failure state.
+    return 'Could not detect location. Check that Location is ON for this device and browser, then retry.';
   }
 };
 
@@ -151,14 +152,15 @@ export const useGeoLocation = () => {
       setLocation({ lat, lng, address });
     } catch (err: any) {
       const failureKind = getLocationFailure(err);
+      const message = await describeFailure(err);
       // A user declining the permission prompt is an expected path, not an app
       // error — keep it out of the error-level console stream.
       if (failureKind === 'denied' || failureKind === 'unsupported') {
-        console.warn('Geolocation unavailable:', getLocationErrorMessage(err));
+        console.warn('Geolocation unavailable:', message);
       } else {
         console.error('Geolocation detection failed:', err);
       }
-      setError(getLocationErrorMessage(err));
+      setError(message);
       setFailure(failureKind);
       setDiagnostics(await collectLocationDiagnostics(err));
     } finally {

@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User } from '../types';
 import { hrService } from '../services/hrService';
+import { AUTH_EXPIRED_EVENT } from '../services/api';
 import { sessionManager } from '../services/session/sessionManager';
 import { RefreshStatus } from '../services/session/sessionManager.types';
 
@@ -59,6 +60,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       unsubscribe();
       unsubscribeHr();
     };
+  }, []);
+
+  // A failed refresh (revoked/expired refresh token, deactivated account) is a
+  // hard end of session. The api client cannot import sessionManager (it would
+  // be circular), so it emits AUTH_EXPIRED_EVENT and we close the session here.
+  // Without this, an open tab kept the authenticated shell mounted while every
+  // request failed with 401 until the user manually reloaded.
+  useEffect(() => {
+    const onExpired = () => { void sessionManager.forceLogout('TOKEN_INVALID'); };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
 
   // Periodic token refresh (every 30 minutes) — delegated to sessionManager.

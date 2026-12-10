@@ -103,7 +103,7 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
           </span>
           <PriorityBadge priority={notification.priority} />
           {linkLabel && (
-            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary/80">
+            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-primary">
               <ArrowUpRight size={10} aria-hidden="true" />
               {linkLabel}
             </span>

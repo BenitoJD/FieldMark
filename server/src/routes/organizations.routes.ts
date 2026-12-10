@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query, getOrgId } from '../db';
 import { requireAuth, requireRole, ADMIN_OR_HR } from '../auth';
-import { asyncHandler, badRequest, notFound } from '../util';
+import { asyncHandler, badRequest, notFound, textField } from '../util';
 
 const router = Router();
 router.use(requireAuth);
@@ -31,9 +31,13 @@ router.patch('/current', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, r
   const orgId = await getOrgId();
   const b = req.body ?? {};
   const values: Record<string, unknown> = {};
-  for (const col of ['name', 'country', 'address', 'logo'] as const) {
-    if (b[col] !== undefined) values[col] = b[col];
-  }
+  // Type + length validation: a JSON object or a multi-KB string used to be
+  // stored verbatim in the organization row (corrupting every screen that
+  // renders the org name). Mirrors the rules used by PATCH /api/employees.
+  if (b.name !== undefined) values.name = textField(b.name, 'name', { required: true, max: 120 });
+  if (b.country !== undefined) values.country = textField(b.country, 'country', { max: 80 });
+  if (b.address !== undefined) values.address = textField(b.address, 'address', { max: 300 });
+  if (b.logo !== undefined) values.logo = textField(b.logo, 'logo', { max: 500 });
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('No fields to update');
 

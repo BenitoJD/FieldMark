@@ -82,9 +82,10 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   const { showToast } = useToast();
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'HR';
   const isManager = user?.role === 'MANAGER' || user?.role === 'TEAM_LEAD' || user?.role === 'MANAGEMENT';
-  // EMPLOYEE accounts cannot read GET /api/employees (403) — only roles with
-  // directory access fetch it (the server scopes MANAGER/TEAM_LEAD results).
-  const canListDirectory = isAdmin || isManager;
+  // Every role now has a (server-scoped) directory: ADMIN/HR see the org,
+  // managerial roles see their team, EMPLOYEE sees "My Teammates".
+  const isEmployee = user?.role === 'EMPLOYEE';
+  const canListDirectory = isAdmin || isManager || isEmployee;
 
   // Subscription check
   const { canPerformAction } = useSubscription();
@@ -140,7 +141,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
 
   const fetchEmployees = async () => {
     if (!canListDirectory) {
-      // Employees see "My Teammates" but cannot list the org directory.
+      // Unknown/unauthorised role: do not fire a directory request.
       setEmployees([]);
       setIsLoading(false);
       return;
@@ -165,8 +166,11 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
             (e.lineManagerId === user.id)
           );
         } else {
-          // EMPLOYEE LOGIC: Only see teammates (Peers)
-          filteredData = data.filter(e => user.teamId && e.teamId === user.teamId);
+          // EMPLOYEE LOGIC: self + teammates (the API already scopes to the
+          // team, but filtering here also keeps the UI honest if that ever
+          // changes). With no team assigned, at least the employee's own card
+          // is shown instead of an empty page.
+          filteredData = data.filter(e => e.id === user.id || (!!user.teamId && e.teamId === user.teamId));
         }
       }
       setEmployees(filteredData);
