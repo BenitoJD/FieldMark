@@ -4,7 +4,7 @@ import fs from 'fs';
 import multer from 'multer';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken, isTokenRevoked } from '../auth';
-import { asyncHandler, badRequest, notFound, unauthorized, createRateLimiter, HttpError } from '../util';
+import { asyncHandler, badRequest, notFound, unauthorized, createRateLimiter, HttpError, logJsonError } from '../util';
 import { query, getOrgId } from '../db';
 import {
   CAPTURE_META_COLUMNS,
@@ -557,7 +557,19 @@ async function serveAttendancePhoto(
   const root = path.resolve(SELFIE_DIR);
   // Defence in depth: the DB path must stay inside the private selfie tree.
   if (abs !== root && !abs.startsWith(root + path.sep)) throw notFound('Photo not found');
-  if (!fs.existsSync(abs)) throw notFound('Photo file missing');
+  if (!fs.existsSync(abs)) {
+    // A DB row pointing at a file that is not on disk means the data volume
+    // lost uploads (bad restore, manual rm). Log it loudly with the record id
+    // so the gap is visible in app.log instead of surfacing as a silent 404.
+    logJsonError({
+      event: 'photo_file_missing',
+      record_id: recordId,
+      stage,
+      kind,
+      path: String(rec.photo),
+    });
+    throw notFound('Photo file missing');
+  }
   res.sendFile(abs);
 }
 
