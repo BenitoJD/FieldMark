@@ -107,7 +107,8 @@ to override.
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` | Server-side statement timeout per query; protects the API from runaway reports. |
 | `DB_READY_TIMEOUT_MS` | `2000` | Max time `/api/ready` waits for its DB ping before reporting not-ready (keeps Docker healthchecks fast). |
 | `SHUTDOWN_TIMEOUT_MS` | `10000` | Graceful-shutdown budget after SIGTERM (stop accepting, drain, close the pool). tini forwards the signal; Docker's 10s default stop timeout applies. |
-| `LOG_REQUESTS` | `false` | Log one line per API request (method/path/status/ms, no bodies, no tokens). Useful short-term; Caddy access logs are the default audit trail. |
+| `LOG_REQUESTS` | `true` | Log one line per API request (method/path/status/ms, no bodies, no tokens, no query strings). Health/readiness probes and static assets stay quiet. Set `false` only to silence traffic in a demo. |
+| `LOG_FILE` | `true` | Mirror every structured log line (requests, boot, shutdown, errors with stacks) to `DATA_DIR/logs/app.log`, rotating at 10 MiB x 5. Docker's json-file logs die with the container on redeploy; this file lives on the persistent `appdata` volume so the trail survives deploys. |
 | `RATE_LIMIT_DISABLED` | `false` | Emergency escape hatch for the in-process rate limiter (e.g. a false positive during a demo). Prefer fixing limits over disabling. |
 | `RATE_LIMIT_MAX` | `300` | Global per-IP request budget per window. |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Global rate-limit window. |

@@ -24,6 +24,7 @@ import { GUIDES, renderGuideHtml } from './guides';
 import {
   HttpError,
   asyncHandler,
+  configureLogFile,
   createRateLimiter,
   isHealthPath,
   isLoopbackOrPrivateAddress,
@@ -36,6 +37,11 @@ import { closeAllNotificationStreams } from './notifications';
 import appRoutes, { androidDownloadRouter } from './routes/app.routes';
 import opsRoutes from './routes/ops.routes';
 import { APP_BUILD_ID, APP_NAME, APP_VERSION } from './version';
+
+// ── log file sink ─────────────────────────────────────────────────────────
+// Enable the rotating file sink before anything can log, so boot and crash
+// lines land in DATA_DIR/logs/app.log as well as on stdout.
+configureLogFile(env.logToFile ? path.join(env.dataDir, 'logs') : null);
 
 // ── process-level safety nets ──────────────────────────────────────────────
 // Register before doing any work so a crash during startup is still logged.

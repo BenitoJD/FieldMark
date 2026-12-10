@@ -39,6 +39,31 @@ JSON access logs from Caddy live in the `caddy_logs` volume and rotate at
 50 MiB (5 files). Docker logs are capped at 10 MiB x 5 per container via the
 compose logging limits, so disk cannot fill from logs.
 
+### The app's own log file (survives redeploys)
+
+Docker's json-file logs belong to a container: when a deploy recreates the app
+container, its logs are orphaned and garbage-collected. The server therefore
+mirrors every structured line to a rotating file on the persistent `appdata`
+volume:
+
+```bash
+# tail it live
+docker compose -f docker-compose.prod.yml exec app tail -f /app/data/logs/app.log
+
+# last 50 API requests, one JSON object per line
+docker compose -f docker-compose.prod.yml exec app \
+  sh -c 'tail -n 200 /app/data/logs/app.log | grep "\"event\":\"request\""' | tail -50
+
+# every 5xx with its stack
+docker compose -f docker-compose.prod.yml exec app \
+  sh -c 'grep "\"event\":\"request_failed\"" /app/data/logs/app.log*' | tail -20
+```
+
+Format is JSON-lines: `time`, `app`, `level`, `event`, `request_id`, `method`,
+`path`, `status`, `duration_ms`, `ip`. The same `request_id` is returned in the
+`X-Request-Id` response header, so a user-reported failure can be traced to one
+line. Rotation is 10 MiB x 5 (≈50 MiB ceiling); set `LOG_FILE=false` to disable.
+
 The app logs one line per boot, including `[server] database was empty — seeded
 automatically` on a fresh volume. It does not log secrets or request bodies.
 

@@ -205,6 +205,9 @@ export const env = {
 
   // ── request handling / observability ─────────────────────────────────────
   logRequests: boolEnv('LOG_REQUESTS', true),
+  // Mirror structured logs to a rotating file under DATA_DIR so they survive
+  // container recreation on deploy. Disable with LOG_FILE=false.
+  logToFile: boolEnv('LOG_FILE', true),
   rateLimitEnabled: !boolEnv('RATE_LIMIT_DISABLED', false),
   // Generous per-IP budget for the whole /api surface.
   rateLimitMax: intEnv('RATE_LIMIT_MAX', isProduction ? 600 : 1200, 1, 1_000_000),

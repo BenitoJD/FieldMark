@@ -1,4 +1,6 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { query } from './db';
 
 /** Wrap an async route handler so rejections reach the error middleware. */
@@ -281,10 +283,89 @@ export function clearLoginFailures(req: Request): void {
  * Minimal JSON-lines logger: one object per line so log shippers can parse it.
  * Callers must only pass non-sensitive fields — never tokens, passwords,
  * emails, request bodies or selfie data.
+ *
+ * Every line goes to stdout (captured by Docker) and, when a sink is
+ * configured, to a rotating file inside the persistent data volume.
  */
+
+// ── log sinks ──────────────────────────────────────────────────────────────
+/**
+ * Docker's json-file driver is per-container: when a deploy recreates the app
+ * container the old logs go with it. Mirroring to a rotating file inside the
+ * persistent DATA_DIR volume keeps the server's own trail across deploys.
+ */
+const LOG_FILE_MAX_BYTES = 10 * 1024 * 1024;
+const LOG_FILE_KEEP = 5;
+
+let logDir: string | null = null;
+let logStream: fs.WriteStream | null = null;
+let logBytes = 0;
+
+function openLogStream(dir: string): fs.WriteStream | null {
+  try {
+    const stream = fs.createWriteStream(path.join(dir, 'app.log'), { flags: 'a' });
+    stream.on('error', () => { if (logStream === stream) logStream = null; });
+    return stream;
+  } catch {
+    return null;
+  }
+}
+
+/** Enable the rotating file sink. Pass null to disable it (tests, CLI). */
+export function configureLogFile(dir: string | null): void {
+  try { logStream?.end(); } catch { /* shutting down */ }
+  logStream = null;
+  logBytes = 0;
+  logDir = null;
+  if (!dir) return;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    try { logBytes = fs.statSync(path.join(dir, 'app.log')).size; } catch { logBytes = 0; }
+    logStream = openLogStream(dir);
+    if (logStream) logDir = dir;
+  } catch {
+    logStream = null;
+  }
+}
+
+function rotateLogFile(): void {
+  if (!logDir) return;
+  const dir = logDir;
+  try {
+    try { logStream?.end(); } catch { /* already closed */ }
+    logStream = null;
+    for (let i = LOG_FILE_KEEP - 1; i >= 1; i -= 1) {
+      const from = path.join(dir, `app.log.${i}`);
+      const to = path.join(dir, `app.log.${i + 1}`);
+      try { if (fs.existsSync(from)) fs.renameSync(from, to); } catch { /* skip */ }
+    }
+    try { fs.renameSync(path.join(dir, 'app.log'), path.join(dir, 'app.log.1')); } catch { /* nothing to rotate */ }
+    logStream = openLogStream(dir);
+    logBytes = 0;
+  } catch {
+    logStream = null;
+  }
+}
+
+function writeLogLine(line: string): void {
+  if (!logStream) return;
+  const size = Buffer.byteLength(line) + 1;
+  if (logBytes + size > LOG_FILE_MAX_BYTES) rotateLogFile();
+  if (!logStream) return;
+  try {
+    logStream.write(`${line}\n`);
+    logBytes += size;
+  } catch {
+    logStream = null;
+  }
+}
+
+/** One structured JSON line to stdout and (when configured) the log file. */
 export function logJson(fields: Record<string, unknown>): void {
   try {
-    console.log(JSON.stringify({ time: new Date().toISOString(), app: 'gracewood-hr', ...fields }));
+    const line = JSON.stringify({ time: new Date().toISOString(), app: 'gracewood-hr', ...fields });
+    console.log(line);
+    writeLogLine(line);
   } catch {
     /* logging must never throw */
   }
@@ -293,7 +374,9 @@ export function logJson(fields: Record<string, unknown>): void {
 /** Same as logJson but on stderr, for server-side error details (incl. stacks). */
 export function logJsonError(fields: Record<string, unknown>): void {
   try {
-    console.error(JSON.stringify({ time: new Date().toISOString(), app: 'gracewood-hr', level: 'error', ...fields }));
+    const line = JSON.stringify({ time: new Date().toISOString(), app: 'gracewood-hr', level: 'error', ...fields });
+    console.error(line);
+    writeLogLine(line);
   } catch {
     /* logging must never throw */
   }
