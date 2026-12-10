@@ -23,6 +23,8 @@ export interface AndroidRelease {
   notes: string | null;
   mandatory: boolean;
   minSupportedVersionCode: number | null;
+  /** Allow the app to auto-download this APK over cellular data. */
+  autoDownloadOnCellular: boolean;
   publishedAt: string | null;
 }
 
@@ -118,6 +120,7 @@ export function validateAndroidRelease(raw: unknown): {
       ? raw.publishedAt.trim().slice(0, 64)
       : null;
   const mandatory = raw.mandatory === true;
+  const autoDownloadOnCellular = raw.autoDownloadOnCellular === true;
 
   if (errors.length > 0) return { release: null, errors };
 
@@ -131,6 +134,7 @@ export function validateAndroidRelease(raw: unknown): {
       notes,
       mandatory,
       minSupportedVersionCode,
+      autoDownloadOnCellular,
       publishedAt,
     },
     errors,

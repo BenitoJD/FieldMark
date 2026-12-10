@@ -68,6 +68,7 @@ function nativeRelease() {
     notes: 'Fixes check-in',
     mandatory: false,
     minSupportedVersionCode: 1,
+    autoDownloadOnCellular: false,
     publishedAt: null,
   };
 }

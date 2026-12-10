@@ -84,6 +84,7 @@ export function normalizeAndroidRelease(
   const minSupportedVersionCode = readPositiveInt(raw.minSupportedVersionCode, 2_000_000_000);
   const publishedAt = readString(raw.publishedAt, 64);
   const mandatory = raw.mandatory === true;
+  const autoDownloadOnCellular = raw.autoDownloadOnCellular === true;
 
   return {
     versionCode,
@@ -94,6 +95,7 @@ export function normalizeAndroidRelease(
     notes,
     mandatory,
     minSupportedVersionCode,
+    autoDownloadOnCellular,
     publishedAt,
   };
 }

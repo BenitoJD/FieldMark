@@ -19,6 +19,12 @@ export interface AndroidReleaseInfo {
   mandatory: boolean;
   /** Installed builds below this versionCode must update. */
   minSupportedVersionCode: number | null;
+  /**
+   * When true, the APK may be downloaded in the background over a cellular
+   * connection. Defaults to false: mobile data is only spent on an explicit
+   * tap. Set per release by the publisher.
+   */
+  autoDownloadOnCellular: boolean;
   publishedAt: string | null;
 }
 

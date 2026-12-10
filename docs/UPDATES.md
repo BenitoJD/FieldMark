@@ -87,7 +87,10 @@ check-in never gets interrupted.
 2. If `versionCode` is newer:
    - On Wi-Fi (or an unknown connection) the APK is downloaded in the
      background when it is ≤ 80 MB.
-   - On cellular it waits for the **Download** button (no surprise data use).
+   - On cellular it waits for the **Download** button (no surprise data use) —
+     unless the release sets `"autoDownloadOnCellular": true` in `android.json`,
+     in which case the background download also runs on mobile data. Publish
+     with `--cellular-download` to set it. The ≤ 80 MB ceiling still applies.
 3. The APK streams into app-private storage while its SHA-256 is computed.
    The download is rejected if the size or checksum differs from the manifest.
 4. **Install** hands the verified file to `PackageInstaller`. Android shows

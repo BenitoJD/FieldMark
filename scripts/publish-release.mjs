@@ -36,6 +36,7 @@ function parseArgs(argv) {
     apk: null,
     notes: '',
     mandatory: false,
+    cellularDownload: false,
     minVersionCode: null,
     host: null,
     remoteDir: '/opt/fieldmark/releases',
@@ -62,6 +63,9 @@ function parseArgs(argv) {
         break;
       case '--mandatory':
         options.mandatory = true;
+        break;
+      case '--cellular-download':
+        options.cellularDownload = true;
         break;
       case '--min-version-code':
         options.minVersionCode = Number(next());
@@ -106,6 +110,7 @@ function parseArgs(argv) {
             '',
             '  --notes <text>            Release notes shown in the app',
             '  --mandatory               Force the update (no dismiss)',
+            '  --cellular-download       Let the app download the APK on mobile data too',
             '  --min-version-code <n>    Installed builds below n must update',
             '  --host <user@host>        Upload over SSH (e.g. root@hr.example.com)',
             '  --remote-dir <path>       Default /opt/fieldmark/releases',
@@ -297,6 +302,7 @@ async function main() {
     size: stat.size,
     notes: options.notes ? String(options.notes).trim().slice(0, 2000) : null,
     mandatory: options.mandatory,
+    autoDownloadOnCellular: options.cellularDownload === true,
     minSupportedVersionCode: options.minVersionCode,
     publishedAt: new Date().toISOString(),
   };

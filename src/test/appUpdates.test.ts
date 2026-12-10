@@ -200,6 +200,27 @@ describe('update download policy', () => {
     expect(shouldAutoDownload({ connectionType: 'wifi', size: 200 * 1024 * 1024 })).toBe(false);
     expect(shouldAutoDownload({ connectionType: 'wifi', size: 0 })).toBe(false);
   });
+
+  it('auto-downloads on cellular when the release opts in', () => {
+    expect(
+      shouldAutoDownload({ connectionType: 'cellular', size: 12_000_000, autoDownloadOnCellular: true }),
+    ).toBe(true);
+    expect(
+      shouldAutoDownload({ connectionType: '5g', size: 12_000_000, autoDownloadOnCellular: true }),
+    ).toBe(true);
+    // The size ceiling still wins, even with the opt-in.
+    expect(
+      shouldAutoDownload({ connectionType: 'cellular', size: 200 * 1024 * 1024, autoDownloadOnCellular: true }),
+    ).toBe(false);
+    // Opt-in does not change Wi-Fi behaviour.
+    expect(
+      shouldAutoDownload({ connectionType: 'wifi', size: 12_000_000, autoDownloadOnCellular: true }),
+    ).toBe(true);
+  });
+
+  it('defaults to Wi-Fi-only when the release omits the cellular flag', () => {
+    expect(shouldAutoDownload({ connectionType: 'cellular', size: 12_000_000 })).toBe(false);
+  });
 });
 
 describe('update store', () => {

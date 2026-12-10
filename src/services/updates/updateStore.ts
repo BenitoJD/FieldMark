@@ -180,19 +180,20 @@ function describeError(error: unknown): string {
 
 /**
  * Auto-download policy: never burn mobile data on a large APK without asking.
- * Wi-Fi (or an unknown connection, e.g. a WebView that does not expose
- * NetworkInformation) downloads in the background; the user can still press
- * "Download" on cellular.
+ * Wi-Fi (or an unknown connection) downloads in the background. Cellular also
+ * downloads when the release opts in via `autoDownloadOnCellular`; otherwise
+ * the user can press "Download" on cellular.
  */
 export function shouldAutoDownload(input: {
   connectionType?: string | null;
   size: number;
+  autoDownloadOnCellular?: boolean;
 }): boolean {
   if (!Number.isFinite(input.size) || input.size <= 0) return false;
   if (input.size > MAX_AUTO_DOWNLOAD_BYTES) return false;
   const type = (input.connectionType ?? '').toLowerCase();
   if (type === 'cellular' || type === '2g' || type === '3g' || type === '4g' || type === '5g') {
-    return false;
+    return input.autoDownloadOnCellular === true;
   }
   return true;
 }
@@ -357,6 +358,7 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
     shouldAutoDownload({
       connectionType: currentConnectionType(),
       size: release?.size ?? 0,
+      autoDownloadOnCellular: release?.autoDownloadOnCellular ?? false,
     })
   ) {
     void downloadNativeUpdate();
