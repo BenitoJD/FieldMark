@@ -21,10 +21,9 @@ interface LeaveProps {
 const Leave: React.FC<LeaveProps> = ({ user, autoOpen, openLeaveId }) => {
   const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
   const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
-  // EMPLOYEE accounts cannot read GET /api/employees (403). Only managerial
-  // roles need the directory list here (to resolve direct reports); employees
-  // still get their own requests/balance and see a manager hub when they lead
-  // a team (detected from teams/leaves below).
+  // Only managerial roles need the directory list here (to resolve direct
+  // reports); employees get their own requests/balance and see a manager hub
+  // when they lead a team (detected from teams/leaves below).
   const canListEmployees = isAdmin || isManager;
 
   // Subscription check

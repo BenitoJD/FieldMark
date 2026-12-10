@@ -1,9 +1,40 @@
 import { Router } from 'express';
+import path from 'path';
+import fs from 'fs';
 import bcrypt from 'bcryptjs';
 import { query, getOrgId, withTransaction } from '../db';
+import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, AuthUser } from '../auth';
 import { asyncHandler, badRequest, notFound, conflict, textField } from '../util';
 import { writeAuditEvent } from '../audit';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Remove the PII files that belong to a deleted employee. The DB cascade
+ * removes attendance rows, but files on disk are not part of the transaction:
+ * without this, an offboarded person's avatars (public) and private selfie
+ * captures stayed on the volume forever. Best-effort — a filesystem error must
+ * never fail the already-committed deletion.
+ */
+async function removeEmployeeFiles(profileId: string, attendanceIds: string[]): Promise<void> {
+  if (!UUID_RE.test(profileId)) return;
+  const removeDir = async (root: string, name: string): Promise<void> => {
+    if (!UUID_RE.test(name)) return;
+    const absRoot = path.resolve(root);
+    const dir = path.resolve(absRoot, name);
+    if (!dir.startsWith(absRoot + path.sep)) return;
+    try {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    } catch (err: any) {
+      console.warn('[employees] could not remove ' + dir + ': ' + err?.message);
+    }
+  };
+  await removeDir(path.resolve(env.dataDir, 'avatars'), profileId);
+  for (const recordId of attendanceIds) {
+    await removeDir(path.resolve(env.dataDir, 'selfies'), recordId);
+  }
+}
 
 /** Roles that may read compensation. Everyone else gets the field omitted. */
 const SALARY_ROLES = ADMIN_OR_HR;
@@ -14,7 +45,11 @@ const router = Router();
 // need the team directory). GET is mounted before the write guard.
 router.use(requireAuth);
 router.get('/', (req, res, next) => {
-  const ok = [...ADMIN_OR_HR, 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(req.user!.role);
+  // EMPLOYEE is allowed too: the client's "My Teammates" page (and people
+  // search) relies on this endpoint, and the _scopeTeam predicate below
+  // returns only the caller, their direct reports and their own team. The
+  // salary field is still omitted for every non-ADMIN/HR role.
+  const ok = [...ADMIN_OR_HR, 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'].includes(req.user!.role);
   if (!ok) return res.status(403).json({ error: 'Requires role: ADMIN or HR' });
   // Managerial roles see their team, not the whole org (reports summaries
   // must only include employees whose attendance they can actually read).
@@ -269,11 +304,20 @@ router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
   if (target.role === 'ADMIN' && (await activeAdminCountExcluding(id)) === 0) {
     throw conflict('Cannot delete the last administrator account');
   }
+  // Capture the attendance ids BEFORE the cascade so their private photo
+  // folders can be removed from the volume afterwards.
+  const attendanceIds = (await query<{ id: string }>(
+    'select id from attendance where profile_id = $1::uuid or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)',
+    [id],
+  )).rows.map((row) => String(row.id));
   await withTransaction(async (client) => {
     await client.query('delete from attendance where profile_id = $1::uuid or employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)', [id]);
     await client.query(`delete from leaves where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
     await client.query(`delete from performance_reviews where employee_id = $1::text or employee_id = (select employee_id from profiles where id = $1::uuid)`, [id]);
     await client.query('delete from notifications where user_id = $1', [id]);
+    // Per-user notification preferences are namespaced settings rows; they are
+    // personal data with no FK, so cascade delete does not touch them.
+    await client.query("delete from settings where organization_id = $1 and key = 'user_notif_prefs_' || $2", [orgId, id]);
     // NOTE: audit history intentionally survives employee deletion. Deleting
     // the actor's audit rows would have let a deleted account erase the trail
     // of what it did (and the admin-side history of its own offboarding).
@@ -284,6 +328,7 @@ router.delete('/:id', requireWrite, asyncHandler(async (req, res) => {
     const deleted = await client.query('delete from profiles where id = $1 returning id', [id]);
     if (deleted.rowCount === 0) throw notFound('Employee not found');
   });
+  await removeEmployeeFiles(id, attendanceIds);
   res.json({ success: true });
 }));
 

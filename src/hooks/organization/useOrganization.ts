@@ -9,8 +9,8 @@ import { apiClient } from '../../services/api.client';
 const DIRECTORY_ROLES = ['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'];
 
 export const useOrganization = () => {
-  // EMPLOYEE accounts cannot read GET /api/employees (403); the Organization
-  // page is admin-facing, but a deep link must not fire doomed directory calls.
+  // The Organization page is admin-facing. EMPLOYEE directory access exists
+  // (scoped to their team), but this page does not need it, so skip the call.
   const authRole = (apiClient.getAuthRole() || '').toUpperCase();
   const canListEmployees = DIRECTORY_ROLES.includes(authRole);
   const [departments, setDepartments] = useState<string[]>([]);

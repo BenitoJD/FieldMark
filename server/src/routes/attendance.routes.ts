@@ -358,7 +358,8 @@ router.post('/', asyncHandler(async (req, res) => {
   }
 
   let status = b.status ?? 'PRESENT';
-  if (!ADMIN_OR_HR.includes(user.role)) {
+  const privileged = ADMIN_OR_HR.includes(user.role);
+  if (!privileged) {
     // "Today" in both the organisation's timezone and UTC: the client stamps
     // dates in UTC, so an early-morning IST punch (before 05:30) still carries
     // the previous UTC date and must not be rejected.
@@ -368,6 +369,20 @@ router.post('/', asyncHandler(async (req, res) => {
     if (!allowedDates.has(String(b.date))) {
       throw badRequest('Employees can only record attendance for today');
     }
+    // Employees create CHECK-INS only. The endpoint used to accept a bare
+    // check_out, a self-assigned ABSENT/HOLIDAY status and reconcile=true from
+    // any client, which let an employee fabricate attendance without the
+    // camera/check-in flow. Check-out is a PATCH of the open session, and
+    // manual statuses/corrections are ADMIN/HR-only.
+    if (!b.check_in) throw badRequest('check_in is required for a check-in');
+    if (b.check_out) throw badRequest('check_out is not allowed when creating a punch');
+    if (b.reconcile !== undefined && b.reconcile !== false) throw badRequest('reconcile is admin-only');
+    if (b.status !== undefined && !['PRESENT', 'LATE'].includes(String(b.status))) {
+      throw badRequest('Employees can only create PRESENT or LATE check-ins');
+    }
+    const checkInMs = new Date(String(b.check_in)).getTime();
+    if (!Number.isFinite(checkInMs)) throw badRequest('check_in must be a valid date/time');
+    if (checkInMs > Date.now() + 5 * 60 * 1000) throw badRequest('check_in cannot be in the future');
   }
 
   // Replay guard: the offline queue can re-deliver the same punch after it
@@ -494,10 +509,37 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   // Remarks-only edits — and re-saving the unchanged times the edit dialog
   // always submits — must leave an approval intact.
   const toMs = (value: unknown): number | null => {
-    if (value == null) return null;
+    if (value == null || value === '') return null;
     const ms = value instanceof Date ? value.getTime() : new Date(String(value)).getTime();
     return Number.isFinite(ms) ? ms : null;
   };
+  const parseStamp = (value: unknown, field: string): number | null => {
+    if (value === null || value === undefined || value === '') return null;
+    const ms = toMs(value);
+    if (ms === null) throw badRequest(field + ' must be a valid date/time');
+    return ms;
+  };
+
+  // The endpoint used to let an employee rewrite check_out on ANY of their own
+  // records — including already-closed sessions and values before check-in or
+  // arbitrarily far in the future (inflating overtime / corrupting history).
+  // Employees may only close their current OPEN session; the server still
+  // validates the timestamp and ordering for every caller.
+  if (!isPrivileged) {
+    if (before.check_out != null) throw conflict('This attendance session is already closed');
+    if (values.check_out == null) throw badRequest('check_out is required');
+  }
+  if (values.date !== undefined && values.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(values.date))) {
+    throw badRequest('date must be formatted YYYY-MM-DD');
+  }
+  const checkInMs = values.check_in !== undefined ? parseStamp(values.check_in, 'check_in') : toMs(before.check_in);
+  const checkOutMs = values.check_out !== undefined ? parseStamp(values.check_out, 'check_out') : toMs(before.check_out);
+  if (checkInMs !== null && checkOutMs !== null && checkOutMs < checkInMs) {
+    throw badRequest('check_out cannot be before check_in');
+  }
+  if (!isPrivileged && checkOutMs !== null && checkOutMs > Date.now() + 5 * 60 * 1000) {
+    throw badRequest('check_out cannot be in the future');
+  }
   // The correction UI edits minutes, not seconds, and always re-submits both
   // times. Compare minute buckets so merely saving an unchanged record does
   // not clear an approval.

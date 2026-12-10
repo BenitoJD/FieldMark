@@ -243,7 +243,7 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
                     key={type}
                     className={
                       'flex items-center gap-3 px-3 py-2.5 rounded-xl border cursor-pointer transition-colors ' +
-                      (muted ? 'bg-slate-50 border-slate-100 opacity-70' : 'bg-white border-slate-100 hover:bg-slate-50')
+                      (muted ? 'bg-slate-50 border-slate-100' : 'bg-white border-slate-100 hover:bg-slate-50')
                     }
                   >
                     <span className={'p-1.5 rounded-lg shrink-0 ' + (muted ? 'bg-slate-100 text-slate-400' : 'bg-slate-50 text-slate-600')}>

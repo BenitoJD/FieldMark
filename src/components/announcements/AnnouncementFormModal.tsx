@@ -150,7 +150,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
                 onClick={() => setPriority('URGENT')}
                 className={`flex-1 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                   priority === 'URGENT'
-                    ? 'bg-rose-500 text-white'
+                    ? 'bg-rose-600 text-white'
                     : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
                 }`}
               >

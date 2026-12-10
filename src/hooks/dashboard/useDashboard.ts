@@ -33,8 +33,7 @@ export const useDashboard = (user: any) => {
         const today = todayYMD();
         const isAdmin = user.role === 'ADMIN' || user.role === 'HR';
         const isManager = user.role === 'MANAGER' || user.role === 'TEAM_LEAD' || user.role === 'MANAGEMENT';
-        // EMPLOYEE accounts cannot read GET /api/employees (403). Only roles
-        // allowed to list the directory fetch it; everyone else derives their
+        // Only roles that need the directory fetch it; employees derive their
         // team / manager from the auth profile returned by /api/auth/me.
         const canListEmployees = isAdmin || isManager;
 

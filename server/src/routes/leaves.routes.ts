@@ -369,6 +369,14 @@ router.patch('/:id', asyncHandler(async (req, res) => {
   const isManagerial = ['MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(user.role);
   const isOwnRequest = leave.employee_id === user.id;
 
+  // Cancelling one's own request is only valid while it is still undecided.
+  // The UI only offers Cancel on pending rows; the API used to allow an
+  // employee to cancel an already-APPROVED leave (silently freeing balance and
+  // rewriting history) by calling the endpoint directly.
+  if (nextStatus === 'CANCELLED' && isOwnRequest && !isHrAdmin &&
+      !['PENDING_MANAGER', 'PENDING_HR'].includes(leave.status)) {
+    throw badRequest('Only pending leave requests can be cancelled');
+  }
   // Self-cancel of a not-yet-decided request is always allowed. Other decisions
   // on one's own request follow the same rule the client uses in
   // src/utils/leaveApprovers.ts (and upstream migration 0053): an HR/admin may

@@ -33,7 +33,7 @@ export const DashboardHeader: React.FC<Props> = ({ user, activeShift, appConfig,
         ) : activeShift ? (
           <button
             onClick={() => onNavigate('attendance-finish')}
-            className="w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-3 md:py-4 bg-rose-500 rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-rose-200 hover:bg-rose-600 transition-all group active:scale-95 animate-in zoom-in"
+            className="w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-3 md:py-4 bg-rose-600 rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-rose-200 hover:bg-rose-700 transition-all group active:scale-95 animate-in zoom-in"
           >
             <div className="relative">
               <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></div>

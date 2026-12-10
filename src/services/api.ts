@@ -61,6 +61,22 @@ export function isApiConfigured(): boolean {
 /** Dispatched on window when a request fails with a network error or 5xx. */
 export const API_ERROR_EVENT = 'gw-api-error';
 
+/**
+ * Dispatched on window when the stored session can no longer be refreshed
+ * (refresh token revoked/expired, account deactivated). AuthContext listens
+ * and ends the session, so an open tab never keeps rendering an authenticated
+ * shell whose every request fails with 401.
+ */
+export const AUTH_EXPIRED_EVENT = 'gw-auth-expired';
+
+function dispatchAuthExpired(): void {
+  try {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+  } catch {
+    /* no window (SSR/tests) */
+  }
+}
+
 function notifyApiError(status: number, path: string, message?: string): void {
   try {
     window.dispatchEvent(new CustomEvent(API_ERROR_EVENT, { detail: { status, path, message } }));
@@ -95,7 +111,14 @@ async function refreshTokens(): Promise<boolean> {
           body: JSON.stringify({ refreshToken: tokens.refreshToken }),
         });
         if (!res.ok) {
-          clearTokens();
+          // A definitive auth rejection ends the session (the refresh token
+          // will never work again). A transient 4xx/5xx from a proxy, or a
+          // network failure below, must keep the stored refresh token so a
+          // later retry can still recover the session.
+          if (res.status === 401 || res.status === 403) {
+            clearTokens();
+            dispatchAuthExpired();
+          }
           return false;
         }
         const data = await res.json();

@@ -442,7 +442,7 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
               >
                 {entry.label}
                 {entry.id === 'unread' && (counts?.unread ?? 0) > 0 && (
-                  <span className={'ml-1.5 text-[10px] font-bold ' + (tab === entry.id ? 'text-white/80' : 'text-primary')}>
+                  <span className={'ml-1.5 text-[10px] font-bold ' + (tab === entry.id ? 'text-white' : 'text-primary')}>
                     {counts?.unread}
                   </span>
                 )}
@@ -507,7 +507,7 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
             }
           >
             All types
-            {countsFor('ALL') > 0 && <span className="opacity-70">{countsFor('ALL')}</span>}
+            {countsFor('ALL') > 0 && <span>{countsFor('ALL')}</span>}
           </button>
           {NOTIFICATION_TYPES.map(type => {
             const count = countsFor(type);
@@ -527,7 +527,7 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
               >
                 <span className={active ? 'text-white' : 'text-slate-400'} aria-hidden="true">{TYPE_ICONS[type]}</span>
                 {TYPE_LABELS[type]}
-                {count > 0 && <span className={active ? 'text-white/80' : 'text-slate-400'}>{count}</span>}
+                {count > 0 && <span className={active ? 'text-white' : 'text-slate-400'}>{count}</span>}
               </button>
             );
           })}
@@ -657,7 +657,7 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
                   className="px-1 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400"
                 >
                   {group.label}
-                  <span className="ml-2 normal-case tracking-normal font-medium text-slate-400/80">
+                  <span className="ml-2 normal-case tracking-normal font-medium text-slate-500">
                     {group.items.length}
                   </span>
                 </h2>

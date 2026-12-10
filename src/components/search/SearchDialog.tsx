@@ -58,13 +58,13 @@ const SearchDialog: React.FC = () => {
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   // People search: directory access is role-scoped server-side (ADMIN/HR see
-  // everyone, MANAGER sees their reports); EMPLOYEE has no directory endpoint,
-  // so they simply search pages and tools.
+  // everyone, MANAGER sees their reports, EMPLOYEE sees their own team), so
+  // every role can search the people it is allowed to see.
   useEffect(() => {
     if (!isSearchOpen || peopleItems.length > 0) return;
     let cancelled = false;
     const role = apiClient.getAuthRole();
-    if (!role || !['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT'].includes(role)) return;
+    if (!role || !['ADMIN', 'HR', 'MANAGER', 'TEAM_LEAD', 'MANAGEMENT', 'EMPLOYEE'].includes(role)) return;
     hrService.getEmployees()
       .then((employees) => {
         if (cancelled) return;
