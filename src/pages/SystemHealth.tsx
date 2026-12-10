@@ -63,8 +63,8 @@ const HEALTH_META: Record<BackupHealth, {
 };
 
 const DAY_STATUS_META: Record<BackupDayStatus, { dot: string; label: string }> = {
-  success: { dot: 'bg-emerald-500 border-emerald-600 text-white', label: 'Backup succeeded' },
-  failure: { dot: 'bg-rose-500 border-rose-600 text-white', label: 'Backup failed' },
+  success: { dot: 'bg-emerald-700 border-emerald-800 text-white', label: 'Backup succeeded' },
+  failure: { dot: 'bg-rose-700 border-rose-800 text-white', label: 'Backup failed' },
   missing: { dot: 'bg-slate-100 border-slate-200 text-slate-400', label: 'No backup recorded' },
 };
 
@@ -254,13 +254,13 @@ const SystemHealth: React.FC<Props> = (_props) => {
                 </span>
                 <div className="min-w-0">
                   <p className="text-base font-bold">{meta.label}</p>
-                  <p className="text-xs opacity-80 mt-0.5">{meta.description}</p>
+                  <p className="text-xs mt-0.5">{meta.description}</p>
                 </div>
               </div>
               <div className="text-xs sm:text-right shrink-0">
                 <p className="font-semibold">Next backup</p>
-                <p className="opacity-80">{fmtDateTime(report.schedule.nextRun)}</p>
-                <p className="opacity-60 mt-0.5">Daily at 02:00 UTC</p>
+                <p>{fmtDateTime(report.schedule.nextRun)}</p>
+                <p className="mt-0.5">Daily at 02:00 UTC</p>
               </div>
             </div>
           </section>
@@ -365,7 +365,7 @@ const SystemHealth: React.FC<Props> = (_props) => {
               })}
             </div>
             <div className="flex flex-wrap items-center gap-4 mt-3 text-[10px] text-slate-400">
-              <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-emerald-500" aria-hidden="true" /> Success</span>
+              <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-emerald-700" aria-hidden="true" /> Success</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-rose-500" aria-hidden="true" /> Failed</span>
               <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded bg-slate-200" aria-hidden="true" /> No record</span>
               <span className="ml-auto">Oldest → newest</span>
