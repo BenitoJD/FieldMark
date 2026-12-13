@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { MapPin, Navigation, Route, Loader2, Clock } from 'lucide-react';
+import { MapPin, Navigation, Route, Loader2, Clock, ExternalLink } from 'lucide-react';
 import { api } from '../../services/api';
 
 interface Ping {
@@ -118,6 +118,16 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
                         </span>
                       )}
                     </div>
+                    <a
+                      href={`https://www.google.com/maps?q=${p.latitude},${p.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Open ping location in Google Maps"
+                      title={`${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 transition-colors flex-shrink-0"
+                    >
+                      <ExternalLink size={13} />
+                    </a>
                   </div>
                   <p className="mt-1.5 text-xs font-semibold text-slate-700 leading-snug flex items-start gap-1.5">
                     <MapPin size={12} className="text-primary flex-shrink-0 mt-0.5" />

@@ -255,11 +255,27 @@ describe('Live GPS duty pings fixes', () => {
     expect(screen.getByRole('button', { name: /Log GPS now/i })).toBeInTheDocument();
   });
 
-  it('LocationTrail keeps bare YYYY-MM-DD dates intact without timezone day-shift', async () => {
-    apiGetMock.mockResolvedValueOnce({ data: [] });
-    render(<LocationTrail employeeId="emp-1" date="2026-12-12" />);
+  it('LocationTrail keeps bare YYYY-MM-DD dates intact and renders worded address + Google Maps link', async () => {
+    apiGetMock.mockResolvedValueOnce({
+      data: [
+        {
+          id: 'p1',
+          latitude: 8.24584,
+          longitude: 77.43243,
+          accuracy: 8,
+          address: 'Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, 629002, India',
+          captured_at: '2026-12-10T16:11:50.000Z',
+        },
+      ],
+    });
+    render(<LocationTrail employeeId="emp-1" date="2026-12-10" />);
     await waitFor(() =>
-      expect(apiGetMock).toHaveBeenCalledWith('/api/pings?employeeId=emp-1&date=2026-12-12'),
+      expect(apiGetMock).toHaveBeenCalledWith('/api/pings?employeeId=emp-1&date=2026-12-10'),
     );
+    expect(
+      await screen.findByText('Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, 629002, India'),
+    ).toBeInTheDocument();
+    const mapLink = screen.getByRole('link', { name: 'Open ping location in Google Maps' });
+    expect(mapLink).toHaveAttribute('href', 'https://www.google.com/maps?q=8.24584,77.43243');
   });
 });

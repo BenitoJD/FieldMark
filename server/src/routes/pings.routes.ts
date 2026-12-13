@@ -9,25 +9,7 @@ import {
   type AuthUser,
 } from '../auth';
 import { asyncHandler, badRequest, logJson } from '../util';
-
-/** Reverse geocode coordinates to a human-readable place (OpenStreetMap Nominatim). */
-async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=18&addressdetails=1`,
-      { headers: { 'Accept-Language': 'en', 'User-Agent': 'GraceWood-HR/1.0 (attendance verification)' }, signal: ctrl.signal }
-    );
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const data: any = await res.json();
-    if (data?.display_name) return String(data.display_name).slice(0, 300);
-    return null;
-  } catch {
-    return null; // geocode failure must never reject the ping itself
-  }
-}
+import { hydratePingAddresses } from '../geocode';
 
 export interface NormalizedPing {
   latitude: number;
@@ -256,7 +238,7 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
 
   // Deduplicate exact (attendance_id, captured_at) replays so a network drop
   // after commit never inserts duplicate trail rows on retry.
-  const { rows } = await query<{ id: string; captured_at: Date }>(
+  const { rows } = await query<{ id: string; latitude: number; longitude: number; captured_at: Date }>(
     `insert into location_pings
        (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, captured_at)
      select $1, $2, $3, $4,
@@ -270,7 +252,7 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
             where lp.attendance_id = $4
               and lp.captured_at = r.captured_at
          )
-     returning id, captured_at`,
+     returning id, latitude, longitude, captured_at`,
     [
       orgId,
       user.id,
@@ -285,15 +267,13 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
     ],
   );
 
-  // Reverse-geocode single live pings (both legacy single-object and 1-item
-  // batch uploads), while skipping multi-ping offline backfills so we never
-  // hammer Nominatim.
-  if (rows.length === 1 && normalized.length === 1) {
-    void reverseGeocode(normalized[0].latitude, normalized[0].longitude).then((address) => {
-      if (address) {
-        query('update location_pings set address = $1 where id = $2', [address, rows[0].id])
-          .catch(() => { /* address stays null; coordinates remain the fallback */ });
-      }
+  // Resolve human-readable place names for EVERY inserted ping (single or
+  // batch). hydratePingAddresses collapses stationary coordinates onto ~55 m
+  // grid cells, checks office geofences + DB neighbors first, and serializes
+  // external Nominatim calls at <= 1 req/s so batches never hammer Nominatim.
+  if (rows.length > 0) {
+    void hydratePingAddresses(orgId, rows, { maxInlineExternal: 0 }).catch(() => {
+      /* geocode failure must never affect the ping response */
     });
   }
 
@@ -303,7 +283,7 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
     dropped,
     duplicatesSkipped,
     sessionClosed,
-    data: rows,
+    data: rows.map((r) => ({ id: r.id, captured_at: r.captured_at })),
   });
 }));
 
@@ -340,11 +320,36 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
     where += ` and (captured_at AT TIME ZONE $${params.length - 1})::date = $${params.length}::date`;
   }
   params.push(2000);
-  const { rows } = await query(
+  const { rows } = await query<{
+    id: string;
+    employee_id: string;
+    attendance_id: string | null;
+    latitude: number;
+    longitude: number;
+    accuracy: number | null;
+    address: string | null;
+    captured_at: Date;
+  }>(
     `select id, employee_id, attendance_id, latitude, longitude, accuracy, address, captured_at
      from location_pings where ${where} order by captured_at asc limit $${params.length}`,
     params,
   );
+
+  // Lazily resolve any pings still missing a human-readable address (e.g.
+  // historical batch rows or transient Nominatim hiccups), caching and saving
+  // them back to PostgreSQL so subsequent reads are instant.
+  if (rows.some((r) => !r.address)) {
+    const hydrated = await hydratePingAddresses(orgId, rows, {
+      maxInlineExternal: 3,
+      inlineTimeoutMs: 3500,
+    }).catch(() => new Map<string, string>());
+    for (const row of rows) {
+      if (!row.address && hydrated.has(row.id)) {
+        row.address = hydrated.get(row.id)!;
+      }
+    }
+  }
+
   res.json({ data: rows });
 }));
 
