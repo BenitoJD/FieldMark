@@ -9,7 +9,7 @@ import {
   type AuthUser,
 } from '../auth';
 import { asyncHandler, badRequest, logJson } from '../util';
-import { hydratePingAddresses } from '../geocode';
+import { hydratePingAddresses, shouldUpgradeAddress } from '../geocode';
 
 export interface NormalizedPing {
   latitude: number;
@@ -338,15 +338,16 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
   // Lazily resolve any pings still missing a human-readable address (e.g.
   // historical batch rows or transient Nominatim hiccups), caching and saving
   // them back to PostgreSQL so subsequent reads are instant.
-  if (rows.some((r) => !r.address)) {
+  const needsHydration =
+    rows.some((r) => !r.address) || rows.some((r) => shouldUpgradeAddress(r.address));
+  if (needsHydration) {
     const hydrated = await hydratePingAddresses(orgId, rows, {
       maxInlineExternal: 3,
-      inlineTimeoutMs: 3500,
+      inlineTimeoutMs: 4000,
+      upgradeCoarse: true,
     }).catch(() => new Map<string, string>());
     for (const row of rows) {
-      if (!row.address && hydrated.has(row.id)) {
-        row.address = hydrated.get(row.id)!;
-      }
+      if (hydrated.has(row.id)) row.address = hydrated.get(row.id)!;
     }
   }
 
