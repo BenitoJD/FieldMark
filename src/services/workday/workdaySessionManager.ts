@@ -23,7 +23,7 @@
 
 import { todayYMD, orgWallClockToISO } from '../../utils/date';
 import { Attendance } from '../../types';
-import { api, getAttendancePhotoUrls } from '../api';
+import { api, getAttendancePhotoUrls, getTokens } from '../api';
 import { apiClient } from '../api.client';
 import { organizationService } from '../organization.service';
 import { ReconcileResult } from './workdaySessionManager.types';
@@ -111,6 +111,12 @@ export const workdaySessionManager = {
 async function reconcileOpenSessionsInternal(profileId: string): Promise<ReconcileResult> {
   {
     const empty: ReconcileResult = { active: undefined, closedPast: [] };
+
+    // Sign-out clears the tokens but components can still have a reconcile in
+    // flight (MainLayout's subscriber fires from logout's cache notification).
+    // Without this guard it issued an unauthenticated /api/attendance/open and
+    // logged "Missing bearer token" after the user had already left.
+    if (!getTokens()) return { ...empty, lookupFailed: true };
 
     const today = todayYMD();
 

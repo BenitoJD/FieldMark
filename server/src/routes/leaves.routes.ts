@@ -153,8 +153,17 @@ router.get('/', asyncHandler(async (req, res) => {
     where += ` and (l.employee_id = $${n} or l.employee_id in (select id::text from profiles where employee_id = $${n}))`;
   }
   if (req.query.status) {
-    params.push(req.query.status);
-    where += ` and l.status = $${params.length}`;
+    // "ALL" means "do not filter" (what a client naturally sends for the
+    // combined history). Treating it as a literal status silently returned an
+    // EMPTY list, which reads as "no leave requests" instead of an error.
+    const requestedStatus = String(req.query.status).trim().toUpperCase();
+    if (requestedStatus !== 'ALL') {
+      if (!LEAVE_STATUSES.includes(requestedStatus)) {
+        throw badRequest('status must be ALL or one of: ' + LEAVE_STATUSES.join(', '));
+      }
+      params.push(requestedStatus);
+      where += ` and l.status = $${params.length}`;
+    }
   }
   if (req.query.since) {
     params.push(req.query.since);

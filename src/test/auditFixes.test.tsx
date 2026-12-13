@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { apiGetMock, apiPostMock, apiPatchMock } = vi.hoisted(() => ({
+const { apiGetMock, apiPostMock, apiPatchMock, getTokensMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
   apiPostMock: vi.fn(),
   apiPatchMock: vi.fn(),
+  // Return type includes null so the sign-out case can be simulated.
+  getTokensMock: vi.fn((): { accessToken: string; refreshToken: string } | null => ({
+    accessToken: 'token',
+    refreshToken: 'refresh',
+  })),
 }));
 
 vi.mock('../services/api', () => ({
@@ -15,6 +20,9 @@ vi.mock('../services/api', () => ({
     put: vi.fn(),
   },
   apiFetch: vi.fn(),
+  getTokens: getTokensMock,
+  setTokens: vi.fn(),
+  clearTokens: vi.fn(),
   getApiBaseUrl: () => "https://hr.example.com",
   getAttendancePhotoUrls: vi.fn(async () => ({})),
   buildUserFromProfile: (p: any) => p,
@@ -117,6 +125,14 @@ describe('full-application audit fixes', () => {
     expect(b.active?.id).toBe("att-1");
     // One shared fetch instead of two concurrent /api/attendance/open calls.
     expect(apiGetMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('never calls the API for a session after sign-out cleared the tokens', async () => {
+    apiGetMock.mockReset();
+    getTokensMock.mockReturnValueOnce(null);
+    const result = await workdaySessionManager.reconcileOpenSessions("profile-1");
+    expect(result.lookupFailed).toBe(true);
+    expect(apiGetMock).not.toHaveBeenCalled();
   });
 
   it('marks a split shift so the merged day cannot be written onto one row', () => {

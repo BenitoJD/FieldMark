@@ -426,6 +426,68 @@ async function main() {
   assert(missing.status === 404, 'unknown record should be 404, got ' + missing.status);
   record('Unknown record is rejected', () => '404');
 
+  // ── employee-facing reads after the hardening pass ───────────────────────
+  // Every employee's leave-day maths needs shift_overrides; it used to be 403.
+  const employeeEmail = 'verify-employee-' + Date.now() + '@example.test';
+  const provisioned = await api('/api/employees', {
+    method: 'POST',
+    token,
+    body: {
+      email: employeeEmail,
+      name: 'Verify Employee',
+      role: 'EMPLOYEE',
+      department: 'Operations',
+      designation: 'Installer',
+      status: 'ACTIVE',
+      verified: true,
+      password: 'gracewood123',
+    },
+  });
+  assert(provisioned.status === 201, 'employee provisioning failed: ' + provisioned.status + ' ' + JSON.stringify(provisioned.json));
+  // POST /api/employees answers { employee }; every other route uses { data }.
+  const employeeId = provisioned.json.employee.id;
+  const employeeLogin = await api('/api/auth/login', {
+    method: 'POST',
+    body: { email: employeeEmail, password: 'gracewood123' },
+  });
+  assert(employeeLogin.status === 200 && employeeLogin.json?.accessToken, 'employee login failed: ' + employeeLogin.status);
+  const employeeToken = employeeLogin.json.accessToken;
+
+  const overridesRead = await api('/api/settings/shift_overrides', { token: employeeToken });
+  assert(overridesRead.status === 200, 'employees must be able to read shift_overrides, got ' + overridesRead.status);
+  record('Employee can read shift_overrides', () => '200');
+
+  const busiest = await api('/api/settings/review_config', { token: employeeToken });
+  assert(busiest.status === 200, 'employees must be able to read review_config, got ' + busiest.status);
+  const adminOnly = await api('/api/settings/notification_config', { token: employeeToken });
+  assert(adminOnly.status === 403, 'notification_config must stay ADMIN/HR-only, got ' + adminOnly.status);
+  record('Settings read allowlist enforced', () => 'review_config 200, notification_config 403');
+
+  const createdLeave = await api('/api/leaves', {
+    method: 'POST',
+    token: employeeToken,
+    body: {
+      start_date: '2027-03-01',
+      end_date: '2027-03-01',
+      type: 'ANNUAL',
+      reason: 'API verification',
+    },
+  });
+  assert(createdLeave.status === 201, 'leave create failed: ' + createdLeave.status + ' ' + JSON.stringify(createdLeave.json));
+  const allLeaves = await api('/api/leaves?status=ALL', { token: employeeToken });
+  assert(allLeaves.status === 200, 'status=ALL must be accepted, got ' + allLeaves.status);
+  assert(
+    (allLeaves.json?.data ?? []).some((leave) => leave.id === createdLeave.json.data.id),
+    'status=ALL must include the created request, got ' + JSON.stringify(allLeaves.json).slice(0, 200),
+  );
+  const badStatus = await api('/api/leaves?status=NOPE', { token: employeeToken });
+  assert(badStatus.status === 400, 'unknown status filter must be 400, got ' + badStatus.status);
+  record('Leave status filter: ALL = all, unknown = 400', () => 'rows + 400');
+
+  // Clean up the throwaway employee (cascades their leave).
+  const employeeRemoved = await api('/api/employees/' + employeeId, { method: 'DELETE', token });
+  assert(employeeRemoved.status === 200, 'employee cleanup failed: ' + employeeRemoved.status);
+
   // ── cleanup ──────────────────────────────────────────────────────────────
   const deleted = await api('/api/attendance/' + recordId, { method: 'DELETE', token });
   assert(deleted.status === 200, 'cleanup delete failed: ' + deleted.status);

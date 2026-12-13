@@ -1,7 +1,7 @@
 {
-  "version": "1.2.5",
+  "version": "1.2.6",
   "android": {
-    "versionCode": 8,
-    "versionName": "1.2.5"
+    "versionCode": 9,
+    "versionName": "1.2.6"
   }
 }

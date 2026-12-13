@@ -9,6 +9,7 @@ import { DutyTrackingNotice } from '../components/attendance/DutyTrackingNotice'
 import { stopDutyTracking } from '../services/locationPings/tracking';
 import { attendanceService } from '../services/attendance.service';
 import { apiClient } from '../services/api.client';
+import { getTokens } from '../services/api';
 import { useSearch } from '../context/SearchContext';
 import { useToast } from '../context/ToastContext';
 import { avatarSrc } from '../utils/avatar';
@@ -34,6 +35,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
     setActiveSessionId(undefined);
     let mounted = true;
     const check = () => {
+      // Do not probe the API after sign-out cleared the tokens.
+      if (!getTokens()) return;
       attendanceService.getActiveAttendanceWithReconciliation(user.id)
         .then((res) => {
           if (!mounted) return;

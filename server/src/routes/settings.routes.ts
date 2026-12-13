@@ -38,6 +38,10 @@ const EMPLOYEE_READABLE_SETTINGS = new Set([
   // (competencies + rating scale). Previously 403, which made the review forms
   // silently fall back to the default competency set and corrupt ratings.
   'review_config',
+  // Temporary shift overrides: every employee's leave-day calculation and the
+  // attendance page resolve their effective shift from this list, so a plain
+  // employee must be able to read it (writing stays ADMIN/HR-only).
+  'shift_overrides',
 ]);
 
 router.get('/:key', asyncHandler(async (req, res) => {

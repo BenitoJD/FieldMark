@@ -31,6 +31,7 @@ vi.mock('../services/api', () => ({
     post: (...args: any[]) => apiPostMock(...args),
     patch: (...args: any[]) => apiPatchMock(...args),
   },
+  getTokens: () => ({ accessToken: 'token', refreshToken: 'refresh' }),
   getApiBaseUrl: () => 'https://hr.example.com',
   getAttendancePhotoUrls: vi.fn(async () => ({})),
 }));
