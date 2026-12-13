@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { MapPin, Navigation, Route, Loader2, Clock, ExternalLink } from 'lucide-react';
 import { api } from '../../services/api';
+import TrailMap from './TrailMap';
 
 interface Ping {
   id: string;
@@ -95,6 +96,8 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
           </span>
         )}
       </div>
+
+      {!error && pings !== null && pings.length > 0 && <TrailMap pings={pings} />}
 
       <div className="px-5 py-4 max-h-72 overflow-y-auto">
         {error && (
