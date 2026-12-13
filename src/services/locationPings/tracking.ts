@@ -96,24 +96,39 @@ export const startDutyTracking = async (
 };
 
 /** Re-request a token (app resume / reconnect) and atomically refresh it in
- *  the already-running worker. */
+ *  the already-running worker. Restarts the worker if it stopped or switched
+ *  sessions, and stops it if the server confirms the session is closed. */
 export const refreshDutyTracking = async (attendanceId?: string | null): Promise<DutyTrackingStartResult> => {
   if (!isDutyPingsNative()) return { native: false, started: false, reason: 'web' };
   try {
     const data = await api.post<{ token: string; attendanceId: string }>('/api/pings/token');
     try {
-      const status = await DutyPings.updateToken({ token: data.token });
+      const status = await DutyPings.updateToken({
+        token: data.token,
+        attendanceId: data.attendanceId,
+      });
+      const wrongSession =
+        !!status?.attendanceId && !!data.attendanceId && status.attendanceId !== data.attendanceId;
+      if (!status?.running || wrongSession) {
+        return startDutyTracking({ attendanceId: data.attendanceId || attendanceId });
+      }
       return { native: true, started: true, status };
     } catch {
-      // The worker is not running (old APK / stopped): start it fully.
+      // The worker is not running or bound to a previous session: start it fully.
       return startDutyTracking({ attendanceId: data.attendanceId || attendanceId });
     }
   } catch (err: any) {
+    const httpStatus = httpStatusOf(err);
+    if (httpStatus === 400) {
+      // Server confirmed there is no open duty session (e.g. auto-closed overnight).
+      await stopDutyTracking();
+      return { native: true, started: false, reason: 'no-session', httpStatus };
+    }
     return {
       native: true,
       started: false,
       reason: err?.message || 'refresh-failed',
-      httpStatus: httpStatusOf(err),
+      httpStatus,
     };
   }
 };

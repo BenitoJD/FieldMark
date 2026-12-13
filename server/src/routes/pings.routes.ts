@@ -8,7 +8,7 @@ import {
   verifyPingToken,
   type AuthUser,
 } from '../auth';
-import { asyncHandler, badRequest } from '../util';
+import { asyncHandler, badRequest, logJson } from '../util';
 
 /** Reverse geocode coordinates to a human-readable place (OpenStreetMap Nominatim). */
 async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
@@ -29,11 +29,50 @@ async function reverseGeocode(lat: number, lng: number): Promise<string | null> 
   }
 }
 
-interface NormalizedPing {
+export interface NormalizedPing {
   latitude: number;
   longitude: number;
   accuracy: number | null;
   captured_at: string | null;
+}
+
+const SESSION_WINDOW_GRACE_MS = 60_000;
+
+/**
+ * Keep only pings inside the attendance session window and deduplicate exact
+ * captured_at repeats within a batch. Returns the dropped count and whether
+ * the attendance session is already closed so the native worker can stop
+ * polling a closed/auto-closed session instead of silently discarding fixes.
+ */
+export function filterAndDedupePings(
+  pings: NormalizedPing[],
+  sessionStartMs: number | null,
+  sessionEndMs: number | null,
+  nowMs = Date.now(),
+): { accepted: NormalizedPing[]; dropped: number; sessionClosed: boolean } {
+  const sessionClosed = sessionEndMs !== null;
+  const seenCapturedAt = new Set<string>();
+  const accepted: NormalizedPing[] = [];
+  let dropped = 0;
+
+  for (const ping of pings) {
+    if (sessionStartMs !== null) {
+      const at = ping.captured_at ? Date.parse(ping.captured_at) : nowMs;
+      const notBefore = at >= sessionStartMs - SESSION_WINDOW_GRACE_MS;
+      const notAfter = sessionEndMs === null || at <= sessionEndMs + SESSION_WINDOW_GRACE_MS;
+      if (!notBefore || !notAfter) {
+        dropped += 1;
+        continue;
+      }
+    }
+    if (ping.captured_at) {
+      if (seenCapturedAt.has(ping.captured_at)) continue;
+      seenCapturedAt.add(ping.captured_at);
+    }
+    accepted.push(ping);
+  }
+
+  return { accepted, dropped, sessionClosed };
 }
 
 const router = Router();
@@ -190,18 +229,33 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
     sessionStartMs = rows[0].check_in ? new Date(rows[0].check_in).getTime() : null;
   }
 
-  if (sessionStartMs !== null) {
-    normalized = normalized.filter((p) => {
-      const at = p.captured_at ? Date.parse(p.captured_at) : Date.now();
-      const notBefore = at >= sessionStartMs! - 60_000;
-      const notAfter = sessionEndMs === null || at <= sessionEndMs + 60_000;
-      return notBefore && notAfter;
+  const { accepted, dropped, sessionClosed } = filterAndDedupePings(
+    normalized,
+    sessionStartMs,
+    sessionEndMs,
+  );
+  normalized = accepted;
+
+  if (dropped > 0) {
+    logJson({
+      level: 'warn',
+      event: 'pings_dropped',
+      reason: sessionClosed ? 'session_closed' : 'outside_session_window',
+      attendance_id: attendanceId,
+      profile_id: user.id,
+      dropped,
+      accepted: normalized.length,
+      session_closed: sessionClosed,
+      auth_mode: pingAttendanceId ? 'ping_token' : 'access_token',
     });
   }
+
   if (normalized.length === 0) {
-    return res.status(201).json({ inserted: 0, data: [] });
+    return res.status(201).json({ inserted: 0, dropped, sessionClosed, data: [] });
   }
 
+  // Deduplicate exact (attendance_id, captured_at) replays so a network drop
+  // after commit never inserts duplicate trail rows on retry.
   const { rows } = await query<{ id: string; captured_at: Date }>(
     `insert into location_pings
        (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, captured_at)
@@ -210,6 +264,12 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
        from jsonb_to_recordset($5::jsonb)
          as r(latitude double precision, longitude double precision,
               accuracy double precision, captured_at timestamptz)
+      where r.captured_at is null
+         or not exists (
+           select 1 from location_pings lp
+            where lp.attendance_id = $4
+              and lp.captured_at = r.captured_at
+         )
      returning id, captured_at`,
     [
       orgId,
@@ -225,9 +285,10 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
     ],
   );
 
-  // Human-readable address for the legacy single-ping path only; a batch from
-  // the background worker should not hammer Nominatim.
-  if (!isBatch && rows[0]) {
+  // Reverse-geocode single live pings (both legacy single-object and 1-item
+  // batch uploads), while skipping multi-ping offline backfills so we never
+  // hammer Nominatim.
+  if (rows.length === 1 && normalized.length === 1) {
     void reverseGeocode(normalized[0].latitude, normalized[0].longitude).then((address) => {
       if (address) {
         query('update location_pings set address = $1 where id = $2', [address, rows[0].id])
@@ -236,7 +297,14 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
     });
   }
 
-  res.status(201).json({ inserted: rows.length, data: rows });
+  const duplicatesSkipped = Math.max(0, normalized.length - rows.length);
+  res.status(201).json({
+    inserted: rows.length,
+    dropped,
+    duplicatesSkipped,
+    sessionClosed,
+    data: rows,
+  });
 }));
 
 /**

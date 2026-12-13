@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 export interface DutyPingsStatus {
   running: boolean;
   started?: boolean;
+  attendanceId?: string | null;
   pending: number;
   lastPingAt: number;
   lastPingText: string | null;
@@ -26,7 +27,7 @@ export interface DutyPingsPlugin {
     intervalMinutes?: number;
   }): Promise<DutyPingsStatus>;
   stopTracking(): Promise<DutyPingsStatus>;
-  updateToken(options: { token: string }): Promise<DutyPingsStatus>;
+  updateToken(options: { token: string; attendanceId?: string | null }): Promise<DutyPingsStatus>;
   getStatus(): Promise<DutyPingsStatus>;
   runNow(options?: { force?: boolean; delaySeconds?: number }): Promise<{ enqueued: boolean }>;
   requestBackgroundPermission(): Promise<DutyPingsPermissions>;

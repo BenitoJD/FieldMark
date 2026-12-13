@@ -108,7 +108,7 @@ export const workdaySessionManager = {
       openRecords = data ?? [];
     } catch (e: any) {
       console.error('[WorkdaySessionManager] Failed to fetch open sessions:', e?.message || e);
-      return empty;
+      return { ...empty, lookupFailed: true };
     }
 
     let active: Attendance | undefined;

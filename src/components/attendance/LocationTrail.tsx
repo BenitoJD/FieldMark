@@ -30,7 +30,9 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
   // Consolidated audit rows can carry a full ISO timestamp as 'date'
   // (DATE columns serialize shifted by timezone). Normalize to the LOCAL
   // calendar day so the API day-filter matches what the user sees.
-  const date = dateProp ? new Date(dateProp).toLocaleDateString('en-CA') : '';
+  const date = dateProp
+    ? (/^\d{4}-\d{2}-\d{2}$/.test(dateProp) ? dateProp : new Date(dateProp).toLocaleDateString('en-CA'))
+    : '';
   const [pings, setPings] = useState<Ping[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 

@@ -281,7 +281,20 @@ async function main() {
   });
   assert(batchResponse.status === 201, 'batch ping failed: ' + batchResponse.status + ' ' + JSON.stringify(batchResponse.json));
   assert(batchResponse.json?.inserted === 2, 'expected 2 inserted pings, got ' + JSON.stringify(batchResponse.json));
+  assert(batchResponse.json?.sessionClosed === false, 'open session should report sessionClosed=false');
   record('Batch pings accepted with the session token', () => '2 rows');
+
+  const dupReplay = await api('/api/pings', {
+    method: 'POST',
+    token: pingToken,
+    body: {
+      pings: [
+        { latitude: 23.8, longitude: 90.4, accuracy: 20, capturedAt: testDate + 'T10:00:00.000Z' },
+      ],
+    },
+  });
+  assert(dupReplay.status === 201 && dupReplay.json?.inserted === 0, 'duplicate ping replay should insert 0 rows, got ' + JSON.stringify(dupReplay.json));
+  record('Duplicate ping replay is deduplicated', () => '0 inserted');
 
   const pingTrail = await api('/api/pings?date=' + testDate, { token });
   assert(pingTrail.status === 200, 'ping trail failed: ' + pingTrail.status);
@@ -363,6 +376,8 @@ async function main() {
   });
   assert(closedFlush.status === 201, 'closed-session flush failed: ' + closedFlush.status + ' ' + JSON.stringify(closedFlush.json));
   assert(closedFlush.json?.inserted === 1, 'closed-session flush should keep only the in-session ping, got ' + JSON.stringify(closedFlush.json));
+  assert(closedFlush.json?.sessionClosed === true, 'closed-session flush should report sessionClosed=true, got ' + JSON.stringify(closedFlush.json));
+  assert(closedFlush.json?.dropped === 1, 'closed-session flush should report dropped=1, got ' + JSON.stringify(closedFlush.json));
   const closedTrail = await api('/api/pings?date=' + testDate, { token });
   const closedRows = closedTrail.json?.data ?? [];
   assert(closedRows.some((p) => Number(p.latitude) === 23.82), 'in-session flush ping missing');

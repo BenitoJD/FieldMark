@@ -44,10 +44,13 @@ final class DutyPingStore {
     static final String KEY_LAST_PING_AT = "last_ping_at";
     static final String KEY_LAST_PING_TEXT = "last_ping_text";
     static final String KEY_LAST_ERROR = "last_error";
+    static final String KEY_SESSION_STARTED_AT = "session_started_at";
+    static final String KEY_LAST_FIX_TIME = "last_fix_time";
     static final String KEY_SESSIONS = "sessions";
 
     private static final int MAX_PENDING = 5000;
     private static final int MAX_BATCH = 200;
+    private static final int MAX_RESPONSE_BODY = 4096;
     private static final Object LOCK = new Object();
     private static boolean flushing = false;
 
@@ -85,23 +88,60 @@ final class DutyPingStore {
         prefs(context).edit().putString(KEY_LAST_ERROR, message == null ? "" : message).commit();
     }
 
-    /** Diagnostics only: allow the next worker run to bypass the 15-minute throttle. */
+    /** Diagnostics/retry: allow the next worker run to bypass the interval throttle. */
     static void clearThrottle(Context context) {
-        prefs(context).edit().putLong(KEY_LAST_PING_AT, 0L).commit();
+        prefs(context).edit().putLong(KEY_LAST_PING_AT, 0L).putLong(KEY_LAST_FIX_TIME, 0L).commit();
     }
 
     static long lastPingAt(Context context) {
         return prefs(context).getLong(KEY_LAST_PING_AT, 0L);
     }
 
+    static long sessionStartedAt(Context context) {
+        return prefs(context).getLong(KEY_SESSION_STARTED_AT, 0L);
+    }
+
+    static long lastFixTime(Context context) {
+        return prefs(context).getLong(KEY_LAST_FIX_TIME, 0L);
+    }
+
     static String lastPingText(Context context) {
         return prefs(context).getString(KEY_LAST_PING_TEXT, null);
     }
 
-    static void configure(Context context, String apiBaseUrl, String pingToken, String attendance, int interval) {
+    static long throttleWindowMs(int intervalMinutes) {
+        int clamped = Math.max(1, Math.min(60, intervalMinutes));
+        long fullMs = clamped * 60_000L;
+        // WorkManager ticks have jitter and GPS fixes take 15-35 s; leave 2 min
+        // slack on 5+ min intervals so a normal 15-minute run is never dropped.
+        long slackMs = clamped >= 5 ? 120_000L : 30_000L;
+        return Math.max(30_000L, fullMs - slackMs);
+    }
+
+    static boolean isThrottled(Context context) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(context);
+            long lastPing = p.getLong(KEY_LAST_PING_AT, 0L);
+            if (lastPing <= 0L) return false;
+            int interval = Math.max(1, Math.min(60, p.getInt(KEY_INTERVAL_MINUTES, 15)));
+            return System.currentTimeMillis() - lastPing < throttleWindowMs(interval);
+        }
+    }
+
+    /**
+     * Persist active session config. Returns true when a new session or a
+     * previously-stopped worker is starting (scheduler should UPDATE/REPLACE);
+     * false when refreshing an already-active session (scheduler should KEEP).
+     */
+    static boolean configure(Context context, String apiBaseUrl, String pingToken, String attendance, int interval) {
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            boolean wasActive = p.getBoolean(KEY_ACTIVE, false);
             String previousAttendance = p.getString(KEY_ATTENDANCE_ID, null);
+            int previousInterval = p.getInt(KEY_INTERVAL_MINUTES, 15);
+            boolean sessionChanged = previousAttendance == null || !previousAttendance.equals(attendance);
+            long nowMs = System.currentTimeMillis();
+
             SharedPreferences.Editor editor = p.edit()
                 .putBoolean(KEY_ACTIVE, true)
                 .putString(KEY_API_BASE, apiBaseUrl)
@@ -109,10 +149,16 @@ final class DutyPingStore {
                 .putString(KEY_ATTENDANCE_ID, attendance)
                 .putInt(KEY_INTERVAL_MINUTES, interval)
                 .putString(KEY_LAST_ERROR, "");
-            if (previousAttendance == null || !previousAttendance.equals(attendance)) {
+            if (sessionChanged) {
                 // A new duty session always gets an immediate first point;
                 // app resumes within the same session keep the throttle.
-                editor.putLong(KEY_LAST_PING_AT, 0L).putString(KEY_LAST_PING_TEXT, "");
+                editor
+                    .putLong(KEY_LAST_PING_AT, 0L)
+                    .putString(KEY_LAST_PING_TEXT, "")
+                    .putLong(KEY_LAST_FIX_TIME, 0L)
+                    .putLong(KEY_SESSION_STARTED_AT, nowMs);
+            } else if (p.getLong(KEY_SESSION_STARTED_AT, 0L) <= 0L) {
+                editor.putLong(KEY_SESSION_STARTED_AT, nowMs);
             }
             editor.commit();
 
@@ -129,11 +175,14 @@ final class DutyPingStore {
                     Log.w(TAG, "configure could not update session token", e);
                 }
             }
+            return sessionChanged || !wasActive || previousInterval != interval;
         }
     }
 
     static void markInactive(Context context) {
-        prefs(context).edit().putBoolean(KEY_ACTIVE, false).commit();
+        synchronized (LOCK) {
+            prefs(context).edit().putBoolean(KEY_ACTIVE, false).commit();
+        }
     }
 
     static void updateToken(Context context, String newToken) {
@@ -155,18 +204,28 @@ final class DutyPingStore {
         }
     }
 
-    /** Record one fix if the service is active. Returns true when a ping was stored. */
     static boolean addPing(Context context, double latitude, double longitude, double accuracy, long capturedAtMs) {
+        return addPing(context, latitude, longitude, accuracy, capturedAtMs, capturedAtMs);
+    }
+
+    /** Record one fix if the service is active. Returns true when a ping was stored. */
+    static boolean addPing(
+            Context context,
+            double latitude,
+            double longitude,
+            double accuracy,
+            long capturedAtMs,
+            long rawFixTimeMs) {
         synchronized (LOCK) {
             SharedPreferences p = prefs(context);
             if (!p.getBoolean(KEY_ACTIVE, false)) return false;
 
-            // WorkManager may run on every app resume as well as every 15
-            // minutes. Never create extra trail points inside the interval.
+            // WorkManager may run on app resume as well as every 15 minutes.
+            // Never create extra trail points inside the throttle window.
             int intervalMinutes = Math.max(1, Math.min(60, p.getInt(KEY_INTERVAL_MINUTES, 15)));
             long lastPing = p.getLong(KEY_LAST_PING_AT, 0L);
             long nowMs = System.currentTimeMillis();
-            if (lastPing > 0 && nowMs - lastPing < intervalMinutes * 60_000L - 30_000L) {
+            if (lastPing > 0 && nowMs - lastPing < throttleWindowMs(intervalMinutes)) {
                 return false;
             }
 
@@ -196,7 +255,7 @@ final class DutyPingStore {
                 ping.put("latitude", latitude);
                 ping.put("longitude", longitude);
                 if (Double.isFinite(accuracy) && accuracy >= 0) ping.put("accuracy", accuracy);
-                long at = capturedAtMs > 0 ? capturedAtMs : System.currentTimeMillis();
+                long at = capturedAtMs > 0 ? Math.min(capturedAtMs, nowMs) : nowMs;
                 ping.put("epoch", at);
                 ping.put("capturedAt", iso(at));
                 pings.put(ping);
@@ -205,7 +264,8 @@ final class DutyPingStore {
 
                 String text = new SimpleDateFormat("HH:mm", Locale.US).format(new Date(at));
                 p.edit()
-                    .putLong(KEY_LAST_PING_AT, System.currentTimeMillis())
+                    .putLong(KEY_LAST_PING_AT, nowMs)
+                    .putLong(KEY_LAST_FIX_TIME, rawFixTimeMs > 0 ? rawFixTimeMs : at)
                     .putString(KEY_LAST_PING_TEXT, text)
                     .putString(KEY_LAST_ERROR, "")
                     .commit();
@@ -237,6 +297,8 @@ final class DutyPingStore {
             if (flushing) return;
             flushing = true;
         }
+        boolean shouldCancelPeriodic = false;
+        boolean needsOnlineFlush = false;
         try {
             synchronized (LOCK) {
                 pruneExpired(context);
@@ -247,18 +309,47 @@ final class DutyPingStore {
                 synchronized (LOCK) {
                     batch = nextBatch(context, attempted);
                 }
-                if (batch == null) return;
-                int code = post(batch.apiBase, batch.token, batch.pings);
+                if (batch == null) break;
+                PostResult res = post(batch.apiBase, batch.token, batch.pings);
+                int code = res.statusCode;
                 synchronized (LOCK) {
                     if (code >= 200 && code < 300) {
                         removeIds(context, batch.attendanceId, batch.ids);
                         prefs(context).edit().putString(KEY_LAST_ERROR, "").commit();
+                        if (isSessionClosedResponse(res.body)) {
+                            String activeId = prefs(context).getString(KEY_ATTENDANCE_ID, null);
+                            if (batch.attendanceId.equals(activeId) && !hasSessionPings(context, batch.attendanceId)) {
+                                prefs(context).edit().putBoolean(KEY_ACTIVE, false).commit();
+                                shouldCancelPeriodic = true;
+                                Log.i(TAG, "session " + batch.attendanceId + " closed on server; stopping duty worker");
+                            }
+                        }
+                    } else if (code == 400 || code == 404) {
+                        // Permanent rejection (deleted attendance row / invalid payload):
+                        // drop this batch so it cannot poison the queue for 7 days.
+                        removeIds(context, batch.attendanceId, batch.ids);
+                        String activeId = prefs(context).getString(KEY_ATTENDANCE_ID, null);
+                        if (batch.attendanceId.equals(activeId) && isSessionMissingBody(res.body)) {
+                            prefs(context).edit().putBoolean(KEY_ACTIVE, false).putString(KEY_LAST_ERROR, "").commit();
+                            shouldCancelPeriodic = true;
+                            Log.i(TAG, "session " + batch.attendanceId + " no longer exists; stopping duty worker");
+                        } else {
+                            String message = "Ping rejected by server (HTTP " + code + ")";
+                            prefs(context).edit().putString(KEY_LAST_ERROR, message).commit();
+                            Log.w(TAG, message);
+                        }
+                    } else if (code == 401 || code == 403) {
+                        String message = "Session token expired — open the app to refresh";
+                        prefs(context).edit().putString(KEY_LAST_ERROR, message).commit();
+                        Log.w(TAG, message);
+                        attempted.add(batch.attendanceId);
                     } else {
-                        String message = code == 401 || code == 403
-                            ? "Session token expired — open the app to refresh"
+                        String message = code < 0
+                            ? "Offline — pings queued and will sync when back online"
                             : "Ping upload failed (HTTP " + code + ")";
                         prefs(context).edit().putString(KEY_LAST_ERROR, message).commit();
                         Log.w(TAG, message);
+                        needsOnlineFlush = true;
                         // Do not let one stale session block newer sessions.
                         attempted.add(batch.attendanceId);
                     }
@@ -269,6 +360,37 @@ final class DutyPingStore {
                 flushing = false;
             }
         }
+        if (shouldCancelPeriodic) {
+            DutyPingScheduler.cancelPeriodic(context);
+        }
+        if (needsOnlineFlush && pendingCount(context) > 0) {
+            DutyPingScheduler.flushWhenOnline(context);
+        }
+    }
+
+    static boolean isSessionClosedResponse(String body) {
+        if (body == null || body.isEmpty()) return false;
+        try {
+            return new JSONObject(body).optBoolean("sessionClosed", false);
+        } catch (org.json.JSONException ignored) {
+            return false;
+        } catch (RuntimeException ignored) {
+            // Host JVM unit tests use Android's unmocked org.json stubs.
+            return body.replaceAll("\\s+", "").contains("\"sessionClosed\":true");
+        }
+    }
+
+    private static boolean isSessionMissingBody(String body) {
+        if (body == null || body.isEmpty()) return false;
+        String lower = body.toLowerCase(Locale.US);
+        return lower.contains("session not found") || lower.contains("no open duty session");
+    }
+
+    private static boolean hasSessionPings(Context context, String attendanceId) {
+        JSONObject sessions = readSessions(context);
+        JSONObject session = sessions.optJSONObject(attendanceId);
+        JSONArray pings = session == null ? null : session.optJSONArray("pings");
+        return pings != null && pings.length() > 0;
     }
 
     /** A ping token lives 48h; data older than 7 days can never be accepted. */
@@ -316,6 +438,16 @@ final class DutyPingStore {
         String apiBase;
         JSONArray pings;
         List<String> ids;
+    }
+
+    private static final class PostResult {
+        final int statusCode;
+        final String body;
+
+        PostResult(int statusCode, String body) {
+            this.statusCode = statusCode;
+            this.body = body;
+        }
     }
 
     private static Batch nextBatch(Context context, java.util.Set<String> skip) {
@@ -441,7 +573,7 @@ final class DutyPingStore {
 
     // ── HTTP ─────────────────────────────────────────────────────────────────
 
-    private static int post(String apiBase, String token, JSONArray pings) {
+    private static PostResult post(String apiBase, String token, JSONArray pings) {
         HttpURLConnection connection = null;
         try {
             JSONObject body = new JSONObject();
@@ -461,15 +593,22 @@ final class DutyPingStore {
             }
             int code = connection.getResponseCode();
             InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
+            StringBuilder sb = new StringBuilder();
             if (stream != null) {
                 try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-                    while (reader.readLine() != null) { /* drain */ }
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        if (sb.length() < MAX_RESPONSE_BODY) {
+                            int remaining = MAX_RESPONSE_BODY - sb.length();
+                            sb.append(line, 0, Math.min(line.length(), remaining));
+                        }
+                    }
                 }
             }
-            return code;
+            return new PostResult(code, sb.toString());
         } catch (Exception e) {
             Log.w(TAG, "ping upload failed", e);
-            return -1;
+            return new PostResult(-1, "");
         } finally {
             if (connection != null) connection.disconnect();
         }

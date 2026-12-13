@@ -2,9 +2,12 @@ package com.gracewood.industry.pings;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
@@ -21,7 +24,7 @@ import com.getcapacitor.annotation.PermissionCallback;
  * JS surface:
  *   startTracking({ apiBaseUrl, token, attendanceId, intervalMinutes })
  *   stopTracking()
- *   updateToken({ token })
+ *   updateToken({ token, attendanceId? })
  *   getStatus()
  *   runNow()                       (diagnostics / tests)
  *   requestBackgroundPermission()
@@ -41,9 +44,16 @@ import com.getcapacitor.annotation.PermissionCallback;
 )
 public class DutyPingsPlugin extends Plugin {
 
+    private boolean hasAnyLocationPermission() {
+        return ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     @PluginMethod
     public void startTracking(PluginCall call) {
-        if (getPermissionState("location") != PermissionState.GRANTED) {
+        if (!hasAnyLocationPermission()) {
             requestPermissionForAlias("location", call, "locationPermissionCallback");
             return;
         }
@@ -52,7 +62,7 @@ public class DutyPingsPlugin extends Plugin {
 
     @PermissionCallback
     private void locationPermissionCallback(PluginCall call) {
-        if (getPermissionState("location") == PermissionState.GRANTED) {
+        if (hasAnyLocationPermission()) {
             startTrackingNow(call);
         } else {
             call.reject("Location permission is required for duty tracking.", "PERMISSION_DENIED");
@@ -78,8 +88,8 @@ public class DutyPingsPlugin extends Plugin {
         int minutes = requested == null ? 15 : Math.max(1, Math.min(60, requested.intValue()));
 
         try {
-            DutyPingStore.configure(getContext(), normalized, token, attendanceId, minutes);
-            DutyPingScheduler.start(getContext());
+            boolean newSession = DutyPingStore.configure(getContext(), normalized, token, attendanceId, minutes);
+            DutyPingScheduler.start(getContext(), newSession);
         } catch (Exception e) {
             call.reject("Could not schedule duty tracking: " + e.getMessage(), "SCHEDULE_FAILED", e);
             return;
@@ -104,6 +114,17 @@ public class DutyPingsPlugin extends Plugin {
         String token = call.getString("token");
         if (token == null || token.isEmpty()) {
             call.reject("token is required", "INVALID_CONFIG");
+            return;
+        }
+        if (!DutyPingStore.isActive(getContext())) {
+            call.reject("Duty tracking is not running", "NOT_RUNNING");
+            return;
+        }
+        String expectedAttendance = call.getString("attendanceId", null);
+        String currentAttendance = DutyPingStore.attendanceId(getContext());
+        if (expectedAttendance != null && !expectedAttendance.isEmpty()
+                && !expectedAttendance.equals(currentAttendance)) {
+            call.reject("Duty tracking is bound to a different session", "SESSION_MISMATCH");
             return;
         }
         try {
@@ -147,7 +168,7 @@ public class DutyPingsPlugin extends Plugin {
             resolvePermissions(call);
             return;
         }
-        if (getPermissionState("location") != PermissionState.GRANTED) {
+        if (!hasAnyLocationPermission()) {
             JSObject ret = new JSObject();
             ret.put("location", permissionName("location"));
             ret.put("backgroundLocation", permissionName("backgroundLocation"));
@@ -185,6 +206,7 @@ public class DutyPingsPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("running", DutyPingStore.isActive(getContext()));
         ret.put("started", started);
+        ret.put("attendanceId", DutyPingStore.attendanceId(getContext()));
         ret.put("pending", DutyPingStore.pendingCount(getContext()));
         ret.put("lastPingAt", DutyPingStore.lastPingAt(getContext()));
         ret.put("lastPingText", DutyPingStore.lastPingText(getContext()));
@@ -206,6 +228,9 @@ public class DutyPingsPlugin extends Plugin {
 
     private String permissionName(String alias) {
         if ("backgroundLocation".equals(alias) && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return "granted";
+        }
+        if ("location".equals(alias) && hasAnyLocationPermission()) {
             return "granted";
         }
         PermissionState state = getPermissionState(alias);

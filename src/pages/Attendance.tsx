@@ -206,10 +206,11 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         // pings captured before check-out.
         void stopDutyTracking();
       } else {
-        // Start immediately rather than waiting for MainLayout to mount.
-        void startDutyTracking();
-        // Mandatory for Android to keep logging while the app is closed.
-        void requestBackgroundLocationPermission();
+        // Start tracking first, then prompt for Android background location so
+        // the two Capacitor permission/plugin calls never race each other.
+        void startDutyTracking().finally(() => {
+          void requestBackgroundLocationPermission();
+        });
       }
     }
 

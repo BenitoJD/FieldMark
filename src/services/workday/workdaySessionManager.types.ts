@@ -21,4 +21,10 @@ export interface ReconcileResult {
    * day was reconciled.
    */
   closedPast: Attendance[];
+  /**
+   * True when the open-session API call failed (offline / transient error).
+   * Callers such as MainLayout use this to avoid treating a network blip as
+   * "no open session" and killing the background duty-GPS worker.
+   */
+  lookupFailed?: boolean;
 }

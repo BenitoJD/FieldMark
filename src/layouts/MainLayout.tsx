@@ -34,11 +34,16 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
     setActiveSessionId(undefined);
     let mounted = true;
     const check = () => {
-      attendanceService.getActiveAttendance(user.id)
-        .then((r) => { if (mounted) setActiveSessionId(r?.id ?? null); })
+      attendanceService.getActiveAttendanceWithReconciliation(user.id)
+        .then((res) => {
+          if (!mounted) return;
+          // Offline / transient failure: workdaySessionManager returns lookupFailed
+          // instead of throwing. Keep the current value (or unknown) instead of
+          // setting null and stopping a background worker that is still valid.
+          if (res.lookupFailed) return;
+          setActiveSessionId(res.active?.id ?? null);
+        })
         .catch(() => {
-          // Offline / transient failure: keep the current value (or unknown)
-          // instead of stopping a worker that may still be valid.
           if (mounted) setActiveSessionId((current) => (current === undefined ? undefined : current));
         });
     };

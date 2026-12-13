@@ -20,15 +20,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Periodic duty-location capture.
  *
  * WorkManager runs this even when the WebView is closed or the task was
- * swiped away. It obtains one fresh fix (GPS, then network, with a last-known
- * fallback), appends it to the durable queue, and flushes every queued session
- * with its own ping token.
+ * swiped away. It obtains one fresh fix (Fused -> GPS -> Network, with a
+ * deduplicated last-known fallback), appends it to the durable queue, and
+ * flushes every queued session with its own ping token.
  *
  * Limit: Android force-stop cancels WorkManager until the user opens the app
  * again. No third-party app can bypass that OS rule.
@@ -36,7 +37,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class DutyPingWorker extends Worker {
 
     private static final String TAG = "DutyPingWorker";
-    private static final long LAST_KNOWN_MAX_AGE_MS = 10 * 60 * 1000L;
+    private static final long LAST_KNOWN_MAX_AGE_MS = 15 * 60 * 1000L;
+    private static final long RECENT_CHECKIN_FIX_MAX_AGE_MS = 5 * 60 * 1000L;
 
     public DutyPingWorker(@NonNull Context context, @NonNull WorkerParameters params) {
         super(context, params);
@@ -47,10 +49,15 @@ public class DutyPingWorker extends Worker {
     public Result doWork() {
         Context context = getApplicationContext();
         try {
-            if (DutyPingStore.isActive(context)) {
+            boolean flushOnly = getInputData().getBoolean("flushOnly", false);
+            if (!flushOnly && DutyPingStore.isActive(context)) {
                 boolean force = getInputData().getBoolean("force", false);
                 if (force) DutyPingStore.clearThrottle(context);
-                captureOne(context);
+                // Skip GPS acquisition when already inside the throttle window
+                // (for example, an app-resume token refresh) and go straight to flush.
+                if (force || !DutyPingStore.isThrottled(context)) {
+                    captureOne(context);
+                }
             }
             // Always flush: a one-time worker is also used to drain the queue
             // after check-out, when active is already false.
@@ -63,8 +70,11 @@ public class DutyPingWorker extends Worker {
     }
 
     private void captureOne(Context context) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
+        boolean hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!hasFine && !hasCoarse) {
             DutyPingStore.setError(context, "Location permission is off — open the app and allow location");
             return;
         }
@@ -75,30 +85,73 @@ public class DutyPingWorker extends Worker {
             return;
         }
 
-        List<String> providers = new ArrayList<>();
+        List<String> activeProviders = new ArrayList<>();
+        List<String> lastKnownProviders = new ArrayList<>();
         try {
             List<String> available = manager.getProviders(true);
-            if (available.contains(LocationManager.GPS_PROVIDER)) providers.add(LocationManager.GPS_PROVIDER);
-            if (available.contains(LocationManager.NETWORK_PROVIDER)) providers.add(LocationManager.NETWORK_PROVIDER);
-            if (available.contains(LocationManager.PASSIVE_PROVIDER)) providers.add(LocationManager.PASSIVE_PROVIDER);
+            // Android 12+ (API 31+) exposes the system FUSED_PROVIDER which combines
+            // GPS, Wi-Fi and cell triangulation — dramatically faster and far more
+            // reliable indoors than raw GPS_PROVIDER alone.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    && available.contains(LocationManager.FUSED_PROVIDER)) {
+                activeProviders.add(LocationManager.FUSED_PROVIDER);
+                lastKnownProviders.add(LocationManager.FUSED_PROVIDER);
+            }
+            if (hasFine && available.contains(LocationManager.GPS_PROVIDER)) {
+                activeProviders.add(LocationManager.GPS_PROVIDER);
+                lastKnownProviders.add(LocationManager.GPS_PROVIDER);
+            }
+            if (available.contains(LocationManager.NETWORK_PROVIDER)) {
+                activeProviders.add(LocationManager.NETWORK_PROVIDER);
+                lastKnownProviders.add(LocationManager.NETWORK_PROVIDER);
+            }
+            // PASSIVE_PROVIDER never triggers a fresh fix; use it only for last-known.
+            if (available.contains(LocationManager.PASSIVE_PROVIDER)) {
+                lastKnownProviders.add(LocationManager.PASSIVE_PROVIDER);
+            }
         } catch (Exception e) {
             Log.w(TAG, "could not list location providers", e);
         }
 
+        AtomicBoolean securityDenied = new AtomicBoolean(false);
         Location location = null;
-        for (String provider : providers) {
-            long timeoutSeconds = LocationManager.GPS_PROVIDER.equals(provider) ? 15L : 10L;
-            location = requestFresh(manager, provider, timeoutSeconds);
+        for (String provider : activeProviders) {
+            long timeoutSeconds = LocationManager.NETWORK_PROVIDER.equals(provider) ? 10L : 15L;
+            location = requestFresh(manager, provider, timeoutSeconds, securityDenied);
             if (location != null) break;
         }
 
+        boolean usedLastKnown = false;
         if (location == null) {
-            location = newestLastKnown(manager, providers);
+            location = newestLastKnown(manager, lastKnownProviders, DutyPingStore.lastFixTime(context));
+            usedLastKnown = location != null;
         }
 
         if (location == null) {
-            DutyPingStore.setError(context, "No fresh GPS fix yet — will retry in 15 minutes");
+            boolean missingBackground = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                    && ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        != PackageManager.PERMISSION_GRANTED;
+            if (securityDenied.get() || missingBackground) {
+                DutyPingStore.setError(context,
+                        "Background location is not allowed — open the app and choose 'Allow all the time'");
+            } else {
+                DutyPingStore.setError(context, "No fresh GPS fix yet — will retry in 15 minutes");
+            }
             return;
+        }
+
+        long nowMs = System.currentTimeMillis();
+        long rawFixTime = location.getTime();
+        long capturedAt = rawFixTime > 0 ? Math.min(rawFixTime, nowMs) : nowMs;
+        // Right after check-in, a fallback last-known fix from a couple minutes earlier
+        // would fall before the server's check_in - 60s window and be dropped. Clamp
+        // a fresh (<5 min) fallback fix to now so the first duty point is preserved.
+        long sessionStart = DutyPingStore.sessionStartedAt(context);
+        if (usedLastKnown
+                && sessionStart > 0
+                && capturedAt < sessionStart - 30_000L
+                && (nowMs - capturedAt) <= RECENT_CHECKIN_FIX_MAX_AGE_MS) {
+            capturedAt = nowMs;
         }
 
         boolean stored = DutyPingStore.addPing(
@@ -106,13 +159,18 @@ public class DutyPingWorker extends Worker {
                 location.getLatitude(),
                 location.getLongitude(),
                 location.hasAccuracy() ? location.getAccuracy() : 0d,
-                location.getTime() > 0 ? location.getTime() : System.currentTimeMillis());
+                capturedAt,
+                rawFixTime > 0 ? rawFixTime : capturedAt);
         if (stored) {
             Log.i(TAG, "stored location ping for " + DutyPingStore.attendanceId(context));
         }
     }
 
-    private Location requestFresh(LocationManager manager, String provider, long timeoutSeconds) {
+    private Location requestFresh(
+            LocationManager manager,
+            String provider,
+            long timeoutSeconds,
+            AtomicBoolean securityDenied) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             final CountDownLatch latch = new CountDownLatch(1);
             final AtomicReference<Location> result = new AtomicReference<>();
@@ -131,8 +189,7 @@ public class DutyPingWorker extends Worker {
                 }
                 return result.get();
             } catch (SecurityException e) {
-                DutyPingStore.setError(getApplicationContext(),
-                        "Background location is not allowed — open the app and choose 'Allow all the time'");
+                securityDenied.set(true);
                 return null;
             } catch (Exception e) {
                 try { cancellation.cancel(); } catch (Exception ignored) {}
@@ -151,8 +208,7 @@ public class DutyPingWorker extends Worker {
             latch.await(timeoutSeconds, TimeUnit.SECONDS);
             return result.get();
         } catch (SecurityException e) {
-            DutyPingStore.setError(getApplicationContext(),
-                    "Background location is not allowed — open the app and choose 'Allow all the time'");
+            securityDenied.set(true);
             return null;
         } catch (Exception e) {
             return null;
@@ -161,7 +217,7 @@ public class DutyPingWorker extends Worker {
         }
     }
 
-    private Location newestLastKnown(LocationManager manager, List<String> providers) {
+    private Location newestLastKnown(LocationManager manager, List<String> providers, long lastFixTimeMs) {
         Location best = null;
         for (String provider : providers) {
             try {
@@ -173,6 +229,7 @@ public class DutyPingWorker extends Worker {
             }
         }
         if (best == null) return null;
+        if (lastFixTimeMs > 0 && best.getTime() <= lastFixTimeMs) return null;
         long age = System.currentTimeMillis() - best.getTime();
         return age >= 0 && age <= LAST_KNOWN_MAX_AGE_MS ? best : null;
     }
