@@ -20,6 +20,7 @@ import {
 } from '../services/updates/guards';
 import {
   checkForUpdates,
+  connectionTypeOf,
   resetUpdateStateForTests,
   shouldAutoDownload,
 } from '../services/updates/updateStore';
@@ -220,6 +221,21 @@ describe('update download policy', () => {
 
   it('defaults to Wi-Fi-only when the release omits the cellular flag', () => {
     expect(shouldAutoDownload({ connectionType: 'cellular', size: 12_000_000 })).toBe(false);
+  });
+
+  it('does not mistake a quality estimate for a cellular transport', () => {
+    // Chromium reports effectiveType "4g" on Wi-Fi too; only NetworkInformation
+    // .type describes the actual transport.
+    expect(connectionTypeOf({ effectiveType: '4g' })).toBeNull();
+    expect(connectionTypeOf({ type: 'wifi', effectiveType: '4g' })).toBe('wifi');
+    expect(connectionTypeOf({ type: 'cellular' })).toBe('cellular');
+    expect(connectionTypeOf(null)).toBeNull();
+    expect(
+      shouldAutoDownload({
+        connectionType: connectionTypeOf({ effectiveType: '4g' }),
+        size: 12_000_000,
+      }),
+    ).toBe(true);
   });
 });
 

@@ -26,6 +26,7 @@ function makeContext(overrides: Partial<UpdateContextValue> = {}): UpdateContext
     downloadedPath: null,
     canInstall: false,
     error: null,
+    errorKind: null,
   };
   return {
     web: {
@@ -84,6 +85,23 @@ describe('AppUpdatesCard', () => {
     expect(screen.getByRole('button', { name: /check now/i })).toBeInTheDocument();
   });
 
+  it('reports the installer step instead of a stale "latest version"', () => {
+    const base = makeContext();
+    contextRef.current = makeContext({
+      native: {
+        ...base.native,
+        supported: true,
+        phase: 'installing',
+        release: nativeRelease(),
+        updateAvailable: true,
+        downloadedPath: '/data/updates/app.apk',
+      },
+    });
+    render(<AppUpdatesCard />);
+    expect(screen.getByText(/installing update/i)).toBeInTheDocument();
+    expect(screen.queryByText(/latest version/i)).not.toBeInTheDocument();
+  });
+
   it('offers the one-tap install when an APK is downloaded', () => {
     const base = makeContext();
     contextRef.current = makeContext({
@@ -133,6 +151,60 @@ describe('PWAUpdateBanner', () => {
     expect(screen.getByText(/update ready to install/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^install$/i }));
     expect(installNative).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the installer step instead of the offline notice', () => {
+    const base = makeContext();
+    contextRef.current = makeContext({
+      web: { ...base.web, offlineReady: true },
+      native: {
+        ...base.native,
+        supported: true,
+        phase: 'installing',
+        release: nativeRelease(),
+        updateAvailable: true,
+      },
+    });
+    render(<PWAUpdateBanner />);
+    expect(screen.getByText(/installing update/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ready for offline use/i)).not.toBeInTheDocument();
+  });
+
+  it('surfaces a cancelled install and keeps the retry action', () => {
+    const base = makeContext();
+    contextRef.current = makeContext({
+      native: {
+        ...base.native,
+        supported: true,
+        phase: 'ready',
+        canInstall: true,
+        release: nativeRelease(),
+        updateAvailable: true,
+        error: 'The install was cancelled. Tap Install to try again.',
+        errorKind: 'install',
+      },
+    });
+    render(<PWAUpdateBanner />);
+    expect(screen.getByText(/install was cancelled/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^install$/i })).toBeInTheDocument();
+  });
+
+  it('does not offer a pointless retry when the signing key does not match', () => {
+    const base = makeContext();
+    contextRef.current = makeContext({
+      native: {
+        ...base.native,
+        supported: true,
+        phase: 'error',
+        release: nativeRelease(),
+        updateAvailable: true,
+        error: 'Android rejected this update because it is signed with a different key.',
+        errorKind: 'install',
+      },
+    });
+    render(<PWAUpdateBanner />);
+    expect(screen.getByText(/could not be installed/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
   it('shows the manual update escape hatch for a web build', () => {

@@ -14,6 +14,17 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// The Capacitor Android shell is served from https://localhost and embeds the
+// web bundle in the APK. A waiting worker there keeps serving the pre-install
+// bundle after an APK update, so the new worker takes over immediately (the
+// app then unregisters it — see services/updates/nativeShell.ts). Browsers
+// keep the prompt-based flow so a reload never interrupts data entry.
+self.addEventListener('install', () => {
+  if (self.location.hostname === 'localhost') {
+    self.skipWaiting();
+  }
+});
+
 clientsClaim();
 cleanupOutdatedCaches();
 

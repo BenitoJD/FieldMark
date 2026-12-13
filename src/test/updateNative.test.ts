@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
  * The Android update channel only activates on a native platform, so
@@ -14,6 +14,7 @@ const nativeMock = vi.hoisted(() => ({
   cancelDownload: vi.fn(),
   openInstallSettings: vi.fn(),
   addListener: vi.fn(),
+  listeners: {} as Record<string, (data: { status: number; message: string }) => void>,
 }));
 
 vi.mock('@capacitor/core', () => ({
@@ -32,6 +33,7 @@ import {
   refreshInstallPermission,
   resetUpdateStateForTests,
 } from '../services/updates/updateStore';
+import type { InstallStatusEvent } from '../services/updates/native';
 
 const SHA = 'c'.repeat(64);
 
@@ -74,8 +76,18 @@ beforeEach(() => {
     packageName: 'com.gracewood.industry',
     canInstall: true,
   });
-  nativeMock.addListener.mockResolvedValue({ remove: vi.fn() });
+  nativeMock.listeners = {};
+  nativeMock.addListener.mockImplementation(
+    async (eventName: string, listener: (data: InstallStatusEvent) => void) => {
+      nativeMock.listeners[eventName] = listener;
+      return { remove: vi.fn() };
+    },
+  );
   nativeMock.openInstallSettings.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  resetUpdateStateForTests();
 });
 
 describe('native update channel', () => {
@@ -176,5 +188,94 @@ describe('native update channel', () => {
     expect(state.native.supported).toBe(false);
     expect(state.native.phase).toBe('unsupported');
     vi.unstubAllGlobals();
+  });
+
+  it('recovers when the system installer reports a cancellation', async () => {
+    nativeMock.check.mockResolvedValue(nativeCheck());
+    nativeMock.download.mockResolvedValue({ path: '/data/updates/app.apk', bytes: 1 });
+    nativeMock.install.mockResolvedValue({ launched: true });
+
+    await checkForUpdates({ force: true });
+    await downloadNativeUpdate();
+    await installNativeUpdate();
+    expect(getUpdateState().native.phase).toBe('installing');
+
+    // This is exactly what the plugin broadcasts when the user taps Cancel
+    // (the WebView itself never sees a visibility change for the dialog).
+    nativeMock.listeners.installStatus?.({
+      status: 3,
+      message: 'INSTALL_FAILED_ABORTED: User rejected permissions',
+    });
+
+    const state = getUpdateState().native;
+    expect(state.phase).toBe('ready');
+    expect(state.errorKind).toBe('install');
+    expect(state.error).toMatch(/cancelled/i);
+    expect(state.downloadedPath).toBe('/data/updates/app.apk');
+  });
+
+  it('treats a signing-key mismatch as a hard, actionable failure', async () => {
+    nativeMock.check.mockResolvedValue(nativeCheck());
+    nativeMock.download.mockResolvedValue({ path: '/data/updates/app.apk', bytes: 1 });
+    nativeMock.install.mockRejectedValue(
+      Object.assign(
+        new Error(
+          'Android rejected this update because it is signed with a different key than the installed app.',
+        ),
+        { code: 'SIGNATURE_MISMATCH' },
+      ),
+    );
+
+    await checkForUpdates({ force: true });
+    await downloadNativeUpdate();
+    await installNativeUpdate();
+
+    const state = getUpdateState().native;
+    expect(state.phase).toBe('error');
+    expect(state.errorKind).toBe('install');
+    expect(state.error).toMatch(/different key/i);
+    expect(state.error).toMatch(/uninstall/i);
+  });
+
+  it('maps an incompatible installer status to the reinstall guidance', async () => {
+    nativeMock.check.mockResolvedValue(nativeCheck());
+    nativeMock.download.mockResolvedValue({ path: '/data/updates/app.apk', bytes: 1 });
+    nativeMock.install.mockResolvedValue({ launched: true });
+
+    await checkForUpdates({ force: true });
+    await downloadNativeUpdate();
+    await installNativeUpdate();
+
+    nativeMock.listeners.installStatus?.({
+      status: 7,
+      message: 'INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match',
+    });
+
+    const state = getUpdateState().native;
+    expect(state.phase).toBe('error');
+    expect(state.errorKind).toBe('install');
+    expect(state.error).toMatch(/different key/i);
+  });
+
+  it('re-checks the installed version if the installer never reports back', async () => {
+    vi.useFakeTimers();
+    try {
+      nativeMock.check.mockResolvedValue(nativeCheck());
+      nativeMock.download.mockResolvedValue({ path: '/data/updates/app.apk', bytes: 1 });
+      nativeMock.install.mockResolvedValue({ launched: true });
+
+      await checkForUpdates({ force: true });
+      await downloadNativeUpdate();
+      await installNativeUpdate();
+      expect(getUpdateState().native.phase).toBe('installing');
+
+      await vi.advanceTimersByTimeAsync(90_000);
+
+      const state = getUpdateState().native;
+      expect(state.phase).toBe('ready');
+      expect(state.error).toMatch(/did not complete/i);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

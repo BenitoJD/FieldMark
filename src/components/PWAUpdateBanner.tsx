@@ -5,7 +5,7 @@ import { useAppUpdateContext } from '../context/UpdateContext';
 interface BannerView {
   title: string;
   detail: string;
-  action: 'web' | 'download' | 'install' | 'permission' | 'progress' | 'none';
+  action: 'web' | 'download' | 'install' | 'permission' | 'progress' | 'installing' | 'none';
   actionLabel?: string;
   mandatory: boolean;
 }
@@ -43,7 +43,9 @@ export const PWAUpdateBanner: React.FC = () => {
       }
       return {
         title: native.mandatory ? 'Required update ready' : 'Update ready to install',
-        detail: `Version ${native.release.versionName} is downloaded and verified${size ? ' (' + size + ')' : ''}.`,
+        detail:
+          native.error ??
+          `Version ${native.release.versionName} is downloaded and verified${size ? ' (' + size + ')' : ''}.`,
         action: 'install',
         actionLabel: 'Install',
         mandatory: native.mandatory,
@@ -59,6 +61,18 @@ export const PWAUpdateBanner: React.FC = () => {
       };
     }
 
+    // The system installer is a translucent window over the app, so the page
+    // never gets a visibility change while it is open. Show the real state
+    // instead of falling through to the "offline ready" notice.
+    if (native.supported && native.phase === 'installing') {
+      return {
+        title: 'Installing update…',
+        detail: 'Confirm the update in the system dialog.',
+        action: 'installing',
+        mandatory: native.mandatory,
+      };
+    }
+
     if (native.supported && native.phase === 'available' && native.release) {
       return {
         title: native.mandatory ? 'Required update available' : 'Update available',
@@ -70,11 +84,14 @@ export const PWAUpdateBanner: React.FC = () => {
     }
 
     if (native.supported && native.phase === 'error' && native.release) {
+      const installFailed = native.errorKind === 'install';
       return {
-        title: 'Update download failed',
+        title: installFailed ? 'Update could not be installed' : 'Update download failed',
         detail: native.error ?? 'The update could not be downloaded.',
-        action: 'download',
-        actionLabel: 'Retry',
+        // Retrying a signing-key mismatch can never work; the message tells
+        // the user to reinstall instead. A failed download can be retried.
+        action: installFailed ? 'none' : 'download',
+        actionLabel: installFailed ? undefined : 'Retry',
         mandatory: native.mandatory,
       };
     }
@@ -104,7 +121,9 @@ export const PWAUpdateBanner: React.FC = () => {
   })();
 
   const viewKey = view
-    ? `${view.action}:${native.release?.versionCode ?? ''}:${web.needRefresh ? 'web' : ''}`
+    ? `${view.action}:${native.phase}:${native.release?.versionCode ?? ''}:${
+        native.error ?? ''
+      }:${web.needRefresh ? 'web' : ''}`
     : 'none';
 
   // A new kind of update deserves to be seen again, even if the last one was
@@ -122,7 +141,7 @@ export const PWAUpdateBanner: React.FC = () => {
     else if (view.action === 'permission') await openInstallSettings();
   };
 
-  const isProgress = view.action === 'progress';
+  const isProgress = view.action === 'progress' || view.action === 'installing';
   const icon = isProgress ? (
     <RefreshCw size={20} className="text-primary animate-spin" />
   ) : view.action === 'install' ? (
@@ -143,7 +162,7 @@ export const PWAUpdateBanner: React.FC = () => {
         <div className="flex-1 min-w-0">
           <p className="text-xs font-bold text-slate-800 tracking-tight">{view.title}</p>
           <p className="text-[10px] text-slate-500 mt-0.5">{view.detail}</p>
-          {isProgress && (
+          {view.action === 'progress' && (
             <div
               className="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden"
               role="progressbar"
@@ -159,7 +178,10 @@ export const PWAUpdateBanner: React.FC = () => {
           )}
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          {view.action !== 'none' && view.action !== 'progress' && view.actionLabel && (
+          {view.action !== 'none' &&
+            view.action !== 'progress' &&
+            view.action !== 'installing' &&
+            view.actionLabel && (
             <button
               onClick={onAction}
               disabled={web.isUpdating}
@@ -176,7 +198,7 @@ export const PWAUpdateBanner: React.FC = () => {
               OK
             </button>
           )}
-          {!view.mandatory && view.action !== 'progress' && (
+          {!view.mandatory && view.action !== 'progress' && view.action !== 'installing' && (
             <button
               onClick={() => setDismissed(true)}
               className="p-1.5 text-slate-400 hover:text-slate-600 transition-colors"

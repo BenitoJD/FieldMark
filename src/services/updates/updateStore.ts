@@ -20,8 +20,12 @@ import {
 import type { AndroidReleaseInfo, ReleaseManifest } from './types';
 import {
   AppUpdater,
+  INSTALL_STATUS,
+  isInstallAborted,
+  isInstallIncompatible,
   isNativeUpdaterAvailable,
   isPluginMissingError,
+  type InstallStatusEvent,
   type NativeUpdateCheckResult,
 } from './native';
 import {
@@ -55,6 +59,8 @@ export interface WebUpdateState {
   updateAvailable: boolean;
 }
 
+export type NativeErrorKind = 'check' | 'download' | 'install' | null;
+
 export interface NativeUpdateState {
   supported: boolean;
   phase: NativeUpdatePhase;
@@ -69,6 +75,23 @@ export interface NativeUpdateState {
   downloadedPath: string | null;
   canInstall: boolean;
   error: string | null;
+  /** Which step produced `error` — the UI picks its copy from this. */
+  errorKind: NativeErrorKind;
+}
+
+/**
+ * Android refuses an update signed with a different certificate. This cannot
+ * be recovered from inside the app: the old installation must be removed once.
+ */
+export const SIGNATURE_MISMATCH_MESSAGE =
+  'Android rejected this update because it is signed with a different key than the installed app. Uninstall this app once, then install the latest APK from the website.';
+
+/** Extract the Capacitor error code (e.g. SIGNATURE_MISMATCH) from a rejection. */
+export function errorCodeOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'code' in error) {
+    return String((error as { code?: unknown }).code ?? '');
+  }
+  return '';
 }
 
 export interface UpdateState {
@@ -126,6 +149,7 @@ function initialState(): UpdateState {
       downloadedPath: null,
       canInstall: false,
       error: null,
+      errorKind: null,
     },
   };
 }
@@ -198,11 +222,27 @@ export function shouldAutoDownload(input: {
   return true;
 }
 
+/**
+ * Transport type of the current connection.
+ *
+ * Only NetworkInformation.type describes the transport ("wifi" / "cellular").
+ * effectiveType is a quality estimate — Chrome reports "4g" on Wi-Fi — so
+ * using it here silently turned every Wi-Fi download into a cellular one and
+ * disabled the documented automatic download. When the transport is unknown
+ * we treat it as Wi-Fi (the same policy the docs promise).
+ */
+export function connectionTypeOf(
+  connection: { type?: string | null; effectiveType?: string | null } | null | undefined,
+): string | null {
+  const type = connection?.type;
+  return typeof type === 'string' && type ? type : null;
+}
+
 function currentConnectionType(): string | null {
   const connection = (navigator as unknown as {
-    connection?: { type?: string; effectiveType?: string };
+    connection?: { type?: string | null };
   }).connection;
-  return connection?.type ?? connection?.effectiveType ?? null;
+  return connectionTypeOf(connection);
 }
 
 interface CheckOptions {
@@ -280,6 +320,7 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
             ? 'error'
             : current.native.phase
           : 'unsupported',
+        errorKind: 'check',
       },
     }));
     return state;
@@ -325,7 +366,9 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
       ...current.native,
       supported: nativeSupported,
       // Preserve an in-flight download or a downloaded file; otherwise move
-      // between available/idle based on what the manifest says.
+      // between available/idle based on what the manifest says. A hard install
+      // failure (signing key) must survive a re-check so its instructions do
+      // not silently turn back into a doomed "Install" button.
       phase: !nativeSupported
         ? 'unsupported'
         : nativeUpdateAvailable
@@ -333,9 +376,11 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
             current.native.phase === 'ready' ||
             current.native.phase === 'installing'
             ? current.native.phase
-            : current.native.downloadedPath
-              ? 'ready'
-              : 'available'
+            : current.native.phase === 'error' && current.native.errorKind === 'install'
+              ? 'error'
+              : current.native.downloadedPath
+                ? 'ready'
+                : 'available'
           : 'idle',
       currentVersionCode: currentCode ?? current.native.currentVersionCode,
       currentVersionName: nativeInfo?.versionName ?? current.native.currentVersionName,
@@ -345,7 +390,14 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
       mandatory,
       totalBytes: release?.size ?? current.native.totalBytes,
       downloadedPath: nativeUpdateAvailable ? current.native.downloadedPath : null,
-      error: null,
+      error:
+        current.native.phase === 'error' && current.native.errorKind === 'install'
+          ? current.native.error
+          : null,
+      errorKind:
+        current.native.phase === 'error' && current.native.errorKind === 'install'
+          ? 'install'
+          : null,
     },
   }));
 
@@ -367,10 +419,64 @@ async function runCheck(options: CheckOptions): Promise<UpdateState> {
   return state;
 }
 
-let progressListenerReady = false;
+let nativeListenersReady = false;
+let nativeListenersPending = false;
+export const INSTALL_RECOVERY_FALLBACK_MS = 90 * 1000;
+let installRecoveryTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function ensureProgressListener(): Promise<void> {
-  if (progressListenerReady || !isNativeUpdaterAvailable()) return;
+function clearInstallRecoveryTimer(): void {
+  if (installRecoveryTimer !== null) {
+    clearTimeout(installRecoveryTimer);
+    installRecoveryTimer = null;
+  }
+}
+
+/**
+ * The system installer never causes a WebView visibility change (it is a
+ * translucent activity over this one), so the JS layer must learn the outcome
+ * from the plugin. Without this, a cancelled or rejected install left the app
+ * in "installing" forever: the banner vanished and no Install button returned.
+ */
+function handleInstallStatus(data: InstallStatusEvent): void {
+  if (data.status === INSTALL_STATUS.SUCCESS || data.status === INSTALL_STATUS.PENDING_USER_ACTION) {
+    // A successful install restarts the app; PENDING_USER_ACTION only means
+    // the system dialog was opened. Neither is a failure.
+    return;
+  }
+  if (state.native.phase !== 'installing') return;
+
+  clearInstallRecoveryTimer();
+  const message = typeof data.message === 'string' ? data.message : '';
+  const incompatible = isInstallIncompatible(data.status, message);
+  const aborted = isInstallAborted(data.status);
+
+  patch(current => ({
+    ...current,
+    native: {
+      ...current.native,
+      // Cancelling is harmless: keep the verified APK and the Install button.
+      phase: incompatible ? 'error' : 'ready',
+      errorKind: 'install',
+      error: incompatible
+        ? SIGNATURE_MISMATCH_MESSAGE
+        : aborted
+          ? 'The install was cancelled. Tap Install to try again.'
+          : `The system installer could not install the update${
+              message ? ': ' + message : '.'
+            }`,
+    },
+  }));
+}
+
+/**
+ * Register the native progress + install-result listeners once.
+ *
+ * Failure here is non-fatal for the download, but the install watchdog below
+ * still recovers the UI.
+ */
+async function ensureNativeListeners(): Promise<void> {
+  if (nativeListenersReady || nativeListenersPending || !isNativeUpdaterAvailable()) return;
+  nativeListenersPending = true;
   try {
     await AppUpdater.addListener('downloadProgress', data => {
       patch(current => ({
@@ -383,9 +489,14 @@ async function ensureProgressListener(): Promise<void> {
         },
       }));
     });
-    progressListenerReady = true;
+    await AppUpdater.addListener('installStatus', handleInstallStatus);
+    nativeListenersReady = true;
   } catch {
-    // Progress is cosmetic — a missing listener must not fail the download.
+    // A listener that cannot be registered must not fail the update flow; the
+    // watchdog in installNativeUpdate still recovers a stuck "installing"
+    // phase. The "pending" flag prevents duplicate listeners on a retry.
+  } finally {
+    nativeListenersPending = false;
   }
 }
 
@@ -401,7 +512,7 @@ export async function downloadNativeUpdate(): Promise<UpdateState> {
   if (state.native.phase === 'ready' && state.native.downloadedPath) return state;
 
   downloadInFlight = (async () => {
-    await ensureProgressListener();
+    await ensureNativeListeners();
     patch(current => ({
       ...current,
       native: {
@@ -410,6 +521,7 @@ export async function downloadNativeUpdate(): Promise<UpdateState> {
         progress: 0,
         bytes: 0,
         error: null,
+        errorKind: null,
         downloadedPath: null,
       },
     }));
@@ -431,6 +543,7 @@ export async function downloadNativeUpdate(): Promise<UpdateState> {
           totalBytes: result.bytes || current.native.totalBytes,
           downloadedPath: result.path,
           error: null,
+          errorKind: null,
         },
       }));
     } catch (error) {
@@ -440,6 +553,7 @@ export async function downloadNativeUpdate(): Promise<UpdateState> {
           ...current.native,
           phase: 'error',
           progress: 0,
+          errorKind: 'download',
           error: describeError(error),
         },
       }));
@@ -463,6 +577,7 @@ export async function installNativeUpdate(): Promise<UpdateState> {
       ...current,
       native: {
         ...current.native,
+        errorKind: 'install',
         error:
           'Allow "Install unknown apps" for Grace Wood Industry, then tap Install again.',
       },
@@ -472,22 +587,36 @@ export async function installNativeUpdate(): Promise<UpdateState> {
 
   patch(current => ({
     ...current,
-    native: { ...current.native, phase: 'installing', error: null },
+    native: { ...current.native, phase: 'installing', error: null, errorKind: null },
   }));
+
+  // If the plugin cannot report the installer result (or the broadcast is
+  // delayed), re-probe the installed version instead of leaving the UI stuck.
+  clearInstallRecoveryTimer();
+  installRecoveryTimer = setTimeout(() => {
+    installRecoveryTimer = null;
+    if (state.native.phase === 'installing') void refreshInstallPermission();
+  }, INSTALL_RECOVERY_FALLBACK_MS);
 
   try {
     await AppUpdater.install({ path });
     // The OS replaces the APK and restarts the app; nothing after this point
-    // is guaranteed to run, so the phase intentionally stays "installing".
+    // is guaranteed to run, so the phase intentionally stays "installing" and
+    // the installStatus listener (or the watchdog) resolves a cancellation.
     return state;
   } catch (error) {
+    clearInstallRecoveryTimer();
     const message = describeError(error);
+    const code = errorCodeOf(error);
+    const mismatch =
+      code === 'SIGNATURE_MISMATCH' || /signed with a different key/i.test(message);
     patch(current => ({
       ...current,
       native: {
         ...current.native,
-        phase: 'ready',
-        error: message,
+        phase: mismatch ? 'error' : 'ready',
+        errorKind: 'install',
+        error: mismatch ? SIGNATURE_MISMATCH_MESSAGE : message,
         canInstall: !/permission/i.test(message) ? current.native.canInstall : false,
       },
     }));
@@ -511,9 +640,17 @@ export async function cancelNativeDownload(): Promise<void> {
   } catch {
     /* ignore */
   }
+  clearInstallRecoveryTimer();
   patch(current => ({
     ...current,
-    native: { ...current.native, phase: 'available', progress: 0, bytes: 0 },
+    native: {
+      ...current.native,
+      phase: 'available',
+      progress: 0,
+      bytes: 0,
+      error: null,
+      errorKind: null,
+    },
   }));
 }
 
@@ -533,6 +670,7 @@ export async function refreshInstallPermission(): Promise<void> {
     const installCancelled =
       state.native.phase === 'installing' &&
       (previousCode === null || info.versionCode === previousCode);
+    if (installCancelled) clearInstallRecoveryTimer();
     patch(current => ({
       ...current,
       native: {
@@ -541,9 +679,12 @@ export async function refreshInstallPermission(): Promise<void> {
         currentVersionCode: info.versionCode,
         currentVersionName: info.versionName,
         phase: installCancelled ? 'ready' : current.native.phase,
+        errorKind: installCancelled ? 'install' : current.native.errorKind,
         error: installCancelled
           ? 'The install did not complete. Tap Install to try again.'
-          : info.canInstall && current.native.error
+          : // A granted permission clears the permission prompt, but must not
+            // erase a hard failure such as a signing-key mismatch.
+            info.canInstall && current.native.error && current.native.phase !== 'error'
             ? null
             : current.native.error,
       },
@@ -593,9 +734,11 @@ export function startUpdateMonitor(): () => void {
 /** Reset module state between tests. */
 export function resetUpdateStateForTests(): void {
   state = initialState();
-  progressListenerReady = false;
+  nativeListenersReady = false;
+  nativeListenersPending = false;
   inFlightCheck = null;
   downloadInFlight = null;
+  clearInstallRecoveryTimer();
   if (monitorCleanup) monitorCleanup();
   listeners.clear();
 }

@@ -10,6 +10,8 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.content.pm.SigningInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -34,6 +36,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -70,6 +74,10 @@ public class AppUpdaterPlugin extends Plugin {
     private static final String UPDATES_DIR = "updates";
     private static final String ACTION_INSTALL_RESULT =
             "com.gracewood.industry.updates.INSTALL_RESULT";
+    private static final String SIGNATURE_MISMATCH_MESSAGE =
+            "Android rejected this update because it is signed with a different key than the "
+                    + "installed app. Uninstall this app once, then install the latest APK from "
+                    + "the website.";
 
     private static final int CONNECT_TIMEOUT_MS = 15_000;
     private static final int READ_TIMEOUT_MS = 30_000;
@@ -444,6 +452,15 @@ public class AppUpdaterPlugin extends Plugin {
             return;
         }
 
+        // Fail before the system dialog: PackageInstaller would only say
+        // "App not installed", leaving the user with no actionable next step.
+        try {
+            assertSameSigner(apk);
+        } catch (SecurityException error) {
+            call.reject(SIGNATURE_MISMATCH_MESSAGE, "SIGNATURE_MISMATCH");
+            return;
+        }
+
         if (!canInstallPackages()) {
             call.reject(
                     "Allow \"Install unknown apps\" for Grace Wood Industry to install updates.",
@@ -480,6 +497,75 @@ public class AppUpdaterPlugin extends Plugin {
             throw new IOException("file is missing or empty");
         }
         return apk;
+    }
+
+    /**
+     * Compare the APK's signer with the installed app's certificate.
+     *
+     * Android requires both to match; a mismatch produces a generic
+     * "App not installed" after the user has already confirmed the dialog.
+     * Checking first turns that dead end into an actionable message. When the
+     * certificates cannot be read, the system installer remains the judge.
+     */
+    @SuppressWarnings("deprecation")
+    private void assertSameSigner(File apk) throws SecurityException {
+        PackageManager manager = getContext().getPackageManager();
+        String packageName = getContext().getPackageName();
+        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                ? PackageManager.GET_SIGNING_CERTIFICATES
+                : PackageManager.GET_SIGNATURES;
+        try {
+            PackageInfo installed = manager.getPackageInfo(packageName, flags);
+            PackageInfo archive = manager.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
+            if (archive == null) {
+                throw new SecurityException("The downloaded file is not a readable APK.");
+            }
+
+            List<byte[]> installedCerts = certificateBytes(installed, true);
+            List<byte[]> updateCerts = certificateBytes(archive, false);
+            // A signature scheme we cannot read (or an APK without one) is left
+            // to PackageInstaller rather than blocked here.
+            if (installedCerts.isEmpty() || updateCerts.isEmpty()) return;
+
+            for (byte[] updateCert : updateCerts) {
+                boolean known = false;
+                for (byte[] installedCert : installedCerts) {
+                    if (MessageDigest.isEqual(updateCert, installedCert)) {
+                        known = true;
+                        break;
+                    }
+                }
+                if (!known) {
+                    throw new SecurityException(SIGNATURE_MISMATCH_MESSAGE);
+                }
+            }
+        } catch (PackageManager.NameNotFoundException error) {
+            // The app is being replaced or removed right now; let the system
+            // installer decide instead of guessing.
+        }
+    }
+
+    private List<byte[]> certificateBytes(PackageInfo info, boolean includeHistory) {
+        List<byte[]> result = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            SigningInfo signing = info.signingInfo;
+            if (signing == null) return result;
+            Signature[] signers = signing.hasMultipleSigners()
+                    ? signing.getApkContentsSigners()
+                    : includeHistory
+                        ? signing.getSigningCertificateHistory()
+                        : signing.getApkContentsSigners();
+            if (signers != null) {
+                for (Signature signer : signers) {
+                    result.add(signer.toByteArray());
+                }
+            }
+        } else if (info.signatures != null) {
+            for (Signature signer : info.signatures) {
+                result.add(signer.toByteArray());
+            }
+        }
+        return result;
     }
 
     private void startInstallerSession(File apk) throws Exception {

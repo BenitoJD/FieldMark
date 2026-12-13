@@ -99,8 +99,34 @@ check-in never gets interrupted.
    the APK is replaced and the app restarts on the new version.
 5. The first time, Android may ask to allow **Install unknown apps** for this
    app; the UI links straight to that setting.
+6. If the installer is cancelled or rejected, the plugin reports the result
+   back to JS immediately, and the banner returns to **Update ready to install**
+   (with the reason) so the user can retry. The installer is a translucent
+   window over the app, so the WebView never sees a visibility change for it —
+   without that native event the banner used to disappear for hours.
 
 Everything outside that confirmation tap is automatic.
+
+Because the update arrives as a new APK, only a build with a higher
+`versionCode` is offered. A web-only deploy (same `version.json`) does not
+produce a new APK and installed devices stay on their current build.
+
+### The Android shell must not use a service worker
+
+The APK already contains the React bundle, so a PWA service worker in the
+native shell is actively harmful: it caches `index.html` and the hashed assets
+under `https://localhost`, survives an APK install, and keeps serving the
+**previous** build. The freshly installed APK then runs the old UI — "it
+installed but did not update" — and because the safe-reload guard deliberately
+refuses to reload while a signed-in user is working, the old bundle can stick
+indefinitely.
+
+The shell therefore never registers a service worker: `UpdateProvider` uses an
+inert web channel on native, and `nativeShell.ts` runs before React mounts,
+unregisters any worker left by an older build, deletes Cache Storage and
+reloads once. A worker shipped inside the APK self-activates when served from
+`localhost`, so that one-time migration also works while the old bundle is
+still running. Browsers keep the normal prompt-based service-worker flow.
 
 ---
 
@@ -297,8 +323,11 @@ creates the directory on first run.
 
 | Symptom | Cause / fix |
 |---|---|
-| Android: "App not installed" | Different signing key (check `android/signing-cert.sha256`), or `versionCode` was not increased. |
+| Android: "App not installed" / "Update could not be installed — signed with a different key" | The installed build was signed with another key (a debug build or an old keystore). The updater now detects this **before** opening the system installer. Uninstall the app once, then install the published APK — server data is unaffected. |
 | Android: "Install blocked" | Allow "Install unknown apps" for the app (the UI has an **Allow installs** button). |
+| Android: update banner vanished after tapping Install | Fixed: the installer result is reported back to the app, so cancelling returns the **Install** button immediately (see step 6). |
+| Android: installed a new APK but the app still shows the old version/UI | The old build's PWA service worker was serving its cached bundle. From 1.2.2 the shell purges it once and never registers it again, so every later APK shows the new UI immediately. |
+| Android: never auto-downloads on Wi-Fi | Check `navigator.connection.type` — only a real `cellular` transport (or a release with `autoDownloadOnCellular`) blocks the background download. A quality estimate such as `effectiveType: "4g"` no longer counts as cellular. |
 | Android: stuck on "Downloading 0%" | The device cannot reach the API origin over the embedded URL. Check `curl https://<APP_URL>/api/app/release` and that the APK was built with `VITE_API_URL=<APP_URL>`. |
 | Android: "Checksum mismatch" | The APK on the server differs from the manifest (partial upload, disk issue). Re-publish. |
 | Android: card says updates are unavailable | The installed APK predates the updater plugin. Reinstall once (§4). |

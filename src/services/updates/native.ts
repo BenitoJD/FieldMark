@@ -37,6 +37,49 @@ export interface DownloadProgress {
   total: number;
 }
 
+/**
+ * Result of the system installer (PackageInstaller.STATUS_*).
+ *
+ * It is emitted for every terminal state, including a cancelled dialog. The
+ * WebView does not receive a visibility change for the installer window (it is
+ * a translucent activity over this one), so this event is the only reliable
+ * way to learn that a tap on "Cancel"/"Install" finished.
+ */
+export interface InstallStatusEvent {
+  /** PackageInstaller.STATUS_* value (0 = success, 3 = aborted, 7 = incompatible). */
+  status: number;
+  message: string;
+}
+
+/** PackageInstaller status codes (android.content.pm.PackageInstaller). */
+export const INSTALL_STATUS = {
+  PENDING_USER_ACTION: -1,
+  SUCCESS: 0,
+  FAILURE: 1,
+  FAILURE_BLOCKED: 2,
+  FAILURE_ABORTED: 3,
+  FAILURE_INVALID: 4,
+  FAILURE_CONFLICT: 5,
+  FAILURE_STORAGE: 6,
+  FAILURE_INCOMPATIBLE: 7,
+} as const;
+
+/** The user backed out of the system installer (no harm done). */
+export function isInstallAborted(status: number): boolean {
+  return status === INSTALL_STATUS.FAILURE_ABORTED;
+}
+
+/**
+ * Android refused the APK because it is signed with another key (or is a
+ * downgrade). Retrying cannot work: the installed app must be reinstalled.
+ */
+export function isInstallIncompatible(status: number, message: string): boolean {
+  return (
+    status === INSTALL_STATUS.FAILURE_INCOMPATIBLE ||
+    /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signature|different key|certificate/i.test(message)
+  );
+}
+
 export interface AppUpdaterPlugin {
   getInfo(): Promise<NativeUpdaterInfo>;
   check(options: { manifestUrl: string }): Promise<NativeUpdateCheckResult>;
@@ -52,6 +95,10 @@ export interface AppUpdaterPlugin {
   addListener(
     eventName: 'downloadProgress',
     listener: (data: DownloadProgress) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: 'installStatus',
+    listener: (data: InstallStatusEvent) => void,
   ): Promise<PluginListenerHandle>;
 }
 

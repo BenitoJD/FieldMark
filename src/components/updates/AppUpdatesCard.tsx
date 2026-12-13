@@ -54,10 +54,18 @@ export const AppUpdatesCard: React.FC = () => {
   const status = (() => {
     if (state.checking) return { tone: 'muted' as const, text: 'Checking for updates…' };
     if (native.supported && native.phase === 'ready') {
-      return { tone: 'success' as const, text: 'Update downloaded — ready to install.' };
+      return native.error
+        ? { tone: 'error' as const, text: native.error }
+        : { tone: 'success' as const, text: 'Update downloaded — ready to install.' };
     }
     if (native.supported && native.phase === 'downloading') {
       return { tone: 'muted' as const, text: `Downloading update… ${native.progress}%` };
+    }
+    if (native.supported && native.phase === 'installing') {
+      return {
+        tone: 'muted' as const,
+        text: 'Installing update… confirm it in the system dialog.',
+      };
     }
     if (native.supported && native.phase === 'available') {
       return { tone: 'info' as const, text: 'A new Android version is available.' };
