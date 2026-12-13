@@ -162,6 +162,9 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
                     <MapPin size={12} className="text-primary flex-shrink-0 mt-0.5" />
                     <span className="min-w-0">{p.address || `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`}</span>
                   </p>
+                  <p className="mt-1 text-[10px] font-medium tabular-nums tracking-wide text-slate-400">
+                    {p.latitude.toFixed(5)}, {p.longitude.toFixed(5)}
+                  </p>
                   {p.address && p.address_provider && PROVIDER_LABEL[p.address_provider] && (
                     <p className="mt-1 text-[8px] font-semibold uppercase tracking-wider text-slate-300">
                       {PROVIDER_LABEL[p.address_provider]}
