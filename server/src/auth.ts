@@ -147,6 +147,14 @@ function cacheRevoked(jti: string, expiresAtMs: number): void {
   for (const [key, exp] of revokedCache) {
     if (exp <= now) revokedCache.delete(key);
   }
+  // Refresh-token revocations live ~30 days, so the expiry sweep can free
+  // nothing. Evict oldest-inserted entries (Map keeps insertion order) so a
+  // login/logout loop cannot grow this map without bound.
+  while (revokedCache.size > REVOKED_CACHE_MAX) {
+    const oldest = revokedCache.keys().next().value;
+    if (oldest === undefined) break;
+    revokedCache.delete(oldest);
+  }
 }
 
 /** Revoke the token described by a verified payload (logout / refresh rotation). */
@@ -269,6 +277,23 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     req.user = user;
     req.tokenPayload = payload;
+    // Remember the audit context: AsyncLocalStorage does not survive the body
+    // parser, so multipart (multer) routes see no actor and would write audit
+    // rows attributed to "System". They re-enter it with restoreAuditContext.
+    (req as Request & { auditContext?: unknown }).auditContext = {
+      actorId: user.id,
+      actorEmail: user.email,
+      actorRole: user.role,
+      organizationId: user.organizationId,
+      requestId:
+        (req as Request & { requestId?: string; id?: string }).requestId ??
+        (req as Request & { id?: string }).id ??
+        null,
+      ip: req.ip ?? null,
+      userAgent: typeof req.headers['user-agent'] === 'string'
+        ? req.headers['user-agent'].slice(0, 500)
+        : null,
+    };
     // Run the rest of the request inside the audit context: every db.query() /
     // withTransaction() downstream applies these values to its own Postgres
     // session, so the row triggers can attribute writes to this actor.

@@ -35,14 +35,31 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setRefreshStatus(snapshot.status);
     });
 
-    const initAuth = async () => {
+    // Tokens exist but the server cannot be reached (offline / 5xx): keep the
+    // app in its restoring state and retry instead of showing Login, which
+    // would require network anyway and hide the offline check-in queue.
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const initAuth = async (): Promise<void> => {
       setIsLoading(true);
-      const { user: initialUser } = await sessionManager.initialize();
+      const { user: initialUser, transient } = await sessionManager.initialize();
+      if (!mounted) return;
       if (initialUser) hrService.prefetchMetadata();
-      if (mounted) setIsLoading(false);
+      if (transient) {
+        retryTimer = setTimeout(() => void initAuth(), 4000);
+        return;
+      }
+      setIsLoading(false);
     };
 
-    initAuth();
+    void initAuth();
+    const onOnline = () => {
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+      }
+      void initAuth();
+    };
+    window.addEventListener('online', onOnline);
 
     // Subscribe to external auth changes (e.g. from hrService profile updates)
     const unsubscribeHr = hrService.subscribe(() => {
@@ -57,6 +74,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     return () => {
       mounted = false;
+      if (retryTimer) clearTimeout(retryTimer);
+      window.removeEventListener('online', onOnline);
       unsubscribe();
       unsubscribeHr();
     };

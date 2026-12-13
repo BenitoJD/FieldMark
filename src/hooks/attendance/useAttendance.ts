@@ -1,6 +1,6 @@
 
 import { todayYMD, currentTimeHM } from '../../utils/date';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { hrService } from '../../services/hrService';
 import {
   attendanceService,
@@ -41,6 +41,24 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
     setPendingSyncCount(getPendingCheckInCount());
     setDeadLetterCount(getDeadLetterCheckInCount());
   }, []);
+
+  // The post-punch "go to dashboard" timer used to survive unmount, so leaving
+  // the Attendance screen within 1.5 s of a successful punch yanked the user off
+  // whatever page they had navigated to.
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    },
+    [],
+  );
+  const scheduleFinish = useCallback(() => {
+    if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
+    finishTimerRef.current = setTimeout(() => {
+      finishTimerRef.current = null;
+      if (onFinish) onFinish();
+    }, 1500);
+  }, [onFinish]);
 
   // Clock Timer
   useEffect(() => {
@@ -230,9 +248,7 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
       await refreshData();
       
       // Auto-close after success
-      setTimeout(() => {
-        if (onFinish) onFinish();
-      }, 1500);
+      scheduleFinish();
       return 'success';
     } catch (err: any) {
       // A punch that failed on the network may still be safely persisted in
@@ -249,9 +265,7 @@ export const useAttendance = (user: any, onFinish?: () => void) => {
               : 'Server unavailable — your punch was saved and will sync automatically.',
           'success',
         );
-        setTimeout(() => {
-          if (onFinish) onFinish();
-        }, 1500);
+        scheduleFinish();
         return 'queued';
       }
 

@@ -52,7 +52,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
   });
 
   const filtered = requests.filter(r =>
-    r.employeeName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (r.employeeName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
     r.type.toLowerCase().includes(searchTerm.toLowerCase()) ||
     r.status.toLowerCase().includes(searchTerm.toLowerCase())
   );

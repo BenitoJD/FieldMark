@@ -6,7 +6,18 @@ import { shiftService } from './shift.service';
 import { normalizeReviewConfig } from '../components/review/reviewConfig';
 
 const ORG_CACHE_TTL = 5 * 60 * 1000;
-let orgCacheTimestamp = 0;
+// One timestamp PER cached key. A single shared timestamp meant every miss on
+// any key re-armed the TTL, so a key that was read often (app_config on each
+// dashboard mount) kept every other setting cached indefinitely.
+const cacheTimestamps = new Map<string, number>();
+
+function isCacheValid(key: string): boolean {
+  const ts = cacheTimestamps.get(key) ?? 0;
+  return ts > 0 && Date.now() - ts < ORG_CACHE_TTL;
+}
+function touchCache(key: string): void {
+  cacheTimestamps.set(key, Date.now());
+}
 
 let cachedConfig: AppConfig | null = null;
 let cachedDepartments: string[] | null = null;
@@ -18,10 +29,7 @@ let cachedLeaveTypes: CustomLeaveType[] | null = null;
 let cachedTeams: Team[] | null = null;
 let cachedNotificationConfig: OrgNotificationConfig | null = null;
 
-function isCacheValid() {
-  return orgCacheTimestamp > 0 && Date.now() - orgCacheTimestamp < ORG_CACHE_TTL;
-}
-function touchCache() { orgCacheTimestamp = Date.now(); }
+
 
 // Parallel readers of one key (prefetch + the page itself) share a single request.
 function getSetting(key: string, defaultValue: any) {
@@ -66,7 +74,7 @@ export const organizationService = {
     cachedTeams = null;
     cachedLeaveTypes = null;
     cachedNotificationConfig = null;
-    orgCacheTimestamp = 0;
+    cacheTimestamps.clear();
     shiftService.clearCache();
   },
 
@@ -116,10 +124,10 @@ export const organizationService = {
   },
 
   async getConfig(): Promise<AppConfig> {
-    if (cachedConfig && isCacheValid()) return cachedConfig;
+    if (cachedConfig && isCacheValid('config')) return cachedConfig;
     const val = await getSetting('app_config', DEFAULT_CONFIG);
     cachedConfig = val;
-    touchCache();
+    touchCache('config');
     return val;
   },
 
@@ -130,11 +138,11 @@ export const organizationService = {
   },
 
   async getDepartments(): Promise<string[]> {
-    if (cachedDepartments && isCacheValid()) return cachedDepartments;
+    if (cachedDepartments && isCacheValid('departments')) return cachedDepartments;
     const val = await getSetting('departments', []);
     const arr = Array.isArray(val) ? val : [];
     cachedDepartments = arr;
-    touchCache();
+    touchCache('departments');
     return arr;
   },
 
@@ -145,11 +153,11 @@ export const organizationService = {
   },
 
   async getDesignations(): Promise<string[]> {
-    if (cachedDesignations && isCacheValid()) return cachedDesignations;
+    if (cachedDesignations && isCacheValid('designations')) return cachedDesignations;
     const val = await getSetting('designations', []);
     const arr = Array.isArray(val) ? val : [];
     cachedDesignations = arr;
-    touchCache();
+    touchCache('designations');
     return arr;
   },
 
@@ -160,11 +168,11 @@ export const organizationService = {
   },
 
   async getHolidays(): Promise<Holiday[]> {
-    if (cachedHolidays && isCacheValid()) return cachedHolidays;
+    if (cachedHolidays && isCacheValid('holidays')) return cachedHolidays;
     const val = await getSetting('holidays', []);
     const arr = Array.isArray(val) ? val : [];
     cachedHolidays = arr;
-    touchCache();
+    touchCache('holidays');
     return arr;
   },
 
@@ -175,7 +183,7 @@ export const organizationService = {
   },
 
   async getTeams(): Promise<Team[]> {
-    if (cachedTeams && isCacheValid()) return cachedTeams;
+    if (cachedTeams && isCacheValid('teams')) return cachedTeams;
     try {
       const { data } = await api.get<{ data: any[] }>('/api/teams');
       console.log(`[OrgService] Fetched ${data?.length ?? 0} teams`);
@@ -231,7 +239,7 @@ export const organizationService = {
   },
 
   async getLeavePolicy(): Promise<LeavePolicy> {
-    if (cachedLeavePolicy && isCacheValid()) return cachedLeavePolicy;
+    if (cachedLeavePolicy && isCacheValid('leave_policy')) return cachedLeavePolicy;
     const defaultPolicy: LeavePolicy = { defaults: { ANNUAL: 15, CASUAL: 10, SICK: 14 }, overrides: {} };
     const val = await getSetting('leave_policy', defaultPolicy);
     // Two stored shapes exist: {defaults, overrides} (new) and a flat
@@ -252,7 +260,7 @@ export const organizationService = {
   },
 
   async getReviewConfig(): Promise<OrgReviewConfig> {
-    if (cachedReviewConfig && isCacheValid()) return cachedReviewConfig;
+    if (cachedReviewConfig && isCacheValid('review_config')) return cachedReviewConfig;
     const val = await getSetting('review_config', DEFAULT_REVIEW_CONFIG);
     // Legacy rows may lack overallRatings / competency descriptions / use the
     // old rating-scale shape — normalise once here so every consumer is safe.
@@ -268,7 +276,7 @@ export const organizationService = {
   },
 
   async getLeaveTypes(): Promise<CustomLeaveType[]> {
-    if (cachedLeaveTypes && isCacheValid()) return cachedLeaveTypes;
+    if (cachedLeaveTypes && isCacheValid('leave_types')) return cachedLeaveTypes;
     const val = await getSetting('leave_types', DEFAULT_LEAVE_TYPES);
     const arr = Array.isArray(val) ? val : DEFAULT_LEAVE_TYPES;
     cachedLeaveTypes = arr;
@@ -282,7 +290,7 @@ export const organizationService = {
   },
 
   async getNotificationConfig(): Promise<OrgNotificationConfig> {
-    if (cachedNotificationConfig && isCacheValid()) return cachedNotificationConfig;
+    if (cachedNotificationConfig && isCacheValid('notification_config')) return cachedNotificationConfig;
     const val = await getSetting('notification_config', DEFAULT_NOTIFICATION_CONFIG);
     cachedNotificationConfig = val;
     return val;

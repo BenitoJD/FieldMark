@@ -1,5 +1,5 @@
 
-import { todayYMD, toYMD } from '../utils/date';
+import { todayYMD, toYMD, orgWallClockToISO, getOrgTimeZone, hmInTimeZone } from '../utils/date';
 import { api, uploadFile } from './api';
 import { apiClient, dedupe } from './api.client';
 import { Attendance, OvertimeStatus } from '../types';
@@ -324,6 +324,10 @@ function hhmmToISO(hhmm: string | undefined, dateYMD?: string): string | null {
   const h = parts[0].padStart(2, '0');
   const m = parts[1].padStart(2, '0');
   const s = (parts[2] || '00').padStart(2, '0');
+  // Resolve the wall clock in the ORGANIZATION timezone, not the device zone:
+  // a phone left on UTC must not shift a 09:15 IST punch.
+  const inOrgZone = orgWallClockToISO(date, `${h}:${m}:${s}`);
+  if (inOrgZone) return inOrgZone;
   const iso = new Date(`${date}T${h}:${m}:${s}`);
   return isNaN(iso.getTime()) ? null : iso.toISOString();
 }
@@ -350,6 +354,13 @@ function isoToHHMM(val: string | null | undefined): string {
   if (/^\d{2}:\d{2}/.test(val)) return val.slice(0, 5); // already HH:mm
   const d = new Date(val);
   if (isNaN(d.getTime())) return val;
+  // Render the punch in the ORGANIZATION timezone so the stored instant and the
+  // displayed HH:mm always agree with the daily record.
+  const tz = getOrgTimeZone();
+  if (tz) {
+    const hm = hmInTimeZone(d, tz);
+    if (hm) return hm;
+  }
   return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
@@ -414,7 +425,10 @@ export const attendanceService = {
     const employeeId = options.employeeId || '';
     const maxRows = options.maxRows || 2000;
     const skipSelfieUrls = options.skipSelfieUrls ?? false;
-    const cacheKey = `${since}|${until}|${employeeId}`;
+    // The fetch shape is part of the identity: a report that asks for 10 000
+    // rows without tokenized URLs must never be served to a screen that needs
+    // 500 rows WITH thumbnail URLs (broken selfies, truncated lists).
+    const cacheKey = `${since}|${until}|${employeeId}|${maxRows}|${skipSelfieUrls ? 'nourl' : 'url'}`;
 
     const cached = attCache.get(cacheKey);
     if (cached && Date.now() - cached.ts < ATT_CACHE_TTL) return cached.data;
@@ -434,7 +448,12 @@ export const attendanceService = {
         return result;
       } catch (e: any) {
         console.error('[AttendanceService] Failed to fetch attendance:', e?.message || e);
-        return [];
+        // A deliberate 403 (role scope) is a legitimate empty result; a network
+        // failure or 5xx is NOT "no records" — rethrow so the screen shows an
+        // error instead of an empty state that hides an outage.
+        const status = typeof e?.status === 'number' ? e.status : null;
+        if (status === 403) return [];
+        throw e;
       }
     });
   },
@@ -590,6 +609,12 @@ export const attendanceService = {
         } catch (err: any) {
           const syncErr = classifySyncError(err);
           checkInSyncQueue.markFailure(entry.id, syncErr);
+          // A non-retryable rejection (e.g. 400 "Employees can only record
+          // attendance for today" for a punch queued before midnight) is
+          // dead-lettered immediately. Tell the mounted UI so the employee is
+          // not silently missing a day.
+          const deadLettered = queueSnapshot().deadLettered;
+          if (deadLettered > 0) emitQueueEvent({ drained: 0, enqueued: false });
           break;
         }
       }

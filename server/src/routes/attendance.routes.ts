@@ -12,6 +12,13 @@ import { formatNotificationDate } from '../notificationRules';
 const router = Router();
 router.use(requireAuth);
 
+/**
+ * How many days an employee-created check-in may be back-dated. Covers a punch
+ * captured offline just before midnight and replayed after (a factory with no
+ * signal), while staying far too small to fabricate a month of attendance.
+ */
+const OFFLINE_CHECKIN_BACKFILL_DAYS = 2;
+
 const READABLE = `id, organization_id, profile_id, employee_id, employee_name, to_char(date, 'YYYY-MM-DD') as date, check_in,
                   check_out, status, duty_type, location, latitude, longitude, selfie,
                   context_photo, capture_mode, capture_skew_ms, capture_meta,
@@ -301,8 +308,13 @@ router.get('/open', asyncHandler(async (req, res) => {
     return res.json({ data: [] });
   }
   const { rows } = await query(
+    // Only a real, still-open work session counts. A manual/auto ABSENT (or an
+    // unexplained) row also has check_out NULL, and returning it made the app
+    // show "Check Out" and write a check-out onto HR's ABSENT record.
     `select ${READABLE} from attendance a
      where organization_id = $1 and profile_id = $2 and check_out is null
+       and check_in is not null
+       and status in ('PRESENT', 'LATE')
      order by check_in desc limit 50`,
     [orgId, targetProfileId],
   );
@@ -317,6 +329,8 @@ router.get('/active', asyncHandler(async (req, res) => {
   const { rows } = await query(
     `select ${READABLE} from attendance a
      where organization_id = $1 and profile_id = $2 and check_out is null
+       and check_in is not null
+       and status in ('PRESENT', 'LATE')
        and reconcile = false
      order by check_in desc limit 1`,
     [orgId, req.user!.id],
@@ -364,10 +378,26 @@ router.post('/', asyncHandler(async (req, res) => {
     // dates in UTC, so an early-morning IST punch (before 05:30) still carries
     // the previous UTC date and must not be rejected.
     const tzRow = await query('select timezone from organizations where id = $1', [orgId]);
-    const orgTodayRow = await query('select (now() at time zone $1)::date::text as today', [tzRow.rows[0]?.timezone || 'UTC']);
-    const allowedDates = new Set([new Date().toISOString().slice(0, 10), orgTodayRow.rows[0].today]);
+    const tz = tzRow.rows[0]?.timezone || 'UTC';
+    const orgTodayRow = await query<{ today: string; earliest: string }>(
+      `select (now() at time zone $1)::date::text as today,
+              ((now() at time zone $1)::date - $2::int)::text as earliest`,
+      [tz, OFFLINE_CHECKIN_BACKFILL_DAYS],
+    );
+    // A punch captured offline at 23:55 and replayed after midnight must still
+    // land. Allow the current UTC date, the organization's today, and a short
+    // bounded back-window (offline replay) — never an arbitrary past date.
+    const allowedDates = new Set([
+      new Date().toISOString().slice(0, 10),
+      orgTodayRow.rows[0]?.today,
+      orgTodayRow.rows[0]?.earliest,
+    ].filter(Boolean) as string[]);
     if (!allowedDates.has(String(b.date))) {
-      throw badRequest('Employees can only record attendance for today');
+      throw badRequest(
+        'Employees can only record attendance for today (or a punch queued offline in the last ' +
+          OFFLINE_CHECKIN_BACKFILL_DAYS +
+          ' days)',
+      );
     }
     // Employees create CHECK-INS only. The endpoint used to accept a bare
     // check_out, a self-assigned ABSENT/HOLIDAY status and reconcile=true from
@@ -383,6 +413,16 @@ router.post('/', asyncHandler(async (req, res) => {
     const checkInMs = new Date(String(b.check_in)).getTime();
     if (!Number.isFinite(checkInMs)) throw badRequest('check_in must be a valid date/time');
     if (checkInMs > Date.now() + 5 * 60 * 1000) throw badRequest('check_in cannot be in the future');
+    // The punch instant must fall on the record's own calendar date in the
+    // organization timezone. Without this an employee could file "today" with a
+    // check_in from any past day and mint fabricated multi-day overtime rows.
+    const { rows: dateCheck } = await query<{ d: string }>(
+      `select to_char($1::timestamptz at time zone $2, 'YYYY-MM-DD') as d`,
+      [String(b.check_in), tz],
+    );
+    if (dateCheck[0]?.d !== String(b.date)) {
+      throw badRequest('check_in must fall on the attendance date');
+    }
   }
 
   // Replay guard: the offline queue can re-deliver the same punch after it

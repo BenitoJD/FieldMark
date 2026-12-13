@@ -13,6 +13,7 @@
  */
 
 import { api, apiFetch, clearTokens, getTokens, ApiError, buildUserFromProfile } from '../api';
+import { setOrgTimeZone } from '../../utils/date';
 import { User } from '../../types';
 import {
   LogoutReason,
@@ -79,9 +80,15 @@ function isHardAuthFailure(err: any): boolean {
   return false;
 }
 
-/** Fetch the profile and rebuild the app User (also warms nothing else). */
+/**
+ * Fetch the profile and rebuild the app User. Also stores the organization
+ * timezone: date helpers (todayYMD / org wall-clock conversions) depend on it,
+ * and a user who deep-links straight to the attendance screen would otherwise
+ * silently fall back to the device timezone.
+ */
 async function loadMe(): Promise<User | null> {
-  const data = await apiFetch<{ user: any }>('/api/auth/me');
+  const data = await apiFetch<{ user: any; organization?: any }>('/api/auth/me');
+  setOrgTimeZone(data.organization?.timezone ?? data.user?.timezone);
   return buildUserFromProfile(data.user);
 }
 
@@ -126,7 +133,13 @@ async function performForceLogout(reason: LogoutReason): Promise<void> {
   }
 }
 
-async function clearPrivateCaches(): Promise<void> {
+/**
+ * Purge cached authenticated API responses / private files. Exported because
+ * every "tokens are gone" path must call it: the SW cache is keyed by URL only
+ * (no Authorization), so a leftover response could otherwise be served to the
+ * NEXT account on the same tab for up to five minutes.
+ */
+export async function clearPrivateCaches(): Promise<void> {
   try {
     if (typeof caches === 'undefined') return;
     const keys = await caches.keys();
@@ -196,7 +209,7 @@ export const sessionManager = {
    * - On hard failure → force logout, return { user: null }.
    * - On transient failure → keep the existing user as the "best known" state.
    */
-  async initialize(): Promise<{ user: User | null }> {
+  async initialize(): Promise<{ user: User | null; transient?: boolean }> {
     const tokens = getTokens();
     if (!tokens) {
       setUser(null);
@@ -217,9 +230,16 @@ export const sessionManager = {
         const user = await loadMe();
         setUser(user);
         return { user };
-      } catch {
-        // /me failed transiently — leave the user unset; schedulers will retry.
-        return { user: null };
+      } catch (err: any) {
+        // A 401/403 here is a real end of session; anything else (offline,
+        // 5xx) is transient and must NOT drop a fully valid session to the
+        // Login screen — an employee in a factory basement still needs to punch.
+        const status = typeof err?.status === 'number' ? err.status : null;
+        if (status === 401 || status === 403) {
+          await performForceLogout('TOKEN_INVALID');
+          return { user: null };
+        }
+        return { user: null, transient: true };
       }
     }
     return { user: currentUser };
@@ -271,6 +291,9 @@ export const sessionManager = {
   async forceLogout(reason: LogoutReason): Promise<void> {
     await performForceLogout(reason);
   },
+
+  /** Purge cached authenticated responses (see clearPrivateCaches). */
+  clearPrivateCaches,
 
   /** Read-only snapshot. */
   getSnapshot(): SessionSnapshot {

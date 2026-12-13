@@ -1,5 +1,5 @@
 
-import { todayYMD, toYMD } from '../utils/date';
+import { todayYMD, toYMD, ymdToDate } from '../utils/date';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { appConfirm } from '../utils/appConfirm';
 import {
@@ -243,6 +243,12 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
   const handleUpdate = async () => {
     if (!isAdmin) return;
     if (!selectedLog) return;
+    // A consolidated split-shift day must not be written onto one of its rows:
+    // that row would claim the whole 09:00-21:00 span and fabricate overtime.
+    if ((selectedLog.sessionCount ?? 1) > 1) {
+      showToast('This day has multiple sessions — correct each session instead of the merged day.', 'warning');
+      return;
+    }
     setIsProcessing(true);
     try {
       // Restore '-' if empty string to maintain convention
@@ -567,7 +573,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               key={`${log.employeeId}-${log.date}`} 
               role="button"
               tabIndex={0}
-              aria-label={'Open attendance record for ' + new Date(log.date).toLocaleDateString('en-GB') + (log.status ? ', status ' + log.status : '')}
+              aria-label={'Open attendance record for ' + ymdToDate(log.date).toLocaleDateString('en-GB') + (log.status ? ', status ' + log.status : '')}
               onClick={() => handleOpenDetail(log)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
@@ -580,7 +586,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               <div className="flex items-center gap-5">
                 <div className="w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border border-slate-100 flex-shrink-0">
                   {log.selfie ? (
-                    <img src={log.selfie} loading="lazy" alt={`Selfie for the attendance record of ${new Date(log.date).toLocaleDateString('en-GB')}`} className="w-full h-full object-cover scale-x-[-1]" />
+                    <img src={log.selfie} loading="lazy" alt={`Selfie for the attendance record of ${ymdToDate(log.date).toLocaleDateString('en-GB')}`} className="w-full h-full object-cover scale-x-[-1]" />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-slate-200"><Camera size={24} /></div>
                   )}
@@ -588,7 +594,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <h2 className="font-semibold text-slate-900">
-                      {new Date(log.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                      {ymdToDate(log.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     </h2>
                     <span className={`px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${
                       log.status === 'LATE' ? 'bg-amber-50 text-amber-600' : 
@@ -781,13 +787,20 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                 {selectedLog.sessionCount && selectedLog.sessionCount > 1 && (
+                   <p className="md:col-span-2 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
+                     This day has {selectedLog.sessionCount} separate sessions (split shift). Times are
+                     merged for display only and cannot be corrected here — edit each session from the
+                     employee's attendance record so one session is not overwritten.
+                   </p>
+                 )}
                  <div className="space-y-1.5">
                     <label className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">Actual Check-In</label>
                     <input 
                       type="time" 
                       step="1"
                       aria-label="Actual check-in time"
-                      readOnly={!isAdmin}
+                      readOnly={!isAdmin || (selectedLog.sessionCount ?? 1) > 1}
                       className={`w-full px-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm ${!isAdmin ? 'opacity-70 cursor-not-allowed' : 'focus:ring-4 focus:ring-primary-light transition-all'}`}
                       value={editState.checkIn || ''} 
                       onChange={e => setEditState({...editState, checkIn: e.target.value})}
@@ -799,7 +812,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                       type="time" 
                       step="1"
                       aria-label="Actual check-out time"
-                      readOnly={!isAdmin}
+                      readOnly={!isAdmin || (selectedLog.sessionCount ?? 1) > 1}
                       className={`w-full px-5 py-4 bg-slate-50 border border-slate-100 rounded-2xl font-semibold text-sm ${!isAdmin ? 'opacity-70 cursor-not-allowed' : 'focus:ring-4 focus:ring-primary-light transition-all'}`}
                       value={editState.checkOut || ''}
                       onChange={e => setEditState({...editState, checkOut: e.target.value})}

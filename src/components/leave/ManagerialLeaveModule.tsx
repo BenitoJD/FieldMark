@@ -14,12 +14,14 @@ const STATUS_LABEL: Record<LeaveRequest['status'], string> = {
   PENDING_HR: 'Forwarded to HR',
   APPROVED: 'Approved',
   REJECTED: 'Rejected',
+  CANCELLED: 'Cancelled',
 };
 const STATUS_STYLE: Record<LeaveRequest['status'], string> = {
   PENDING_MANAGER: 'bg-amber-50 text-amber-700',
   PENDING_HR: 'bg-sky-50 text-sky-700',
   APPROVED: 'bg-emerald-50 text-emerald-700',
   REJECTED: 'bg-rose-50 text-rose-700',
+  CANCELLED: 'bg-slate-100 text-slate-600',
 };
 
 interface Props {
@@ -71,7 +73,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
             <div key={req.id} className="p-6 rounded-xl bg-primary-light/30 border border-primary-light flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
               <div className="flex items-center gap-5">
                 <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center font-semibold text-xl text-primary shadow-sm border border-primary-light">
-                  {req.employeeName[0]}
+                  {(req.employeeName || "?")[0]}
                 </div>
                 <div>
                   <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>

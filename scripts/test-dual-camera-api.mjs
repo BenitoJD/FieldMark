@@ -193,6 +193,22 @@ async function main() {
   );
   record('POST /api/attendance', () => recordId);
 
+  // ── ABSENT rows are not open duty sessions ────────────────────────────────
+  const absentRow = await api('/api/attendance', {
+    method: 'POST',
+    token,
+    body: { date: onTimeDate, status: 'ABSENT', remarks: '[Manual Entry] audit check' },
+  });
+  assert(absentRow.status === 201 && absentRow.json?.data?.id, 'ABSENT create failed: ' + absentRow.status);
+  const openAfterAbsent = await api('/api/attendance/open', { token });
+  const openIds = (openAfterAbsent.json?.data ?? []).map((r) => r.id);
+  assert(
+    !openIds.includes(absentRow.json.data.id),
+    'a manual ABSENT row must not be returned as an open session',
+  );
+  record('Manual ABSENT row is not an open session', () => 'filtered by /api/attendance/open');
+  await api('/api/attendance/' + absentRow.json.data.id, { method: 'DELETE', token });
+
   // Late detection is not OFFICE-only and does not trust the client's stale
   // status. Verify the other side of the boundary too, in the org timezone.
   const onTime = await api('/api/attendance', {

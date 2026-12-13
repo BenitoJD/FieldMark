@@ -151,9 +151,19 @@ create index if not exists idx_attendance_open_sessions on attendance(profile_id
   where check_out is null;
 -- Backstop for the API replay guard: the same punch (person, day, check-in
 -- time) can only exist once, even if a request slips past the pre-check.
-create unique index if not exists uq_attendance_unique_punch
-  on attendance (organization_id, profile_id, date, check_in)
-  where check_in is not null;
+-- Guarded: legacy data (offline replays before the API guard existed) can already
+-- contain duplicates, and a bare CREATE UNIQUE INDEX would abort initSchema and
+-- crash-loop the app on every boot.
+do $$
+begin
+  begin
+    create unique index if not exists uq_attendance_unique_punch
+      on attendance (organization_id, profile_id, date, check_in)
+      where check_in is not null;
+  exception when unique_violation then
+    raise notice 'uq_attendance_unique_punch not created: duplicate punch rows exist';
+  end;
+end $$;
 -- Backstop for the API open-session guard: at most ONE open check-in session
 -- (check_in IS NOT NULL AND check_out IS NULL) per employee per workday. A stale
 -- tab used to create a second row with check_out NULL because two different
@@ -309,9 +319,17 @@ create index if not exists idx_notifications_user_type_created on notifications(
 -- Dedupe: automatic event notifications carry an event key; the same event can
 -- never be inserted twice for the same user (retries, cron overlaps, replayed
 -- webhooks). Admin sends carry no key and are always inserted.
-create unique index if not exists uq_notifications_org_user_dedupe
-  on notifications(organization_id, user_id, dedupe_key)
-  where dedupe_key is not null;
+-- Guarded for the same reason: pre-dedupe rows may already collide.
+do $$
+begin
+  begin
+    create unique index if not exists uq_notifications_org_user_dedupe
+      on notifications(organization_id, user_id, dedupe_key)
+      where dedupe_key is not null;
+  exception when unique_violation then
+    raise notice 'uq_notifications_org_user_dedupe not created: duplicate dedupe_key rows exist';
+  end;
+end $$;
 drop trigger if exists trg_notifications_updated on notifications;
 create trigger trg_notifications_updated before update on notifications
   for each row execute function touch_updated();

@@ -1,5 +1,5 @@
 
-import { toYMD } from '../../utils/date';
+import { toYMD, ymdToDate } from '../../utils/date';
 import React, { useState, useEffect } from 'react';
 import { Plus, Calendar, AlertTriangle, Send, RefreshCw, X, AlertCircle, Info } from 'lucide-react';
 import { employeeService } from '../../services/employeeService';
@@ -91,12 +91,16 @@ const EmployeeLeaveFlow: React.FC<Props> = ({ user, balance, history, onRefresh,
     // Safety break for infinite loops if dates are crazy
     if (cur > stop) return { days: 0, details: 'Invalid Date Range' };
 
-    // Clone to iterate
-    const iterator = new Date(cur);
+    // Iterate calendar days and take BOTH the weekday and the date key from the
+    // same organization-timezone date. Parsing 'YYYY-MM-DD' as UTC midnight and
+    // reading the weekday in the device zone mislabels the day for any device
+    // west of the org zone, excluding weekends/holidays on the wrong dates.
+    const iterator = ymdToDate(toYMD(cur));
+    const stopDate = ymdToDate(toYMD(stop));
 
-    while (iterator <= stop) {
-      const dayName = iterator.toLocaleDateString('en-US', { weekday: 'long' });
+    while (iterator <= stopDate) {
       const dateStr = toYMD(iterator);
+      const dayName = ymdToDate(dateStr).toLocaleDateString('en-US', { weekday: 'long' });
 
       // 1. Check if it is a defined Working Day (per-employee shift > global config)
       const isWorkDay = workingDays.includes(dayName);

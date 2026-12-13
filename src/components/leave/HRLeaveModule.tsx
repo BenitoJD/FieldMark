@@ -130,7 +130,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
               <div key={req.id} className="p-6 rounded-xl bg-emerald-50/50 border border-emerald-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
                 <div className="flex items-center gap-5">
                   <div className="w-14 h-14 bg-emerald-600 rounded-2xl flex items-center justify-center font-semibold text-xl text-white shadow-sm border border-emerald-500">
-                    {req.employeeName[0]}
+                    {(req.employeeName || "?")[0]}
                   </div>
                   <div>
                     <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>
@@ -161,7 +161,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
               <div key={req.id} className="p-6 rounded-xl bg-orange-50/50 border border-orange-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
                 <div className="flex items-center gap-5">
                   <div className="w-14 h-14 bg-orange-500 rounded-2xl flex items-center justify-center font-semibold text-xl text-white shadow-sm border border-orange-400">
-                    {req.employeeName[0]}
+                    {(req.employeeName || "?")[0]}
                   </div>
                   <div>
                     <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>

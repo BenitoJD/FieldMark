@@ -5,7 +5,7 @@ import multer from 'multer';
 import { env } from '../env';
 import { requireAuth, requireRole, ADMIN_OR_HR, signFileToken, verifyToken, verifyFileToken, isTokenRevoked } from '../auth';
 import { asyncHandler, badRequest, notFound, unauthorized, createRateLimiter, HttpError, logJsonError } from '../util';
-import { query, getOrgId } from '../db';
+import { query, getOrgId, runWithAuditContext } from '../db';
 import {
   CAPTURE_META_COLUMNS,
   PHOTO_COLUMNS,
@@ -19,6 +19,54 @@ import {
 } from '../dualCapture';
 
 const router = Router();
+
+/**
+ * True when the caller may read this attendance record.
+ *
+ * Mirrors the scope of GET /api/attendance (attendance.routes.ts): ADMIN/HR see
+ * the whole org, a MANAGER only their team / direct reports, everyone else only
+ * themselves. The old check let ANY manager read ANY employee's face and GPS
+ * photos org-wide while the attendance API itself was correctly team-scoped.
+ */
+async function canReadAttendanceRecord(
+  user: { id: string; role: string; organizationId: string | null },
+  record: { profile_id?: string | null; employee_id?: string | null },
+): Promise<boolean> {
+  if (ADMIN_OR_HR.includes(user.role)) return true;
+  const profileId = record.profile_id ?? record.employee_id ?? null;
+  if (!profileId) return false;
+  if (profileId === user.id) return true;
+  if (user.role !== 'MANAGER' && user.role !== 'TEAM_LEAD' && user.role !== 'MANAGEMENT') return false;
+  try {
+    const { rows } = await query<{ allowed: boolean }>(
+      `select exists (
+         select 1 from profiles target
+          where target.id = $1
+            and (
+              target.line_manager_id = $2
+              or target.team_id in (select team_id from profiles where id = $2 and team_id is not null)
+            )
+       ) as allowed`,
+      [profileId, user.id],
+    );
+    return rows[0]?.allowed === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Multer consumes the multipart body between requireAuth and the handler. The
+ * AsyncLocalStorage audit context entered by requireAuth does not survive that
+ * async boundary, so photo/avatar writes were audited as "System" (actor_id
+ * NULL). requireAuth now stores the context on the request; this middleware
+ * re-enters it for the handler.
+ */
+const restoreAuditContext: import('express').RequestHandler = (req, _res, next) => {
+  const ctx = (req as any).auditContext;
+  if (!ctx) return next();
+  return runWithAuditContext(ctx, () => next());
+};
 
 // ── storage layout ──────────────────────────────────────────────────────────
 // data/
@@ -282,7 +330,7 @@ async function authorizeAvatarUpload(req: any, _res: any, next: any) {
  * POST /api/uploads/avatar?profileId=... — multipart image.
  * Users may only upload their own avatar; ADMIN/HR may upload for anyone.
  */
-router.post('/avatar', requireAuth, authorizeAvatarUpload, upload.single('file'), asyncHandler(async (req, res) => {
+router.post('/avatar', requireAuth, authorizeAvatarUpload, upload.single('file'), restoreAuditContext, asyncHandler(async (req, res) => {
   const profileId = String((req as any).avatarProfileId ?? '');
   await assertImageContent(req.file);
   const uploaded = req.file!;
@@ -429,6 +477,7 @@ router.post(
   perUserUploadLimiter,
   authorizePhotoUpload,
   upload.single('file'),
+  restoreAuditContext,
   asyncHandler(async (req, res) => {
     await saveAttendancePhoto(
       req,
@@ -443,7 +492,7 @@ router.post(
  * POST /api/uploads/selfie/:recordId — legacy alias for
  * checkin/selfie; kept so an older client keeps working after the upgrade.
  */
-router.post('/selfie/:recordId', requireAuth, perUserUploadLimiter, authorizeSelfieUpload, upload.single('file'), asyncHandler(async (req, res) => {
+router.post('/selfie/:recordId', requireAuth, perUserUploadLimiter, authorizeSelfieUpload, upload.single('file'), restoreAuditContext, asyncHandler(async (req, res) => {
   await saveAttendancePhoto(req, res, 'checkin', 'selfie');
 }));
 
@@ -472,9 +521,11 @@ router.get('/selfie-url/:recordId', requireAuth, asyncHandler(async (req, res) =
   if (!rec) {
     return res.json({ url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null });
   }
-  const isPrivileged = ADMIN_OR_HR.includes(req.user!.role) || req.user!.role === 'MANAGER';
-  const isOwn = rec.profile_id === req.user!.id || rec.employee_id === req.user!.id;
-  if (!isPrivileged && !isOwn) {
+  const allowed = await canReadAttendanceRecord(
+    { id: req.user!.id, role: req.user!.role, organizationId: req.user!.organizationId },
+    rec,
+  );
+  if (!allowed) {
     return res.json({ url: null, contextUrl: null, checkoutUrl: null, checkoutContextUrl: null });
   }
   const token = signFileToken(recordId);
@@ -523,6 +574,7 @@ async function serveAttendancePhoto(
 
   let isPrivileged = false;
   let userId: string | null = null;
+  let bearerRole: string | null = null;
   if (bearerUserId) {
     try {
       const { rows } = await query(
@@ -535,7 +587,10 @@ async function serveAttendancePhoto(
       // fetching private attendance photos.
       if (rows[0] && rows[0].status !== 'INACTIVE' && rows[0].verified) {
         userId = rows[0].id;
-        isPrivileged = ['ADMIN', 'HR', 'MANAGER'].includes(rows[0].role);
+        bearerRole = rows[0].role;
+        // MANAGER is deliberately NOT privileged here: managers only see their
+        // own team (checked below), matching GET /api/attendance scoping.
+        isPrivileged = ADMIN_OR_HR.includes(rows[0].role);
       }
     } catch { /* fall through to token check */ }
   }
@@ -549,8 +604,14 @@ async function serveAttendancePhoto(
   if (!rec?.photo) throw notFound('Photo not found');
 
   if (!isPrivileged && !tokenOk) {
-    const isOwn = !!userId && (rec.profile_id === userId || rec.employee_id === userId);
-    if (!isOwn) throw notFound('Photo not found');
+    const allowed =
+      !!userId &&
+      !!bearerRole &&
+      (await canReadAttendanceRecord(
+        { id: userId, role: bearerRole, organizationId: null },
+        rec,
+      ));
+    if (!allowed) throw notFound('Photo not found');
   }
 
   const abs = path.resolve(env.dataDir, String(rec.photo));

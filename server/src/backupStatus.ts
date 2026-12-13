@@ -307,7 +307,16 @@ export function summarizeBackupHealth(input: SummarizeInput): BackupHealthReport
       });
     }
   }
-  if (input.inProgress) {
+  // A SIGKILLed / rebooted / OOM-killed run leaves the marker behind; the page
+  // then says "A backup is running (started 3 days ago)" forever next to the
+  // interrupted warning. Treat a marker older than the interrupted threshold as
+  // stale.
+  const inProgressFresh =
+    !!input.inProgress &&
+    Number.isFinite(new Date(input.inProgress.startedAt).getTime()) &&
+    now.getTime() - new Date(input.inProgress.startedAt).getTime() <= 2 * 60 * 60 * 1000;
+
+  if (inProgressFresh && input.inProgress) {
     const started = new Date(input.inProgress.startedAt).getTime();
     if (Number.isFinite(started) && now.getTime() - started > 2 * 60 * 60 * 1000) {
       warnings.push({
@@ -359,7 +368,7 @@ export function summarizeBackupHealth(input: SummarizeInput): BackupHealthReport
     history: attempts.slice(-30).reverse(),
     calendar: buildCalendar(attempts, now),
     warnings,
-    inProgress: input.inProgress,
+    inProgress: inProgressFresh ? input.inProgress : null,
   };
 }
 

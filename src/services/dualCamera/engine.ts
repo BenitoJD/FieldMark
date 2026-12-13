@@ -38,7 +38,12 @@ const DEFAULT_MAX_DIMENSION = 1280;
 const DEFAULT_QUALITY = 0.86;
 const DEFAULT_REAR_SETTLE_MS = 900;
 const NATIVE_RELEASE_MS = 200;
-const NATIVE_CAPTURE_TIMEOUT_MS = 20000;
+// Native worst case per capture is open(5s)+configure(6s)+image(8s) = 19s, and
+// capturePair may try the concurrent pair AND then a sequential fallback, i.e.
+// up to ~76s on a slow HAL. A shorter JS timeout abandoned the promise while the
+// single-thread plugin was still holding both cameras, so every retry queued
+// behind it and timed out too.
+const NATIVE_CAPTURE_TIMEOUT_MS = 90000;
 const FRAME_READY_TIMEOUT_MS = 1800;
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

@@ -130,6 +130,10 @@ export function useNotificationStream({
     let connectedOnce = false;
     let lastDataAt = Date.now();
     let unsupported = false;
+    // Each connect() takes a generation. A late settle from an already-aborted
+    // attempt (the online handler aborts and reconnects) must neither schedule a
+    // second stream nor null out the live controller.
+    let generation = 0;
 
     const setStatus = (status: NotificationStreamStatus) => {
       if (!stopped) callbacksRef.current.onStatusChange?.(status);
@@ -151,7 +155,9 @@ export function useNotificationStream({
       clearTimers();
       const delay = unsupported ? 60_000 : backoffDelay(attempt);
       attempt = Math.min(attempt + 1, 10);
-      setStatus('reconnecting');
+      // Keep "unsupported" visible so the provider's polling fallback stays
+      // mounted; flipping it to "reconnecting" made the poller unmount instantly.
+      if (!unsupported) setStatus('reconnecting');
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         void connect();
@@ -169,6 +175,7 @@ export function useNotificationStream({
         setStatus('paused');
         return;
       }
+      const myGeneration = ++generation;
       controller = new AbortController();
       setStatus('connecting');
       lastDataAt = Date.now();
@@ -238,7 +245,7 @@ export function useNotificationStream({
         }
         throw new Error('Notification stream closed');
       } catch (error) {
-        if (stopped) return;
+        if (stopped || myGeneration !== generation) return;
         if ((error as any)?.name === 'AbortError') {
           // Visibility pause or heartbeat watchdog: visibility handler decides
           // whether to reconnect now; the watchdog simply retries.
@@ -249,11 +256,13 @@ export function useNotificationStream({
         }
         scheduleReconnect();
       } finally {
-        if (heartbeatTimer) {
-          clearInterval(heartbeatTimer);
-          heartbeatTimer = null;
+        if (myGeneration === generation) {
+          if (heartbeatTimer) {
+            clearInterval(heartbeatTimer);
+            heartbeatTimer = null;
+          }
+          controller = null;
         }
-        controller = null;
       }
     };
 

@@ -32,16 +32,25 @@ const mapCycleRecord = (r: any): ReviewCycle => ({
   organizationId: r.organization_id,
 });
 
-const parseJsonField = (val: any): any[] => {
-  if (!val) return [];
-  if (Array.isArray(val)) return val;
-  if (typeof val === 'string') { try { return JSON.parse(val); } catch { return []; } }
-  return [];
+/**
+ * Parse a jsonb/text JSON field. jsonb columns come back from node-pg as a JS
+ * value already (object/array), not a string — returning [] for an object threw
+ * away every stored leave summary.
+ */
+const parseJsonField = (val: any): any => {
+  if (val === null || val === undefined || val === '') return null;
+  if (typeof val === 'object') return val;
+  if (typeof val === 'string') {
+    try { return JSON.parse(val); } catch { return null; }
+  }
+  return null;
 };
 
+const asArray = (val: any): any[] => (Array.isArray(val) ? val : []);
+
 const mapReviewRecord = (r: any): PerformanceReview => {
-  let selfRatings: CompetencyRating[] = parseJsonField(r.self_ratings);
-  let managerRatings: CompetencyRating[] = parseJsonField(r.manager_ratings);
+  let selfRatings: CompetencyRating[] = asArray(parseJsonField(r.self_ratings));
+  let managerRatings: CompetencyRating[] = asArray(parseJsonField(r.manager_ratings));
 
   // Backward compat: if JSON fields empty, read legacy individual columns
   if (selfRatings.length === 0) {
@@ -60,7 +69,7 @@ const mapReviewRecord = (r: any): PerformanceReview => {
   }
 
   let leaveSummary: LeaveSummary;
-  const leaveSummaryJson = r.leave_summary_json ? parseJsonField(r.leave_summary_json) : null;
+  const leaveSummaryJson = parseJsonField(r.leave_summary_json);
   if (leaveSummaryJson && typeof leaveSummaryJson === 'object' && !Array.isArray(leaveSummaryJson)) {
     leaveSummary = leaveSummaryJson as any;
   } else {
@@ -71,7 +80,9 @@ const mapReviewRecord = (r: any): PerformanceReview => {
     if (r.unpaid_leave_taken) typeBreakdown['UNPAID'] = r.unpaid_leave_taken;
     leaveSummary = {
       typeBreakdown,
-      totalLeaveDays: r.total_leave_days || 0,
+      totalLeaveDays:
+        r.total_leave_days ??
+        Object.values(typeBreakdown).reduce((sum, n) => sum + Number(n || 0), 0),
       annualLeaveTaken: r.annual_leave_taken || 0,
       casualLeaveTaken: r.casual_leave_taken || 0,
       sickLeaveTaken: r.sick_leave_taken || 0,
@@ -93,7 +104,14 @@ const mapReviewRecord = (r: any): PerformanceReview => {
     selfRatings,
     managerRatings,
     attendanceSummary: {
-      totalWorkingDays: r.total_working_days || 0,
+      // performance_reviews has no total_working_days column; derive it from the
+      // stored percentage so the card never renders "Working Days 0" next to a
+      // non-zero attendance percentage.
+      totalWorkingDays:
+        r.total_working_days ??
+        (Number(r.attendance_percentage) > 0
+          ? Math.round((Number(r.present_days) || 0) / (Number(r.attendance_percentage) / 100))
+          : 0),
       presentDays: r.present_days || 0,
       lateDays: r.late_days || 0,
       absentDays: r.absent_days || 0,

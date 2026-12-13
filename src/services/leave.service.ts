@@ -13,7 +13,7 @@ const LEAVE_CACHE_TTL = 2 * 60 * 1000;
 const mapLeave = (r: any): LeaveRequest => ({
   id: r.id,
   employeeId: r.employee_id ? r.employee_id.toString().trim() : '',
-  employeeName: r.employee_name,
+  employeeName: r.employee_name || '',
   lineManagerId: r.line_manager_id ? r.line_manager_id.toString().trim() : undefined,
   appliedDate: r.applied_date,
   startDate: r.start_date,
@@ -154,11 +154,24 @@ export const leaveService = {
     if (data.endDate !== undefined)        update.end_date = data.endDate || null;
     if (data.totalDays !== undefined)      update.total_days = Number(data.totalDays);
     if (data.reason !== undefined)         update.reason = data.reason;
-    if (data.status !== undefined)         update.status = data.status;
     if (data.managerRemarks !== undefined) update.manager_remarks = data.managerRemarks;
     if (data.approverRemarks !== undefined) update.approver_remarks = data.approverRemarks;
 
-    await api.patch(`/api/leaves/${id.trim()}`, update);
+    if (Object.keys(update).length > 0) {
+      await api.patch(`/api/leaves/${id.trim()}`, update);
+    }
+
+    // A status change must go through the DECISION path, not the plain field
+    // edit: the field edit never stamps decided_by/decided_at and never notifies
+    // the employee, so an admin approval looked "Not recorded" and was silent.
+    if (data.status !== undefined) {
+      const remarks = data.approverRemarks ?? data.managerRemarks ?? '';
+      await api.patch(`/api/leaves/${id.trim()}`, {
+        status: data.status,
+        approver_remarks: remarks,
+      });
+    }
+
     leaveService.clearCache();
     apiClient.notify();
   },

@@ -226,6 +226,16 @@ export function normalizeOrgConfig(raw: unknown): OrgNotificationConfig {
         enabledTypes.push(entry);
       }
     }
+    // A non-empty list where NOTHING is a valid type silently switched every
+    // automatic notification off. An intentional empty list stays allowed.
+    if (enabledTypes.length === 0 && source.enabledTypes.length > 0) {
+      console.warn(
+        '[notifications] notification_config.enabledTypes contained no valid type (' +
+          source.enabledTypes.length +
+          ' entries) — falling back to the defaults instead of muting everything',
+      );
+      enabledTypes = base.enabledTypes;
+    }
   }
   let quietHours: QuietHours | null = null;
   if (source.quietHours && typeof source.quietHours === 'object' && !Array.isArray(source.quietHours)) {

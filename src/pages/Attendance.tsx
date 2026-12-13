@@ -48,7 +48,8 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
 
   // 1. Logic Hooks
   const {
-    currentTime, activeRecord, appConfig, isLoading, status, submitPunch, pendingSyncCount
+    currentTime, activeRecord, appConfig, isLoading, status, submitPunch, pendingSyncCount,
+    deadLetterCount,
   } = useAttendance(user, onFinish);
 
   const {
@@ -267,6 +268,15 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         <div role="status" className="mx-auto mt-3 px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-2">
           <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
           {pendingSyncCount} saved {pendingSyncCount === 1 ? 'punch' : 'punches'} waiting to sync
+        </div>
+      )}
+
+      {/* A punch the sync loop gave up on (e.g. queued offline before midnight and
+          rejected the next day) must never disappear silently. */}
+      {deadLetterCount > 0 && (
+        <div role="alert" className="mx-auto mt-3 px-3 py-1.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-500" aria-hidden="true" />
+          {deadLetterCount} saved {deadLetterCount === 1 ? 'punch' : 'punches'} could not sync — please tell HR
         </div>
       )}
 

@@ -44,10 +44,17 @@ export const DEFAULT_OVERTIME_POLICY: OvertimePolicy = {
   maxMinutesPerDay: 240,
 };
 
-/** Remarks the auto-close cron appends to sessions it closes on the employee's behalf. */
+/**
+ * Remarks appended to sessions that were closed on the employee's behalf.
+ * Includes the CLIENT fallback marker from workdaySessionManager
+ * (' [System: Auto-closed — no check-out recorded]'): case and wording differ
+ * from the cron marker, and an unrecognised auto-close counts as real work —
+ * a 23:59 auto-close produced hours of phantom overtime awaiting approval.
+ */
 export const AUTO_CLOSE_MARKERS = [
   '[System: Auto-Closed]',
   '[System: Max Time Reached]',
+  '[System: Auto-closed',
 ] as const;
 
 const clampInt = (value: unknown, fallback: number, min: number, max: number): number => {

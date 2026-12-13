@@ -482,7 +482,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
       return true;
     } catch {
       if (mountedRef.current) {
-        setNotifications(snapshot);
+        // Restore only this notification: replacing the whole array discarded
+        // any live arrivals that landed while the PATCH was in flight.
+        if (target) {
+          setNotifications(prev => prev.map(n => (n.id === id ? target : n)));
+        }
         setUnreadCount(prevUnread);
       }
       return false;
@@ -526,7 +530,11 @@ export const NotificationProvider: React.FC<NotificationProviderProps> = ({ chil
       return true;
     } catch {
       if (mountedRef.current) {
-        setNotifications(snapshot);
+        // Re-insert only the notification that failed to delete so concurrent
+        // live arrivals are preserved.
+        if (target) {
+          setNotifications(prev => (prev.some(n => n.id === id) ? prev : [target, ...prev]));
+        }
         setUnreadCount(prevUnread);
       }
       return false;

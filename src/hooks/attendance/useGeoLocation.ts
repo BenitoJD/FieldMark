@@ -47,6 +47,41 @@ const describeFailure = async (err: any): Promise<string> => {
   }
 };
 
+/**
+ * Pure geofence matcher (exported for tests): returns the name of the closest
+ * office whose configured radius contains the point.
+ */
+export const matchOfficeFence = (
+  lat: number,
+  lng: number,
+  fences: OfficeLocation[],
+): string | null => {
+  let bestName: string | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const office of fences) {
+    if (!Number.isFinite(office.lat) || !Number.isFinite(office.lng)) continue;
+    const radius = Number.isFinite(office.radius) && office.radius > 0 ? office.radius : 200;
+    const distance = haversineMeters(lat, lng, office.lat, office.lng);
+    if (distance <= radius && distance < bestDistance) {
+      bestDistance = distance;
+      bestName = office.name;
+    }
+  }
+  return bestName;
+};
+
+/** Great-circle distance in metres. */
+const haversineMeters = (lat1: number, lng1: number, lat2: number, lng2: number): number => {
+  const R = 6_371_000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
 const getLocationFailure = (err: any): LocationFailure => {
   switch (err?.code) {
     case 1: return 'denied';
@@ -79,16 +114,14 @@ export const useGeoLocation = () => {
     loadConfig();
   }, []);
 
-  const matchOffice = (lat: number, lng: number, fences: OfficeLocation[]): string | null => {
-    for (const office of fences) {
-      const latDiff = Math.abs(office.lat - lat);
-      const lngDiff = Math.abs(office.lng - lng);
-      if (latDiff < 0.005 && lngDiff < 0.005) {
-        return office.name;
-      }
-    }
-    return null;
-  };
+  /**
+   * Match against the configured geofence RADIUS (office.radius — e.g. 500 m for
+   * HQ, 2000 m for the factory zone). The previous hard-coded 0.005° box
+   * (~550 m) ignored the configured radius entirely, so a 2 km factory fence
+   * stored raw coordinates instead of the site name.
+   */
+  const matchOffice = (lat: number, lng: number, fences: OfficeLocation[]): string | null =>
+    matchOfficeFence(lat, lng, fences);
 
   /**
    * Human-readable location label, resolved WITHOUT any network call:

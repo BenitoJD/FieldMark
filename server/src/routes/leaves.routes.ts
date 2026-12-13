@@ -230,9 +230,20 @@ router.post('/', asyncHandler(async (req, res) => {
   const computedDays = Math.round(
     (Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / 86400000
   ) + 1;
-  const totalDays = b.total_days !== undefined && b.total_days !== null
-    ? validateTotalDays(b.total_days)
-    : validateTotalDays(computedDays);
+  // total_days is the quota ledger the balance endpoint sums, so a client value
+  // that disagrees with the actual date range (e.g. 0.5 days for a 31-day
+  // absence) must be rejected, not stored.
+  const totalDays = validateTotalDays(computedDays);
+  if (b.total_days !== undefined && b.total_days !== null) {
+    const requested = validateTotalDays(b.total_days);
+    const halfOfSingleDay = computedDays === 1 && requested === 0.5;
+    if (requested !== totalDays && !halfOfSingleDay) {
+      throw badRequest('total_days must match the start_date/end_date range');
+    }
+    if (halfOfSingleDay) {
+      throw badRequest('total_days must match the start_date/end_date range');
+    }
+  }
   const reason = textField(b.reason, 'reason', { max: 1000 });
   // Admin "Create Leave" sends approver_remarks; the generic create path used to
   // silently drop it so the HR view showed an empty remarks field. Persist it.
@@ -535,7 +546,13 @@ router.get('/balance', asyncHandler(async (req, res) => {
     `select value from settings where organization_id = $1 and key = 'leave_policy' limit 1`,
     [orgId],
   );
-  const rawPolicy = policyRow.rows[0]?.value ? JSON.parse(policyRow.rows[0].value) : { ANNUAL: 15, CASUAL: 10, SICK: 14 };
+  const parsedPolicy = policyRow.rows[0]?.value ? JSON.parse(policyRow.rows[0].value) : null;
+  // The settings route accepts the JSON literal null, so guard the shape: a null
+  // policy used to make this endpoint throw a TypeError (500) for every user.
+  const rawPolicy =
+    parsedPolicy && typeof parsedPolicy === 'object'
+      ? parsedPolicy
+      : { ANNUAL: 15, CASUAL: 10, SICK: 14 };
   // Stored as either a flat map or {defaults, overrides}.
   const policy = rawPolicy?.defaults ?? rawPolicy;
   const overrides: Record<string, Record<string, number>> = rawPolicy?.overrides ?? {};

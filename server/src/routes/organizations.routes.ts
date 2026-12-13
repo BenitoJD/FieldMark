@@ -38,6 +38,19 @@ router.patch('/current', requireRole(...ADMIN_OR_HR), asyncHandler(async (req, r
   if (b.country !== undefined) values.country = textField(b.country, 'country', { max: 80 });
   if (b.address !== undefined) values.address = textField(b.address, 'address', { max: 300 });
   if (b.logo !== undefined) values.logo = textField(b.logo, 'logo', { max: 500 });
+  // The Organization settings page edited settings.app_config.timezone, but every
+  // server-side date decision reads organizations.timezone (cron, LATE
+  // derivation, leave dates, notifications) — so the control was a no-op that
+  // silently reverted on the next /auth/me. Accept it here as the one writer.
+  if (b.timezone !== undefined) {
+    const tz = textField(b.timezone, 'timezone', { required: true, max: 64 })!;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    } catch {
+      throw badRequest('timezone must be a valid IANA timezone');
+    }
+    values.timezone = tz;
+  }
   const keys = Object.keys(values);
   if (keys.length === 0) throw badRequest('No fields to update');
 

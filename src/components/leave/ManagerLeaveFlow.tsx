@@ -44,7 +44,7 @@ const ManagerLeaveFlow: React.FC<Props> = ({ requests, onRefresh }) => {
           {requests.filter(r => r.status === 'PENDING_MANAGER').map(req => (
             <div key={req.id} className="p-6 rounded-[32px] bg-slate-50 border border-slate-100 flex items-center justify-between group hover:bg-white transition-all">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center font-semibold text-primary shadow-sm">{req.employeeName[0]}</div>
+                <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center font-semibold text-primary shadow-sm">{(req.employeeName || "?")[0]}</div>
                 <div>
                   <h4 className="font-semibold text-slate-900 uppercase tracking-tighter">{req.employeeName}</h4>
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">{req.type} | {req.totalDays} Days</p>

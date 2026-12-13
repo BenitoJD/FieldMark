@@ -267,10 +267,15 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             if (!empWorkingDays.includes(dayName)) return;
 
             const isPresent = presentSet.has(`${emp.id}_${dateStr}`);
-            const isOnLeave = filteredLeaves.some(l =>
-              l.employeeId === emp.employeeId && l.status === 'APPROVED' &&
-              dateStr >= l.startDate.split(' ')[0] && dateStr <= l.endDate.split(' ')[0]
-            );
+            // leaves.employee_id stores the PROFILE UUID; emp.employeeId is the
+            // GW-#### display code, so comparing them was never true and every
+            // approved leave day was reported as an unexplained absence.
+            const isOnLeave = filteredLeaves.some(l => {
+              if (l.status !== 'APPROVED') return false;
+              const owner = findEmployee(employees, l.employeeId);
+              if (!owner || owner.id !== emp.id) return false;
+              return dateStr >= l.startDate.split(' ')[0] && dateStr <= l.endDate.split(' ')[0];
+            });
 
             if (!isPresent && !isOnLeave) {
               combinedData.push({

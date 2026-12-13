@@ -4,6 +4,9 @@ import { organizationService } from './organization.service';
 import { sessionManager } from './session/sessionManager';
 import { apiClient } from './api.client';
 import { setOrgTimeZone } from '../utils/date';
+import { employeeService } from './employee.service';
+import { attendanceService } from './attendance.service';
+import { leaveService } from './leave.service';
 
 /**
  * There is no emailed recovery link on the plain REST backend: an administrator
@@ -35,6 +38,7 @@ export const authService = {
       const appUser = buildUserFromProfile(data.user);
       apiClient.setOrganizationId(data.user.organization_id ?? data.user.organizationId);
       apiClient.setAuthRole(data.user.role);
+      setOrgTimeZone((data as any).organization?.timezone ?? data.user.timezone);
       return { user: appUser };
     } catch (err: any) {
       // The server already returns friendly messages for unverified/deactivated
@@ -46,6 +50,12 @@ export const authService = {
   async logout() {
     // sessionManager.forceLogout() is the single exit path that clears tokens.
     await sessionManager.forceLogout('USER_INITIATED');
+    // Logout does not reload the page, so every module-level cache survives.
+    // Without this, the next account on the same tab is served the previous
+    // user's org-wide directory (including salary) and attendance for the TTL.
+    employeeService.clearCache();
+    attendanceService.clearCache();
+    leaveService.clearCache();
     organizationService.clearCache();
     apiClient.notify();
   },
@@ -89,6 +99,8 @@ export const authService = {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         clearTokens();
+        // Do not keep API responses for a session that has just ended.
+        void sessionManager.clearPrivateCaches();
       }
       return null;
     }

@@ -561,7 +561,12 @@ async function main(): Promise<void> {
   // In-app user guides for the "View Guide" buttons (registered BEFORE the
   // SPA catch-all so /how-to-use/<slug> serves a real guide page).
   app.get('/how-to-use/:slug', (req, res) => {
-    const guide = GUIDES[req.params.slug];
+    // GUIDES is a plain object literal: '__proto__', 'constructor', 'toString'
+    // … are inherited truthy members and renderGuideHtml would throw on them
+    // (public 500 + log amplification). Only own keys are guides.
+    const guide = Object.prototype.hasOwnProperty.call(GUIDES, req.params.slug)
+      ? GUIDES[req.params.slug]
+      : undefined;
     if (!guide) return res.redirect('/');
     res.send(renderGuideHtml(guide, req.params.slug));
   });
@@ -572,6 +577,10 @@ async function main(): Promise<void> {
   if (fs.existsSync(spaIndex)) {
     app.use(express.static(env.staticDir, { index: false, setHeaders: staticCacheControl }));
     app.get('*', (req, res, next) => {
+      // A deleted/renamed bundle must be a 404 so deploys and lazyWithReload
+      // failures are diagnosable; returning the SPA shell produced a bogus 200
+      // and a MIME/SyntaxError in the browser.
+      if (/^\/assets\//.test(req.path) || /\.[a-z0-9]{2,6}$/i.test(req.path)) return next();
       // API paths must fall through to the JSON 404 handler below. Check the
       // bare '/api' too: startsWith('/api/') left GET /api returning the SPA
       // shell with a 200, which broke every API client expecting JSON.

@@ -53,6 +53,15 @@ registerRoute(
   new NetworkOnly(),
 );
 
+// Server-Sent Events (live notification stream) — never cached. It is an
+// endless text/event-stream: Workbox's cache.put() would never complete, tee the
+// body, hold waitUntil until the browser kills the event (~5 min) and tear the
+// stream down, and the 8 s NetworkFirst timeout would race it.
+registerRoute(
+  ({ url }) => url.pathname === '/api/notifications/stream',
+  new NetworkOnly(),
+);
+
 // REST API — NetworkFirst with 8s timeout for iOS LTE.
 registerRoute(
   ({ url, request }) =>

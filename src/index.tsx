@@ -40,12 +40,24 @@ function renderApp(): void {
  * boot screen for more than a moment.
  */
 async function bootstrap(): Promise<void> {
+  // The purge is not cancelled when the race times out. A slow Cache Storage
+  // purge (>1.5 s) used to finish afterwards and call location.reload(), which
+  // destroyed whatever the employee had already started typing/capturing. Once
+  // the race is lost we let the current page live and finish the purge silently;
+  // the next cold start performs the one-time reload instead.
+  let purgeFinished = false;
+  const purge = purgeNativeServiceWorkerIfNeeded().finally(() => {
+    purgeFinished = true;
+  });
   const outcome = await Promise.race([
-    purgeNativeServiceWorkerIfNeeded(),
+    purge,
     new Promise<'timeout'>(resolve => setTimeout(() => resolve('timeout'), PURGE_TIMEOUT_MS)),
   ]);
   if (outcome === 'reloading') return;
   renderApp();
+  if (!purgeFinished) {
+    void purge.catch(() => undefined);
+  }
 }
 
 void bootstrap();

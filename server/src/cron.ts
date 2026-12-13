@@ -47,7 +47,8 @@ export async function autoCloseSessions(): Promise<void> {
     `update attendance a
         set check_out = ((a.date::timestamp + interval '23 hours 59 minutes') at time zone $3),
             remarks = coalesce(a.remarks, '') || $4
-      where a.organization_id = $1 and a.check_out is null and a.date < $2
+      where a.organization_id = $1 and a.check_out is null and a.check_in is not null
+        and a.date < $2
       returning a.id`,
     [orgId, today, tz, CLOSED_REMARK],
   );
@@ -62,6 +63,7 @@ export async function autoCloseSessions(): Promise<void> {
        left join shifts s on s.id = coalesce(p.shift_id, (select id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1))
       where a.organization_id = $1
         and a.check_out is null
+        and a.check_in is not null
         and a.date = $2
         and a.profile_id = p.id
         and coalesce(s.auto_session_close_time, time '23:59') <= (now() at time zone $3)::time
@@ -89,11 +91,10 @@ export async function autoAbsent(): Promise<void> {
   let config: any = {};
   try { config = cfg.rows[0]?.value ? JSON.parse(cfg.rows[0].value) : {}; } catch { config = {}; }
 
-  const enabled = await query(
-    `select value from settings where organization_id = $1 and key = 'auto_absent_config' limit 1`,
-    [orgId],
-  );
-  const autoAbsentEnabled = enabled.rows[0]?.value ? JSON.parse(enabled.rows[0].value)?.enabled !== false : false;
+  // The Organization settings page writes app_config.autoAbsentEnabled; the old
+  // auto_absent_config key was never created by the seed or any route, so the
+  // whole job silently no-oped while the toggle looked active.
+  const autoAbsentEnabled = config?.autoAbsentEnabled === true;
   if (!autoAbsentEnabled) return;
 
   const autoAbsentTime = config.autoAbsentTime ?? '10:00';
@@ -103,6 +104,9 @@ export async function autoAbsent(): Promise<void> {
   // Working day check (org working days, Monday-based names in app_config)
   const workingDays: string[] = config.workingDays ?? ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
   if (!workingDays.includes(nowParts.weekday)) return;
+  // Per-shift schedules are first-class: an employee on a Mon-Fri shift must
+  // not be marked ABSENT on a Saturday the org-level config treats as working.
+  const weekdayAbbrev = nowParts.weekday.slice(0, 3).toUpperCase();
 
   // Holiday check
   const holiday = await query(
@@ -130,8 +134,26 @@ export async function autoAbsent(): Promise<void> {
          select 1 from leaves l
          where l.organization_id = $1 and l.employee_id = p.id::text
            and l.status = 'APPROVED' and l.start_date <= $2 and l.end_date >= $2
-       )`,
-    [orgId, today, ABSENT_REMARK],
+       )
+       and coalesce(
+         (select s.working_days from shifts s
+           where s.id = coalesce(
+             p.shift_id,
+             (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+           )
+           limit 1),
+         '{}'::text[]
+       ) = '{}'::text[]
+       or $4 = any(coalesce(
+         (select s.working_days from shifts s
+           where s.id = coalesce(
+             p.shift_id,
+             (select d.id from shifts d where d.organization_id = p.organization_id and d.is_default = true limit 1)
+           )
+           limit 1),
+         '{}'::text[]
+       ))`,
+    [orgId, today, ABSENT_REMARK, weekdayAbbrev],
   );
 }
 

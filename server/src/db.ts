@@ -152,7 +152,13 @@ export async function withTransaction<T>(fn: (client: PoolClient) => Promise<T>)
     await client.query('COMMIT');
     return result;
   } catch (err) {
-    await client.query('ROLLBACK');
+    // If the connection died mid-transaction the ROLLBACK throws too; never let
+    // that replace the real error (and its code mapping).
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      /* connection already gone */
+    }
     throw err;
   } finally {
     client.release();

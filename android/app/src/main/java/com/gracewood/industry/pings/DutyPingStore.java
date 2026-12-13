@@ -294,7 +294,21 @@ final class DutyPingStore {
      */
     static void flush(Context context) {
         synchronized (LOCK) {
-            if (flushing) return;
+            // The check-out path enqueues exactly one flush worker. Returning
+            // immediately when another flush happened to be mid-request dropped
+            // the final trail upload for good (the periodic work is already
+            // cancelled), so wait for it and then run.
+            long waitUntil = System.currentTimeMillis() + 30_000L;
+            while (flushing) {
+                long remaining = waitUntil - System.currentTimeMillis();
+                if (remaining <= 0) return;
+                try {
+                    LOCK.wait(remaining);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
             flushing = true;
         }
         boolean shouldCancelPeriodic = false;
@@ -358,6 +372,7 @@ final class DutyPingStore {
         } finally {
             synchronized (LOCK) {
                 flushing = false;
+                LOCK.notifyAll();
             }
         }
         if (shouldCancelPeriodic) {

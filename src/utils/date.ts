@@ -78,3 +78,91 @@ export function addDaysYMD(ymd: string, days: number): string {
 export function currentTimeHM(date: Date = new Date()): string {
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
 }
+
+/** Clock time (HH:mm) of an instant in a specific timezone. */
+export function hmInTimeZone(date: Date, timeZone: string): string | null {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value;
+    const h = get('hour');
+    const m = get('minute');
+    if (!h || !m) return null;
+    return `${h === '24' ? '00' : h}:${m}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Clock time (HH:mm) of an instant in the organization timezone (device zone fallback). */
+export function currentTimeHMInOrgZone(date: Date = new Date()): string {
+  const tz = getOrgTimeZone();
+  if (tz) {
+    const hm = hmInTimeZone(date, tz);
+    if (hm) return hm;
+  }
+  return currentTimeHM(date);
+}
+
+/**
+ * Convert an organization-local wall clock (YYYY-MM-DD + HH:mm[:ss]) into a
+ * real UTC instant (ISO string).
+ *
+ * `new Date('2026-12-10T09:15')` parses in the DEVICE zone, which silently
+ * shifts the punch when the device zone differs from the organization's (a
+ * travelling manager, a phone stuck on UTC). This resolves the correct offset
+ * for that wall time in `timeZone` iteratively, DST-safe.
+ */
+export function orgWallClockToISO(dateYMD: string, hhmm: string, timeZone?: string | null): string | null {
+  const tz = timeZone || getOrgTimeZone();
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(hhmm || '').trim());
+  if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(dateYMD)) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  const s = Number(match[3] || '0');
+  if (h > 23 || m > 59 || s > 59) return null;
+
+  const asUtcMs = Date.UTC(
+    Number(dateYMD.slice(0, 4)),
+    Number(dateYMD.slice(5, 7)) - 1,
+    Number(dateYMD.slice(8, 10)),
+    h,
+    m,
+    s,
+  );
+
+  if (!tz) return new Date(asUtcMs).toISOString();
+
+  // Solve for the offset: guess UTC, measure the zone's wall clock, correct.
+  let guess = asUtcMs;
+  for (let i = 0; i < 3; i += 1) {
+    const wallClock = Date.UTC(
+      Number(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'year')!.value),
+      Number(new Intl.DateTimeFormat('en-CA', { timeZone: tz, month: '2-digit' })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'month')!.value) - 1,
+      Number(new Intl.DateTimeFormat('en-CA', { timeZone: tz, day: '2-digit' })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'day')!.value),
+      Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'hour')!.value) % 24,
+      Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, minute: '2-digit' })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'minute')!.value),
+      Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, second: '2-digit' })
+        .formatToParts(new Date(guess))
+        .find((p) => p.type === 'second')!.value),
+    );
+    const delta = asUtcMs - wallClock;
+    if (delta === 0) break;
+    guess += delta;
+  }
+  return new Date(guess).toISOString();
+}

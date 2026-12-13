@@ -547,6 +547,22 @@ export async function downloadNativeUpdate(): Promise<UpdateState> {
         },
       }));
     } catch (error) {
+      // A user-initiated cancel rejects the in-flight download with CANCELLED;
+      // that must return to "available", not show a download failure banner.
+      if (String((error as any)?.code ?? (error as any)?.message ?? '').toUpperCase().includes('CANCEL')) {
+        patch(current => ({
+          ...current,
+          native: {
+            ...current.native,
+            phase: 'available',
+            progress: 0,
+            bytes: 0,
+            error: null,
+            errorKind: null,
+          },
+        }));
+        return state;
+      }
       patch(current => ({
         ...current,
         native: {
@@ -595,6 +611,12 @@ export async function installNativeUpdate(): Promise<UpdateState> {
   clearInstallRecoveryTimer();
   installRecoveryTimer = setTimeout(() => {
     installRecoveryTimer = null;
+    // The system installer is a translucent activity: it produces NO
+    // visibilitychange, so this timer always fires while the dialog may still be
+    // on screen. Do not flip the phase to a failure from here — a user reading
+    // the permission warning for 90 s would be told the install failed and could
+    // start a second installer session. Only probe quietly; the installStatus
+    // broadcast or the next real foreground resume decides the outcome.
     if (state.native.phase === 'installing') void refreshInstallPermission();
   }, INSTALL_RECOVERY_FALLBACK_MS);
 

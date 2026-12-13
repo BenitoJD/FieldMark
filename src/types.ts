@@ -128,6 +128,8 @@ export interface Attendance {
   captureMeta?: CaptureMetadata;
   /** Counted overtime for this session (minutes), derived by the API from the shift + policy. */
   overtimeMinutes?: number;
+  /** Number of DB rows behind a consolidated day (2+ = split shift). */
+  sessionCount?: number;
   /** Approval state of the counted overtime (ADMIN/HR decision). */
   overtimeStatus?: OvertimeStatus;
   /** Frozen payable minutes once approved (may be lower than the calculated amount). */
@@ -154,7 +156,9 @@ export interface LeaveRequest {
   endDate: string;
   totalDays: number;
   reason: string;
-  status: 'PENDING_MANAGER' | 'PENDING_HR' | 'APPROVED' | 'REJECTED';
+  // The DB check constraint and the API also allow CANCELLED (an employee can
+  // withdraw a pending request); omitting it produced blank status badges.
+  status: 'PENDING_MANAGER' | 'PENDING_HR' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
   appliedDate: string;
   approverRemarks?: string;
   managerRemarks?: string;

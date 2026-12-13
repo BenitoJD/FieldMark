@@ -7,6 +7,7 @@ import { hrService } from '../services/hrService';
 import { attendanceService } from '../services/attendance.service';
 import { Attendance, AppConfig, OvertimeStatus, User } from '../types';
 import { getDateRangeFromPreset, toLocalYMD } from '../utils/attendanceUtils';
+import { ymdToDate } from '../utils/date';
 import {
   OVERTIME_DEFAULTS, OVERTIME_STATUS_LABELS, approvedOvertimeMinutesOf, formatOvertime,
   isOvertimeEnabled, overtimeHours, overtimeMinutesOf, overtimeStatusOf,
@@ -46,7 +47,9 @@ const personKey = (record: Attendance): string =>
   record.profileId || record.employeeId || record.id;
 
 const formatRecordDate = (value: string): string =>
-  new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  // Date-only strings parse as UTC midnight; format from the calendar parts so
+  // an organization west of UTC never shows the previous day.
+  ymdToDate(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Overtime is derived from the attendance records the app already stores:

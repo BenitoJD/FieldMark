@@ -153,7 +153,10 @@ public final class DualCameraCapture {
         String identityId = frontId != null ? frontId : backId;
         boolean identityIsFront = frontId != null;
 
-        if ("single".equals(strategy) || backId == null || identityId == null) {
+        // A device without a front camera has identityId == backId; falling into
+        // the pair path would capture the SAME back camera twice and present an
+        // environment photo as the attendance selfie.
+        if ("single".equals(strategy) || backId == null || identityId == null || frontId == null) {
             result.front = captureSingleWithHandler(
                     manager, activity, identityId, maxDim, jpegQuality, mirrorFront && identityIsFront, result.warnings);
             result.mode = "SINGLE";

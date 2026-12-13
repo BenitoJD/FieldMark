@@ -86,7 +86,11 @@ export const consolidateAttendance = (logs: Attendance[]): Attendance[] => {
       // 4. Overtime is counted per session; summing keeps a split day's total.
       existing.overtimeMinutes = (existing.overtimeMinutes || 0) + (log.overtimeMinutes || 0);
       
-      // 5. Update ID to latest to ensure operations work on a valid record (optional choice)
+      // 5. Track how many DB rows this synthetic day represents. A split shift
+      // (09:00-13:00 + 14:00-21:00) must never be saved as one merged session.
+      existing.sessionCount = (existing.sessionCount || 1) + 1;
+
+      // 6. Update ID to latest to ensure operations work on a valid record (optional choice)
       existing.id = log.id; 
     }
   });

@@ -2,6 +2,7 @@
 import React from 'react';
 import { CalendarDays, Gift } from 'lucide-react';
 import { Holiday } from '../../types';
+import { ymdToDate } from '../../utils/date';
 
 interface Props {
   leaveUsed: number;
@@ -47,7 +48,7 @@ export const DashboardStats: React.FC<Props> = ({ leaveUsed, upcomingHoliday, is
         </div>
         <div>
           <h3 className="text-lg md:text-xl font-semibold text-slate-900 leading-none truncate">
-            {upcomingHoliday ? new Date(upcomingHoliday.date).toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }) : 'N/A'}
+            {upcomingHoliday ? ymdToDate(upcomingHoliday.date).toLocaleDateString('en-GB', { month: 'short', day: 'numeric' }) : 'N/A'}
           </h3>
           <p className="text-[9px] md:text-[10px] font-bold text-slate-400 uppercase mt-1 tracking-tight truncate">
             {upcomingHoliday ? upcomingHoliday.name : 'No Holidays'}

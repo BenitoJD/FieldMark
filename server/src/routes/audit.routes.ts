@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getOrgId, query } from '../db';
 import { ADMIN_OR_HR, requireAuth, requireRole } from '../auth';
-import { asyncHandler, badRequest, notFound, parseIntegerQuery } from '../util';
+import { asyncHandler, badRequest, getOrgTimeZone, notFound, parseIntegerQuery } from '../util';
 import {
   AUDITED_TABLES,
   AUDITED_TABLE_LABELS,
@@ -74,20 +74,55 @@ function tableLiteral(table: string): string {
 }
 
 /**
- * Accept a full ISO timestamp or a YYYY-MM-DD calendar date. Date-only "from"
- * starts at 00:00:00Z; date-only "to" covers the whole day (23:59:59.999Z).
+ * Accept a full ISO timestamp or a YYYY-MM-DD calendar date.
+ *
+ * A date-only value is a CALENDAR day in the organization's timezone (every
+ * other date key in this product is), not UTC: resolving it as 00:00Z excluded
+ * the first 5h30m of the day for an IST organization, and "to" included the
+ * next morning.
  */
-function parseDateParam(raw: unknown, field: string, endOfDay: boolean): string | null {
+function parseDateParam(
+  raw: unknown,
+  field: string,
+  endOfDay: boolean,
+  timeZone = 'UTC',
+): string | null {
   const value = optionalString(raw, field, 40);
   if (!value) return null;
-  let parsed: Date;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    parsed = new Date(value + (endOfDay ? 'T23:59:59.999Z' : 'T00:00:00.000Z'));
-  } else {
-    parsed = new Date(value);
+    const wall = value + (endOfDay ? 'T23:59:59.999' : 'T00:00:00.000');
+    return zonedWallClockToIso(wall, timeZone);
   }
+  const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) throw badRequest(field + ' must be a valid date/time');
   return parsed.toISOString();
+}
+
+/**
+ * Convert a YYYY-MM-DDTHH:mm:ss.sss wall clock in the given IANA zone to a
+ * UTC ISO instant (iterative offset resolution, DST-safe).
+ */
+export function zonedWallClockToIso(wall: string, timeZone: string): string {
+  const naive = new Date(wall + 'Z');
+  if (Number.isNaN(naive.getTime())) throw badRequest('Invalid date/time');
+  const target = naive.getTime();
+  const partsOf = (ms: number): number => {
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+    const parts = fmt.formatToParts(new Date(ms));
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+    return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute'), get('second'));
+  };
+  let guess = target;
+  for (let i = 0; i < 3; i += 1) {
+    const delta = target - partsOf(guess);
+    if (delta === 0) break;
+    guess += delta;
+  }
+  return new Date(guess).toISOString();
 }
 
 interface WhereTemplate {
@@ -101,7 +136,12 @@ interface WhereTemplate {
  * __ACTION__/__TABLE__ with its own column/literal expression (all arms expose
  * the same $n parameter positions, so the parameter list is built only once).
  */
-function buildWhereTemplate(queryParams: QueryParams, orgId: string): WhereTemplate {
+function buildWhereTemplate(
+  queryParams: QueryParams,
+  orgId: string,
+  /** Organization timezone for date-only filters (see parseDateParam). */
+  timeZone = 'UTC',
+): WhereTemplate {
   const params: unknown[] = [orgId];
   const conditions: string[] = ['organization_id = $1'];
   const push = (value: unknown): number => {
@@ -145,10 +185,10 @@ function buildWhereTemplate(queryParams: QueryParams, orgId: string): WhereTempl
     conditions.push('record_id ilike $' + push(likePattern(recordId)));
   }
 
-  const from = parseDateParam(queryParams.from, 'from', false);
+  const from = parseDateParam(queryParams.from, 'from', false, timeZone);
   if (from) conditions.push('occurred_at >= $' + push(from) + '::timestamptz');
 
-  const to = parseDateParam(queryParams.to, 'to', true);
+  const to = parseDateParam(queryParams.to, 'to', true, timeZone);
   if (to) conditions.push('occurred_at <= $' + push(to) + '::timestamptz');
 
   const search = optionalString(queryParams.q, 'q', 300);
@@ -247,7 +287,8 @@ async function runFeed(queryParams: QueryParams, orgId: string): Promise<{
   order: 'asc' | 'desc';
 }> {
   const { order, limit, offset } = parseFeedQuery(queryParams);
-  const { template, params } = buildWhereTemplate(queryParams, orgId);
+  const orgTimeZone = await getOrgTimeZone(orgId);
+  const { template, params } = buildWhereTemplate(queryParams, orgId, orgTimeZone);
   const arms = allArms(template);
   const union = arms.join('\n  union all\n');
   const dir = order === 'asc' ? 'asc' : 'desc';
@@ -358,7 +399,8 @@ router.get('/', asyncHandler(async (req, res) => {
  */
 router.get('/export.csv', asyncHandler(async (req, res) => {
   const orgId = await getOrgId();
-  const { template, params } = buildWhereTemplate(req.query as QueryParams, orgId);
+  const orgTimeZone = await getOrgTimeZone(orgId);
+  const { template, params } = buildWhereTemplate(req.query as QueryParams, orgId, orgTimeZone);
   const union = allArms(template).join('\n  union all\n');
   const { rows } = await query(
     'select ' + FEED_COLUMNS + ' from (' + union + ') feed ' +

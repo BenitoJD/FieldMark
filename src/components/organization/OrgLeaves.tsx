@@ -40,15 +40,34 @@ export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, 
 
   const balanceTypes = leaveTypes.filter(t => t.hasBalance);
 
-  const handleDefaultChange = async (key: string, value: number) => {
+  // One debounced, latest-wins save. Firing a PUT per keystroke let an older
+  // quota land last (typing "20" could persist "2"), and clearing the field
+  // saved 0.
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingPolicy = useRef<typeof policy | null>(null);
+
+  const handleDefaultChange = (key: string, value: number) => {
+    if (!Number.isFinite(value) || value < 0) return;
     const next = { ...policy, defaults: { ...policy.defaults, [key]: value } };
-    try {
-      await onUpdatePolicy(next);
-      scheduleSavedToast();
-    } catch {
-      showToast('Failed to save leave policy defaults.', 'error');
-    }
+    pendingPolicy.current = next;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      saveTimer.current = null;
+      const payload = pendingPolicy.current;
+      pendingPolicy.current = null;
+      if (!payload) return;
+      void onUpdatePolicy(payload)
+        .then(() => scheduleSavedToast())
+        .catch(() => showToast('Failed to save leave policy defaults.', 'error'));
+    }, 500);
   };
+
+  useEffect(
+    () => () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    },
+    [],
+  );
 
   return (
     <div className="space-y-8 animate-in slide-in-from-bottom-8 duration-500">
@@ -59,7 +78,10 @@ export const OrgLeaves: React.FC<Props> = ({ policy, employees, onUpdatePolicy, 
                  {balanceTypes.map(lt => (
                    <div key={lt.id} className="space-y-2">
                      <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">{lt.name.replace(' Leave', '')}</label>
-                     <input type="number" aria-label={`Default ${lt.name} days per year`} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xl text-center outline-none focus:ring-4 focus:ring-primary-light" value={policy.defaults[lt.id] || 0} onChange={e => handleDefaultChange(lt.id, Number(e.target.value))} />
+                     <input type="number" aria-label={`Default ${lt.name} days per year`} className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-xl text-center outline-none focus:ring-4 focus:ring-primary-light" value={policy.defaults[lt.id] || 0} onChange={e => {
+                     if (e.target.value === '') return;
+                     handleDefaultChange(lt.id, Number(e.target.value));
+                   }} />
                    </div>
                  ))}
               </div>

@@ -185,6 +185,16 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
   let sessionEndMs: number | null = null;
 
   if (pingAttendanceId) {
+    // The ping token is valid for 48 h and deliberately bypasses requireAuth,
+    // so re-check the account state here: an offboarded or unverified employee
+    // must stop writing location data immediately, not two days later.
+    const { rows: actorRows } = await query<{ status: string; verified: boolean }>(
+      'select status, verified from profiles where id = $1 limit 1',
+      [user.id],
+    );
+    if (!actorRows[0] || actorRows[0].status === 'INACTIVE' || !actorRows[0].verified) {
+      throw badRequest('Duty session ended — account is no longer active');
+    }
     // A ping token is bound to one attendance row. Accept it while the session
     // is open, and after check-out only for pings captured inside the session
     // (the worker's final offline flush).

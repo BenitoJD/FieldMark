@@ -111,14 +111,29 @@ export const shiftService = {
     }
   },
 
-  // In-memory only — no DB backing needed (same as upstream)
+  /**
+   * Temporary shift overrides are organization settings, not session state:
+   * they used to live in a module variable, so every "Created successfully."
+   * toast was followed by silent loss on reload and the leave/attendance day
+   * maths never saw a scheduled shift change.
+   */
   async getShiftOverrides(): Promise<ShiftOverride[]> {
     if (cachedOverrides) return cachedOverrides;
-    return [];
+    try {
+      const res = await api.get<{ value: string | null }>('/api/settings/shift_overrides');
+      const parsed = res?.value ? JSON.parse(res.value) : [];
+      cachedOverrides = Array.isArray(parsed) ? (parsed as ShiftOverride[]) : [];
+    } catch (e: any) {
+      console.warn('[ShiftService] Failed to load shift overrides:', e?.message || e);
+      cachedOverrides = [];
+    }
+    return cachedOverrides;
   },
 
   async setShiftOverrides(overrides: ShiftOverride[]) {
     cachedOverrides = overrides;
+    await api.put('/api/settings/shift_overrides', { value: overrides });
+    apiClient.notify();
   },
 
   async resolveShiftForEmployee(

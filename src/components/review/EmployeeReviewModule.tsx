@@ -10,6 +10,7 @@ import ReviewStatusBadge from './ReviewStatusBadge';
 import HelpButton from '../onboarding/HelpButton';
 import { normalizeReviewConfig } from './reviewConfig';
 import { useToast } from '../../context/ToastContext';
+import { ymdToDate } from '../../utils/date';
 
 
 const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: number; h: number }> =>
@@ -360,7 +361,7 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
           <div className="flex items-center gap-2"><h2 className="text-xl font-bold text-slate-900">My Performance Review</h2><HelpButton helpPointId="review.employee" size={16} /></div>
           <p className="text-sm text-slate-500 mt-0.5">
             {activeCycle
-              ? `${activeCycle.name} — ${new Date(activeCycle.startDate).toLocaleDateString()} to ${new Date(activeCycle.endDate).toLocaleDateString()}`
+              ? `${activeCycle.name} — ${ymdToDate(activeCycle.startDate).toLocaleDateString()} to ${ymdToDate(activeCycle.endDate).toLocaleDateString()}`
               : 'No active review cycle'}
           </p>
         </div>
@@ -396,10 +397,10 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
           <Calendar size={36} className="mx-auto text-blue-400 mb-3" />
           <p className="font-semibold text-blue-800">{upcomingCycle.name}</p>
           <p className="text-sm text-blue-600 mt-1">
-            Review period: {new Date(upcomingCycle.startDate).toLocaleDateString()} — {new Date(upcomingCycle.endDate).toLocaleDateString()}
+            Review period: {ymdToDate(upcomingCycle.startDate).toLocaleDateString()} — {ymdToDate(upcomingCycle.endDate).toLocaleDateString()}
           </p>
           <p className="text-xs text-blue-500 mt-2">
-            Opens on <span className="font-semibold">{new Date(upcomingCycle.reviewStartDate).toLocaleDateString()}</span> — you'll be able to start your self-assessment then.
+            Opens on <span className="font-semibold">{ymdToDate(upcomingCycle.reviewStartDate).toLocaleDateString()}</span> — you'll be able to start your self-assessment then.
           </p>
         </div>
       )}

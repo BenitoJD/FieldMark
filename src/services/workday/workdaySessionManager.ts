@@ -21,7 +21,7 @@
  *     client fallback from a server cron close or a manual user close.
  */
 
-import { todayYMD } from '../../utils/date';
+import { todayYMD, orgWallClockToISO } from '../../utils/date';
 import { Attendance } from '../../types';
 import { api, getAttendancePhotoUrls } from '../api';
 import { apiClient } from '../api.client';
@@ -90,12 +90,26 @@ async function resolveCloseTime(_profileId: string, _date: string): Promise<stri
   return FALLBACK_CLOSE_TIME;
 }
 
+let reconcileInFlight: Promise<ReconcileResult> | null = null;
+
 export const workdaySessionManager = {
   /**
    * Return today's active session and close any past-date open sessions.
    * This is the public API the attendance service delegates to.
    */
   async reconcileOpenSessions(profileId: string): Promise<ReconcileResult> {
+    // MainLayout and the Attendance page both reconcile on mount; share one
+    // run so past sessions are not closed twice and /me is not fetched twice.
+    if (reconcileInFlight) return reconcileInFlight;
+    reconcileInFlight = reconcileOpenSessionsInternal(profileId).finally(() => {
+      reconcileInFlight = null;
+    });
+    return reconcileInFlight;
+  },
+};
+
+async function reconcileOpenSessionsInternal(profileId: string): Promise<ReconcileResult> {
+  {
     const empty: ReconcileResult = { active: undefined, closedPast: [] };
 
     const today = todayYMD();
@@ -113,12 +127,19 @@ export const workdaySessionManager = {
 
     let active: Attendance | undefined;
     const closedPast: Attendance[] = [];
+    let closeTimeCache: string | null = null;
 
     for (const rec of openRecords) {
       const date = rec.date as string;
       if (date === today) {
         // Today's open session → return as active, never close here.
-        active = mapAttendance(rec);
+        // A manual/auto ABSENT (or LEAVE) row also has check_out NULL and no
+        // check-in; treating it as an open session showed a phantom "Check Out"
+        // that wrote a check-out timestamp onto HR's absence record.
+        const mapped = mapAttendance(rec);
+        if (mapped.checkIn && (mapped.status === 'PRESENT' || mapped.status === 'LATE' || mapped.status === 'EARLY_OUT')) {
+          active = mapped;
+        }
         continue;
       }
       if (date > today) {
@@ -129,18 +150,21 @@ export const workdaySessionManager = {
 
       // Past-date open session → close it as a client-side fallback.
       try {
-        const closeTime = await resolveCloseTime(profileId, date);
+        // Resolve once for the whole reconcile: this reads /api/auth/me and used
+        // to run inside the per-record loop.
+        const closeTime = closeTimeCache ?? (closeTimeCache = await resolveCloseTime(profileId, date));
         // attendance.check_out is timestamptz — combine the row's date with
         // HH:mm[:ss] to a full ISO timestamp or Postgres rejects the update.
         const parts = String(closeTime).split(':');
         const h = (parts[0] || '0').padStart(2, '0');
         const m = (parts[1] || '0').padStart(2, '0');
         const s = (parts[2] || '00').padStart(2, '0');
-        const local = new Date(`${date}T${h}:${m}:${s}`);
-        if (isNaN(local.getTime())) {
+        // Resolve the auto-close wall clock in the ORGANIZATION timezone, not
+        // the device zone (a phone on UTC must not shift the close).
+        const closeIso = orgWallClockToISO(date, `${h}:${m}:${s}`);
+        if (!closeIso) {
           throw new Error(`Invalid close time computed: date=${date} closeTime=${closeTime}`);
         }
-        const closeIso = local.toISOString();
         const existingRemarks = (rec.remarks as string) || '';
         const { data: updated } = await api.patch<{ data: any }>(
           `/api/attendance/${rec.id}`,
@@ -178,5 +202,5 @@ export const workdaySessionManager = {
     for (const r of closedPast) await applyPhotoUrls(r);
 
     return { active, closedPast };
-  },
-};
+  }
+}

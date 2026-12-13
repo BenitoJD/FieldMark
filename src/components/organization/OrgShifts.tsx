@@ -67,7 +67,12 @@ export const OrgShifts: React.FC<Props> = ({
               <div className="flex flex-wrap gap-1">
                 {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day => {
                   const fullDay = { Mon:'Monday', Tue:'Tuesday', Wed:'Wednesday', Thu:'Thursday', Fri:'Friday', Sat:'Saturday', Sun:'Sunday' }[day]!;
-                  const isActive = shift.workingDays.includes(fullDay);
+                  // DB defaults/seed store ['MON','TUE',...]; compare normalised
+                  // so a seeded shift does not render every day as "off".
+                  const abbrev = day.toUpperCase();
+                  const isActive = shift.workingDays.some(
+                    d => d === fullDay || d.toUpperCase() === abbrev,
+                  );
                   return (
                     <span key={day} className={`text-[8px] font-semibold px-2 py-1 rounded-lg ${isActive ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-300'}`}>
                       {day}
@@ -83,7 +88,9 @@ export const OrgShifts: React.FC<Props> = ({
                 </div>
                 <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button onClick={() => onEditShift(i)} aria-label={`Edit shift ${shift.name}`} title="Edit shift" className="p-1.5 text-slate-400 hover:text-primary"><Edit size={14}/></button>
-                  <button onClick={() => onDeleteShift(i)} aria-label={`Delete shift ${shift.name}`} title="Delete shift" className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
+                  {!shift.isDefault && (
+                    <button onClick={() => onDeleteShift(i)} aria-label={`Delete shift ${shift.name}`} title="Delete shift" className="p-1.5 text-slate-400 hover:text-rose-500"><Trash2 size={14}/></button>
+                  )}
                 </div>
               </div>
             </div>
