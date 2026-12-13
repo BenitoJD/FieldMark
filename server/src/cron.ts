@@ -16,6 +16,8 @@ import { AUDITED_TABLES } from './auditTables';
 import { cleanupRevokedTokens } from './auth';
 import { getOrgTimeZone, orgTimeParts, toDateKeyInTimeZone } from './util';
 import { buildDedupeKey, createNotificationBatch, pruneNotifications } from './notifications';
+import { backfillPingAddresses } from './geocode';
+import { pruneDbCache } from './geocoding/cache';
 
 const CLOSED_REMARK = ' [System: Auto-Closed]';
 const MAX_TIME_REMARK = ' [System: Max Time Reached]';
@@ -192,6 +194,17 @@ export async function attendanceReminders(): Promise<void> {
       dedupeKey: buildDedupeKey('attendance-reminder', r.profile_id, today),
     });
   }
+}
+
+/**
+ * Resolve duty-trail places that are still missing a usable address (a provider
+ * was down when the ping arrived, or the row predates the geocoder). Small,
+ * bounded batches keep the free providers polite; the next tick continues.
+ */
+export async function backfillPingPlaces(): Promise<void> {
+  const orgId = await getOrgId();
+  const resolved = await backfillPingAddresses(orgId, 20);
+  if (resolved > 0) console.log('[cron] geocode: resolved ' + resolved + ' duty-trail place(s)');
 }
 
 /**
@@ -373,6 +386,13 @@ export async function pruneOldData(): Promise<void> {
       env.pingRetentionDays + ' days',
     );
   }
+  // Expired reverse-geocode cache rows (7-day grace) keep the table small.
+  try {
+    const prunedCache = await pruneDbCache();
+    if (prunedCache > 0) console.log('[cron] retention: deleted ' + prunedCache + ' geocode_cache row(s)');
+  } catch (err) {
+    console.warn('[cron] retention: could not prune geocode_cache: ' + String(err));
+  }
   // In-app notifications: bounded like the other high-volume history tables.
   try {
     await pruneNotifications();
@@ -407,6 +427,12 @@ export function startCron(): void {
       pattern: '5 0 * * *', // daily at 00:05
       jitterMs: 30_000,
       run: reviewTransitions,
+    },
+    {
+      name: 'geocode-backfill',
+      pattern: '*/10 * * * *', // every 10 min: heal missing/coarse duty-trail labels
+      jitterMs: 20_000,
+      run: backfillPingPlaces,
     },
     {
       name: 'revoked-token-cleanup',

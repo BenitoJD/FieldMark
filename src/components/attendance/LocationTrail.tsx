@@ -10,7 +10,22 @@ interface Ping {
   accuracy: number | null;
   address: string | null;
   captured_at: string;
+  /** Which geocoder produced the label (for attribution + provenance). */
+  address_provider?: string | null;
+  /** 0..10 certainty of the stored label; <8 is upgraded in the background. */
+  address_score?: number | null;
+  /** Human-readable attribution string for the label source. */
+  address_attribution?: string | null;
 }
+
+const PROVIDER_LABEL: Record<string, string> = {
+  arcgis: 'Esri / HERE',
+  photon: 'OpenStreetMap',
+  nominatim: 'OpenStreetMap',
+  bigdatacloud: 'BigDataCloud',
+  neighbour: 'nearby fix',
+  cache: 'cached',
+};
 
 interface LocationTrailProps {
   employeeId: string;
@@ -48,6 +63,17 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
       .catch((e) => { if (mounted) setError(e?.message || 'Failed to load trail'); });
     return () => { mounted = false; };
   }, [employeeId, date]);
+
+  // Distinct label sources on screen, for the attribution footer. Keeping this
+  // visible is required by the OSM/Esri terms and also tells an admin whether a
+  // place name came from a landmark lookup or a cached neighbouring fix.
+  const attributions = Array.from(
+    new Set(
+      (pings ?? [])
+        .filter((ping) => ping.address && ping.address_attribution)
+        .map((ping) => ping.address_attribution as string),
+    ),
+  );
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50/60 overflow-hidden">
@@ -133,12 +159,23 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
                     <MapPin size={12} className="text-primary flex-shrink-0 mt-0.5" />
                     <span className="min-w-0">{p.address || `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`}</span>
                   </p>
+                  {p.address && p.address_provider && PROVIDER_LABEL[p.address_provider] && (
+                    <p className="mt-1 text-[8px] font-semibold uppercase tracking-wider text-slate-300">
+                      {PROVIDER_LABEL[p.address_provider]}
+                    </p>
+                  )}
                 </div>
               </li>
             ))}
           </ol>
         )}
       </div>
+
+      {attributions.length > 0 && (
+        <p className="px-5 py-2 bg-white border-t border-slate-100 text-[9px] font-medium text-slate-400">
+          Place names: {attributions.join(' · ')}
+        </p>
+      )}
     </div>
   );
 };

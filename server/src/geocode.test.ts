@@ -1,252 +1,318 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { queryMock } = vi.hoisted(() => ({
-  queryMock: vi.fn(),
-}));
+const { queryMock } = vi.hoisted(() => ({ queryMock: vi.fn() }));
 
 vi.mock('./db', () => ({
   query: (...args: any[]) => queryMock(...args),
 }));
 
 import {
-  _resetGeocodeCachesForTest,
-  cellKey,
-  formatPingAddress,
+  geoCell,
   hydratePingAddresses,
   matchOfficeGeofence,
-  normalisePlaceLabel,
-  scorePlaceLabel,
+  resolveCoordinatePlace,
+  shouldUpgradeAddress,
+  setGeocodeFetch,
+  composeLabel,
+  labelSpecificity,
+  distanceMeters,
+  POI_MAX_DISTANCE_M,
 } from './geocode';
+import { toCandidate } from './geocoding/score';
+import { resetProviderState, providerHealth, PROVIDER_BUDGETS } from './geocoding/limits';
+import { resetMemoryCache } from './geocoding/cache';
 
-describe('reverse geocoding and address hydration', () => {
-  const origFetch = globalThis.fetch;
+const OFFICE_LAT = 8.173875;
+const OFFICE_LNG = 77.430498;
 
-  /** Route fetch mocks by provider host. */
-  const mockProviders = (map: {
-    arcgis?: any;
-    photon?: any;
-    nominatim?: any;
-    bigdatacloud?: any;
-  }) => {
-    const fn = vi.fn(async (url: any) => {
-      const u = String(url);
-      let body: any = null;
-      if (u.includes("arcgis.com")) body = map.arcgis ?? null;
-      else if (u.includes("photon.komoot.io")) body = map.photon ?? null;
-      else if (u.includes("nominatim")) body = map.nominatim ?? null;
-      else if (u.includes("bigdatacloud")) body = map.bigdatacloud ?? null;
-      if (!body) return { ok: false, json: async () => null };
-      return { ok: true, json: async () => body };
-    });
-    globalThis.fetch = fn as any;
-    return fn;
-  };
+const appConfig = JSON.stringify({
+  officeLocations: [{ name: 'JACOB DESIGN STUDIO', lat: OFFICE_LAT, lng: OFFICE_LNG, radius: 500 }],
+});
 
-  const officeConfig = JSON.stringify({
-    officeLocations: [{ name: 'JACOB DESIGN STUDIO', lat: 8.173875, lng: 77.430498, radius: 500 }],
+type Route = 'arcgis' | 'photon' | 'nominatim' | 'bigdatacloud';
+
+const arcgisResponse = (over: Record<string, any> = {}) => ({
+  address: {
+    LongLabel: 'Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, IND',
+    PlaceName: 'Sri Temple',
+    Address: 'Hindu College South Street',
+    Neighborhood: 'Melmidalam',
+    City: 'Kanyakumari',
+    Subregion: 'Kanyakumari',
+    Region: 'Tamil Nadu',
+    Postal: '629002',
+    CntryName: 'India',
+    Addr_type: 'POI',
+    X: 77.43049,
+    Y: 8.17369,
+    ...over,
+  },
+});
+
+const nominatimResponse = (over: Record<string, any> = {}) => ({
+  lat: '8.17368',
+  lon: '77.43048',
+  display_name: 'Chidambara Nagar, Nagercoil, Tamil Nadu, 629001, India',
+  address: {
+    neighbourhood: 'Chidambara Nagar',
+    city: 'Nagercoil',
+    state: 'Tamil Nadu',
+    postcode: '629001',
+    country: 'India',
+    ...over,
+  },
+});
+
+const photonResponse = (over: Record<string, any> = {}) => ({
+  features: [
+    {
+      geometry: { coordinates: [77.43049, 8.17369] },
+      properties: {
+        name: 'Rajas Mall',
+        osm_key: 'shop',
+        street: 'Aralvaimozhi Road',
+        locality: 'Chidambara Nagar',
+        city: 'Nagercoil',
+        county: 'Agastheeswaram',
+        state: 'Tamil Nadu',
+        postcode: '629001',
+        country: 'India',
+        ...over,
+      },
+    },
+  ],
+});
+
+const stubProviders = (handlers: Partial<Record<Route, (url: string) => any>>) => {
+  const calls: string[] = [];
+  setGeocodeFetch(async (url: string) => {
+    calls.push(url);
+    const route: Route | null = url.includes('arcgis.com')
+      ? 'arcgis'
+      : url.includes('photon.komoot.io')
+        ? 'photon'
+        : url.includes('nominatim')
+          ? 'nominatim'
+          : url.includes('bigdatacloud')
+            ? 'bigdatacloud'
+            : null;
+    if (!route) return null;
+    const handler = handlers[route];
+    if (!handler) return null; // provider has no answer
+    const value = handler(url);
+    if (value instanceof Error) throw value;
+    return value;
   });
+  return { calls };
+};
 
+describe('reverse geocoding pipeline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    _resetGeocodeCachesForTest();
+    resetProviderState();
+    resetMemoryCache();
+    setGeocodeFetch(null);
     queryMock.mockImplementation(async (sql: string) => {
-      if (sql.includes("key = 'app_config'")) return { rows: [{ value: officeConfig }] };
+      if (sql.includes("key = 'app_config'")) return { rows: [{ value: appConfig }] };
       return { rows: [] };
     });
   });
 
   afterEach(() => {
-    globalThis.fetch = origFetch;
+    setGeocodeFetch(null);
   });
 
-  it('matches a configured office geofence within radius and ignores distant points', () => {
-    const offices = [
-      { name: 'JACOB DESIGN STUDIO', lat: 8.173875, lng: 77.430498, radius: 500 },
-    ];
-    expect(matchOfficeGeofence(8.17369, 77.43049, offices)).toBe('JACOB DESIGN STUDIO');
-    expect(matchOfficeGeofence(8.24584, 77.43243, offices)).toBeNull();
-  });
-
-  it('combines office name and street address cleanly without duplicating prefix', () => {
-    expect(formatPingAddress('JACOB DESIGN STUDIO', 'Chidambara Nagar, Nagercoil')).toBe(
-      'JACOB DESIGN STUDIO · Chidambara Nagar, Nagercoil',
-    );
-    expect(formatPingAddress('JACOB DESIGN STUDIO', 'JACOB DESIGN STUDIO · Chidambara Nagar')).toBe(
-      'JACOB DESIGN STUDIO · Chidambara Nagar',
-    );
-    expect(formatPingAddress(null, 'Navalkadu, Thovalai, Kanniyakumari')).toBe(
-      'Navalkadu, Thovalai, Kanniyakumari',
-    );
-    expect(formatPingAddress('JACOB DESIGN STUDIO', null)).toBe('JACOB DESIGN STUDIO');
-  });
-
-  it('normalises provider labels (dedupe parts, IND -> India) and scores POI labels higher', () => {
+  it('composes labels in address order without duplicates or country nonsense', () => {
     expect(
-      normalisePlaceLabel(
-        'Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, IND',
-      ),
+      composeLabel({
+        landmark: 'Sri Temple',
+        road: 'Hindu College South Street',
+        locality: 'Melmidalam',
+        city: 'Kanyakumari',
+        district: 'Kanyakumari',
+        state: 'Tamil Nadu',
+        postcode: '629002',
+        country: 'IND',
+      }),
     ).toBe('Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, India');
-    expect(normalisePlaceLabel('Nagercoil, Nagercoil, Tamil Nadu')).toBe('Nagercoil, Tamil Nadu');
-    expect(normalisePlaceLabel(null)).toBeNull();
-
-    const poi = scorePlaceLabel(
-      'Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, India',
-      { hasPoi: true, hasRoad: true, hasPostcode: true },
-    );
-    const admin = scorePlaceLabel('Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, India', {});
-    expect(poi).toBeGreaterThan(admin);
-  });
-
-  it('uses a ~22 m grid cell so a nearby stop is not merged with the previous one', () => {
-    // 8.24584 vs 8.24605 is ~23 m apart: must be a different cell.
-    expect(cellKey(8.24584, 77.43243)).not.toBe(cellKey(8.24605, 77.43251));
-    // Same fix repeated stays identical (cache hit).
-    expect(cellKey(8.24584, 77.43243)).toBe(cellKey(8.24584, 77.43243));
-  });
-
-  it('prefers the POI-level ArcGIS label over the coarse OSM neighbourhood label', async () => {
-    const fetchMock = mockProviders({
-      arcgis: {
-        address: {
-          Match_addr: "Sri Sudalai Madaswamy Temple",
-          LongLabel: "Sri Sudalai Madaswamy Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, IND",
-          Addr_type: "POI",
-          PlaceName: "Sri Sudalai Madaswamy Temple",
-          Address: "Hindu College South Street",
-        },
-      },
-      photon: {
-        features: [
-          {
-            properties: {
-              name: "Rajas Mall",
-              street: "Aralvaimozhi - Nagercoil Road",
-              locality: "Chidambara Nagar",
-              city: "Nagercoil",
-              state: "Tamil Nadu",
-              postcode: "629001",
-              country: "India",
-            },
-          },
-        ],
-      },
-      nominatim: {
-        display_name: "Chidambara Nagar, Chettikulam, Nagercoil, Agastheeswaram, Kanniyakumari, Tamil Nadu, 629001, India",
-        address: { neighbourhood: "Chidambara Nagar", city: "Nagercoil", postcode: "629001" },
-      },
-    });
-
-    const hydrated = await hydratePingAddresses(
-      'org-1',
-      [{ id: 'p1', latitude: 8.17369, longitude: 77.43049, address: null }],
-      { maxInlineExternal: 2, inlineTimeoutMs: 5000 },
-    );
-
-    expect(hydrated.get("p1")).toBe(
-      "JACOB DESIGN STUDIO · Sri Sudalai Madaswamy Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, India",
-    );
-    // Detailed enough on the first pass: OSM/Nominatim never queried.
-    expect(fetchMock.mock.calls.some(([u]: any[]) => String(u).includes("nominatim"))).toBe(false);
-  });
-
-  it('collapses stationary pings onto ONE provider lookup and persists every id', async () => {
-    const fetchMock = mockProviders({
-      arcgis: {
-        address: {
-          LongLabel: "Esanthimangalam, Thovalai, Kanyakumari, Tamil Nadu, IND",
-          Addr_type: "Locality",
-        },
-      },
-      photon: {
-        features: [
-          {
-            properties: {
-              name: "Navalkadu",
-              county: "Thovalai",
-              state: "Tamil Nadu",
-              postcode: "629002",
-              country: "India",
-            },
-          },
-        ],
-      },
-    });
-
-    const hydrated = await hydratePingAddresses(
-      'org-1',
-      [
-        { id: 'p1', latitude: 8.24584, longitude: 77.43243, address: null },
-        { id: 'p2', latitude: 8.24576, longitude: 77.43244, address: null },
-      ],
-      { maxInlineExternal: 2, inlineTimeoutMs: 5000 },
-    );
-
-    const providerCalls = fetchMock.mock.calls.length;
-    expect(providerCalls).toBeLessThanOrEqual(2);
-    expect(hydrated.get("p1")).toBeTruthy();
-    expect(hydrated.get("p1")).toBe(hydrated.get("p2"));
-    const updateCall = queryMock.mock.calls.find(([sql]: any[]) =>
-      String(sql).includes("update location_pings set address"),
-    );
-    expect(updateCall).toBeTruthy();
-    expect(updateCall?.[1]?.[1]).toEqual(["p1", "p2"]);
-  });
-
-  it('falls back to OSM/BigDataCloud when the detailed providers return nothing', async () => {
-    mockProviders({
-      nominatim: {
-        display_name: "Rajakkamangalam, Putheri, Agastheeswaram, Kanniyakumari, Tamil Nadu, 629901, India",
-        address: { city_district: "Rajakkamangalam", village: "Putheri", postcode: "629901" },
-      },
-      bigdatacloud: {
-        locality: "Nagercoil",
-        city: "Agastiswaram",
-        principalSubdivision: "Tamil Nadu",
-        postcode: "629001",
-        countryName: "India",
-      },
-    });
-
-    const hydrated = await hydratePingAddresses(
-      'org-1',
-      [{ id: 'p3', latitude: 8.21297, longitude: 77.43148, address: null }],
-      { maxInlineExternal: 2, inlineTimeoutMs: 5000 },
-    );
-
-    expect(hydrated.get("p3")).toBe(
-      "Rajakkamangalam, Putheri, Agastheeswaram, Kanniyakumari, Tamil Nadu, 629901, India",
+    expect(composeLabel({ city: 'Nagercoil' })).toBe('Nagercoil');
+    expect(composeLabel({})).toBeNull();
+    expect(labelSpecificity('Sri Temple, Street, Area, City, State, 629002, India')).toBeGreaterThan(
+      labelSpecificity('Nagercoil, Tamil Nadu, India'),
     );
   });
 
-  it('reuses a nearby stored DB address with zero external provider requests', async () => {
+  it('sizes the cache cell by GPS accuracy so precise fixes still separate nearby stops', () => {
+    // A ±8 m fix is precise enough to tell two stops ~23 m apart apart.
+    expect(geoCell(8.24584, 77.43243, 8).key).not.toBe(geoCell(8.24605, 77.43251, 8).key);
+    // The same fix is always the same cell.
+    expect(geoCell(8.24584, 77.43243, 20).key).toBe(geoCell(8.24584, 77.43243, 20).key);
+    // Cell sizing is the smallest bucket at or above the reported accuracy.
+    expect(geoCell(8.24584, 77.43243, 12).cellM).toBe(20);
+    expect(geoCell(8.24584, 77.43243, 55).cellM).toBe(80);
+    expect(geoCell(8.24584, 77.43243, 100).cellM).toBe(150);
+    expect(geoCell(8.24584, 77.43243, 300).cellM).toBe(300);
+  });
+
+  it('reuses a nearby cached label when a jittery fix crosses a grid boundary', async () => {
+    const cachedRow = {
+      cell_key: 'other-cell',
+      label: 'Navalkadu, Thovalai, Kanyakumari, Tamil Nadu, 629002, India',
+      provider: 'nominatim',
+      score: 8,
+      match_distance_m: 12,
+      expires_at: new Date(Date.now() + 60_000),
+      latitude: 8.24584,
+      longitude: 77.43243,
+    };
     queryMock.mockImplementation(async (sql: string) => {
-      if (sql.includes("key = 'app_config'")) return { rows: [{ value: officeConfig }] };
-      if (sql.includes("from location_pings")) {
-        return {
-          rows: [
-            {
-              address: "Chidambara Nagar, Chettikulam, Nagercoil, Tamil Nadu, 629001, India",
-              latitude: 8.1737,
-              longitude: 77.43048,
-            },
-          ],
-        };
+      if (sql.includes("key = 'app_config'")) return { rows: [{ value: appConfig }] };
+      if (sql.includes('from geocode_cache')) return { rows: [cachedRow] };
+      return { rows: [] };
+    });
+    const { calls } = stubProviders({});
+    const resolved = await resolveCoordinatePlace('org-1', 8.24605, 77.43251, 100);
+    expect(resolved.provider).toBe('cache');
+    expect(resolved.label).toBe('Navalkadu, Thovalai, Kanyakumari, Tamil Nadu, 629002, India');
+    expect(calls.length).toBe(0);
+  });
+
+  it('matches an office fence by its configured radius', () => {
+    const offices = [{ name: 'JACOB DESIGN STUDIO', lat: OFFICE_LAT, lng: OFFICE_LNG, radius: 500 }];
+    expect(matchOfficeGeofence(OFFICE_LAT, OFFICE_LNG, offices)).toBe('JACOB DESIGN STUDIO');
+    expect(matchOfficeGeofence(8.24584, 77.43243, offices)).toBeNull();
+    // ~1.1 km away is outside a 500 m fence.
+    expect(matchOfficeGeofence(OFFICE_LAT + 0.01, OFFICE_LNG, offices)).toBeNull();
+  });
+
+  it('rejects a landmark that is not actually at the pin', () => {
+    const far = toCandidate(
+      {
+        provider: 'arcgis',
+        parts: { landmark: 'Sri Temple', road: 'Street', city: 'Kanyakumari' },
+        matchLat: 8.5,
+        matchLng: 77.7,
+        rawLabel: 'Sri Temple',
+        isPoi: true,
+        hasRoad: true,
+      },
+      8.17369,
+      77.43049,
+    );
+    expect(far).toBeNull();
+    expect(distanceMeters(8.17369, 77.43049, 8.5, 77.7)).toBeGreaterThan(POI_MAX_DISTANCE_M);
+
+    const near = toCandidate(
+      {
+        provider: 'arcgis',
+        parts: { landmark: 'Sri Temple', road: 'Street', city: 'Kanyakumari' },
+        matchLat: 8.17369,
+        matchLng: 77.43049,
+        rawLabel: 'Sri Temple',
+        isPoi: true,
+        hasRoad: true,
+      },
+      8.17369,
+      77.43049,
+    );
+    expect(near).not.toBeNull();
+    expect(near!.score).toBeGreaterThan(8);
+  });
+
+  it('uses the validated POI-level label and the office prefix', async () => {
+    // Photon knows only the area here; the validated ArcGIS POI must win even
+    // though both answers are legitimate.
+    stubProviders({
+      arcgis: () => arcgisResponse(),
+      photon: () => photonResponse({ name: '', osm_key: 'place', street: '', locality: 'Melmidalam' }),
+    });
+    const resolved = await resolveCoordinatePlace('org-1', OFFICE_LAT, OFFICE_LNG, 20);
+    expect(resolved.provider).toBe('arcgis');
+    expect(resolved.label).toBe(
+      'JACOB DESIGN STUDIO · Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, India',
+    );
+    expect(resolved.score).toBeGreaterThanOrEqual(9);
+  });
+
+  it('falls back to the area label when the detailed providers return nothing', async () => {
+    const { calls } = stubProviders({ nominatim: () => nominatimResponse() });
+    const resolved = await resolveCoordinatePlace('org-1', 8.24584, 77.43243, 60);
+    expect(resolved.provider).toBe('nominatim');
+    expect(resolved.label).toBe('Chidambara Nagar, Nagercoil, Tamil Nadu, 629001, India');
+    // POI wave ran first, then the OSM fallback.
+    expect(calls.some((url) => url.includes('arcgis'))).toBe(true);
+    expect(calls.some((url) => url.includes('nominatim'))).toBe(true);
+  });
+
+  it('serves repeat fixes from the cache without another provider call', async () => {
+    const { calls } = stubProviders({ arcgis: () => arcgisResponse() });
+    const first = await resolveCoordinatePlace('org-1', OFFICE_LAT, OFFICE_LNG, 20);
+    const afterFirst = calls.length;
+    const second = await resolveCoordinatePlace('org-1', OFFICE_LAT, OFFICE_LNG, 20);
+    expect(second.label).toBe(first.label);
+    expect(calls.length).toBe(afterFirst);
+  });
+
+  it('opens a provider circuit after repeated failures and stops calling it', async () => {
+    let attempts = 0;
+    stubProviders({
+      arcgis: () => {
+        attempts += 1;
+        return new Error('HTTP 429');
+      },
+      nominatim: () => nominatimResponse(),
+    });
+    for (let i = 0; i < PROVIDER_BUDGETS.arcgis.failureThreshold; i += 1) {
+      await resolveCoordinatePlace('org-1', 8.2 + i * 0.01, 77.4, 15);
+    }
+    const health = providerHealth().find((entry) => entry.provider === 'arcgis');
+    expect(health?.open).toBe(true);
+    const before = attempts;
+    await resolveCoordinatePlace('org-1', 8.3, 77.4, 15);
+    expect(attempts).toBe(before);
+  });
+
+  it('persists provider and score when hydrating pings, one lookup per cell', async () => {
+    const { calls } = stubProviders({ arcgis: () => arcgisResponse() });
+    const updates: any[] = [];
+    queryMock.mockImplementation(async (sql: string, params?: any[]) => {
+      if (sql.includes("key = 'app_config'")) return { rows: [{ value: appConfig }] };
+      if (sql.startsWith('update location_pings')) {
+        updates.push(params);
+        return { rowCount: 2 };
       }
       return { rows: [] };
     });
 
-    const fetchMock = vi.fn();
-    globalThis.fetch = fetchMock as any;
-
-    const hydrated = await hydratePingAddresses(
+    const resolved = await hydratePingAddresses(
       'org-1',
-      [{ id: 'p4', latitude: 8.17369, longitude: 77.43049, address: null }],
-      { maxInlineExternal: 2, inlineTimeoutMs: 3000 },
+      [
+        { id: '11111111-1111-4111-8111-111111111111', latitude: OFFICE_LAT, longitude: OFFICE_LNG, accuracy: 20, address: null },
+        { id: '22222222-2222-4222-8222-222222222222', latitude: OFFICE_LAT + 0.00005, longitude: OFFICE_LNG, accuracy: 20, address: null },
+      ],
+      { maxInlineExternal: 2, inlineTimeoutMs: 5000 },
     );
 
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(hydrated.get("p4")).toBe(
-      "JACOB DESIGN STUDIO · Chidambara Nagar, Chettikulam, Nagercoil, Tamil Nadu, 629001, India",
-    );
+    expect(resolved.size).toBe(2);
+    expect(updates.length).toBe(1);
+    expect(updates[0][1]).toBe('arcgis');
+    expect(updates[0][2]).toBeGreaterThanOrEqual(9);
+    // Two pings in one accuracy cell cost a single POI-wave (2 providers).
+    expect(calls.length).toBe(2);
+  });
+
+  it('flags vague stored labels for upgrade but keeps specific ones', () => {
+    expect(shouldUpgradeAddress(null)).toBe(true);
+    // Legacy rows (no stored score) get exactly one upgrade pass.
+    expect(shouldUpgradeAddress('Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, 629002, India')).toBe(true);
+    // Weak stored scores keep being upgraded; acceptable ones stop.
+    expect(shouldUpgradeAddress('Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, India', 6)).toBe(true);
+    expect(shouldUpgradeAddress('Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, 629002, India', 8)).toBe(false);
+    expect(
+      shouldUpgradeAddress(
+        'JACOB DESIGN STUDIO · Sri Temple, Hindu College South Street, Melmidalam, Kanyakumari, Tamil Nadu, 629002, India',
+        14,
+      ),
+    ).toBe(false);
   });
 });

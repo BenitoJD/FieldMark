@@ -719,3 +719,33 @@ begin
 end
 $audit$;
 
+
+-- ============================================================
+-- GEOCODE CACHE + ADDRESS PROVENANCE
+-- ============================================================
+-- Reverse-geocoded labels are cached per accuracy-sized grid cell so a
+-- stationary phone reuses one name instead of flapping between landmarks, and
+-- so the free providers are only asked once per place.
+create table if not exists geocode_cache (
+  cell_key        text primary key,
+  latitude        double precision not null,
+  longitude       double precision not null,
+  accuracy_bucket integer not null default 30,
+  label           text,
+  provider        text not null default 'none',
+  score           integer not null default 0,
+  match_distance_m double precision,
+  resolved_at     timestamptz not null default now(),
+  expires_at      timestamptz not null
+);
+create index if not exists idx_geocode_cache_expires on geocode_cache(expires_at);
+
+-- Which provider produced a stored label and how specific it is. Lets the app
+-- show attribution, lets the backfill upgrade vague legacy labels, and makes a
+-- bad label explainable instead of anonymous.
+alter table location_pings add column if not exists address_provider text;
+alter table location_pings add column if not exists address_score integer;
+alter table location_pings add column if not exists address_resolved_at timestamptz;
+create index if not exists idx_pings_address_pending
+  on location_pings (organization_id, captured_at desc)
+  where address is null or address_score is null or address_score < 8;

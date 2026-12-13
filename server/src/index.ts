@@ -90,6 +90,7 @@ const API_ROUTE_METHODS: Array<[RegExp, string[]]> = [
   [/^\/api\/leaves$/, ['GET', 'POST']],
   [/^\/api\/leaves\/[^/]+$/, ['PATCH', 'DELETE']],
   [/^\/api\/ops\/system-health$/, ['GET']],
+  [/^\/api\/ops\/geocode-health$/, ['GET']],
   [/^\/api\/notifications\/preferences$/, ['GET', 'PUT']],
   [/^\/api\/notifications\/(unread-count|counts|stats|stream)$/, ['GET']],
   [/^\/api\/notifications\/(bulk|read-all)$/, ['POST']],

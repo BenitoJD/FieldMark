@@ -9,7 +9,8 @@ import {
   type AuthUser,
 } from '../auth';
 import { asyncHandler, badRequest, logJson } from '../util';
-import { hydratePingAddresses, shouldUpgradeAddress } from '../geocode';
+import { hydratePingAddresses, shouldUpgradeAddress, PROVIDER_ATTRIBUTION } from '../geocode';
+import type { ProviderId } from '../geocode';
 
 export interface NormalizedPing {
   latitude: number;
@@ -248,7 +249,13 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
 
   // Deduplicate exact (attendance_id, captured_at) replays so a network drop
   // after commit never inserts duplicate trail rows on retry.
-  const { rows } = await query<{ id: string; latitude: number; longitude: number; captured_at: Date }>(
+  const { rows } = await query<{
+    id: string;
+    latitude: number;
+    longitude: number;
+    accuracy: number | null;
+    captured_at: Date;
+  }>(
     `insert into location_pings
        (organization_id, profile_id, employee_id, attendance_id, latitude, longitude, accuracy, captured_at)
      select $1, $2, $3, $4,
@@ -262,7 +269,7 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
             where lp.attendance_id = $4
               and lp.captured_at = r.captured_at
          )
-     returning id, latitude, longitude, captured_at`,
+     returning id, latitude, longitude, accuracy, captured_at`,
     [
       orgId,
       user.id,
@@ -282,7 +289,20 @@ router.post('/', requirePingAuth, asyncHandler(async (req, res) => {
   // grid cells, checks office geofences + DB neighbors first, and serializes
   // external Nominatim calls at <= 1 req/s so batches never hammer Nominatim.
   if (rows.length > 0) {
-    void hydratePingAddresses(orgId, rows, { maxInlineExternal: 0 }).catch(() => {
+    // Resolution continues in the background: the ping response must not wait
+    // on third-party geocoders. Each row carries its own GPS accuracy so the
+    // cache cell is sized to the fix quality.
+    void hydratePingAddresses(
+      orgId,
+      rows.map((row) => ({
+        id: row.id,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        accuracy: row.accuracy,
+        address: null,
+      })),
+      { maxInlineExternal: 0 },
+    ).catch(() => {
       /* geocode failure must never affect the ping response */
     });
   }
@@ -338,10 +358,13 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
     longitude: number;
     accuracy: number | null;
     address: string | null;
+    address_provider: string | null;
+    address_score: number | null;
     captured_at: Date;
   }>(
-    `select id, employee_id, attendance_id, latitude, longitude, accuracy, address, captured_at
-     from location_pings where ${where} order by captured_at asc limit $${params.length}`,
+    `select id, employee_id, attendance_id, latitude, longitude, accuracy, address,
+            address_provider, address_score, captured_at
+       from location_pings where ${where} order by captured_at asc limit $${params.length}`,
     params,
   );
 
@@ -349,19 +372,37 @@ router.get('/', requireAuth, asyncHandler(async (req, res) => {
   // historical batch rows or transient Nominatim hiccups), caching and saving
   // them back to PostgreSQL so subsequent reads are instant.
   const needsHydration =
-    rows.some((r) => !r.address) || rows.some((r) => shouldUpgradeAddress(r.address));
+    rows.some((r) => !r.address) ||
+    rows.some((r) => shouldUpgradeAddress(r.address, r.address_score));
   if (needsHydration) {
-    const hydrated = await hydratePingAddresses(orgId, rows, {
-      maxInlineExternal: 3,
-      inlineTimeoutMs: 4000,
-      upgradeCoarse: true,
-    }).catch(() => new Map<string, string>());
+    const hydrated = await hydratePingAddresses(
+      orgId,
+      rows.map((row) => ({
+        id: row.id,
+        latitude: row.latitude,
+        longitude: row.longitude,
+        accuracy: row.accuracy,
+        address: row.address,
+        addressScore: row.address_score,
+      })),
+      // Two inline lookups keep the trail page under ~2.5 s; the 10-minute
+      // backfill job resolves everything else in the background.
+      { maxInlineExternal: 2, inlineTimeoutMs: 3500, upgradeCoarse: true },
+    ).catch(() => new Map<string, string>());
     for (const row of rows) {
       if (hydrated.has(row.id)) row.address = hydrated.get(row.id)!;
     }
   }
 
-  res.json({ data: rows });
+  res.json({
+    data: rows.map((row) => ({
+      ...row,
+      // Attribution for whichever source produced the free-text label.
+      address_attribution: row.address
+        ? PROVIDER_ATTRIBUTION[(row.address_provider ?? 'nominatim') as ProviderId] ?? null
+        : null,
+    })),
+  });
 }));
 
 export default router;

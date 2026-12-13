@@ -166,7 +166,84 @@ The browser/PWA fallback remains:
 It cannot log while the tab/browser is closed. That is a browser platform
 limitation, not an app bug.
 
-## 7. Files
+
+## 7. Place names (reverse geocoding)
+
+A ping stores coordinates; the trail shows a place name. That name is resolved
+server-side by `server/src/geocoding/` and is deliberately conservative: a wrong
+landmark ("the temple in the next village") is worse than a plain village name.
+
+### Providers
+
+| Order | Provider | Why |
+|---|---|---|
+| 1 | **ArcGIS World Geocoding** (free, keyless) | Deepest Indian POI/street coverage, and returns the matched feature's own coordinates |
+| 1 | **Photon** (Komoot/OSM) | Independent POI + street source, cross-checks ArcGIS |
+| 2 | **Nominatim** (OSM) | Reliable administrative fallback, 1 req/s policy |
+| 2 | **BigDataCloud** | Free keyless locality fallback |
+
+Wave 1 is issued in parallel. Wave 2 is only called when wave 1 did not reach a
+POI/street answer, so a typical fix costs two requests. Every provider call runs
+behind a per-provider rate limit and circuit breaker (`geocoding/limits.ts`):
+after repeated failures the provider is skipped for its cooldown instead of
+slowing every resolution down.
+
+### Why the label can be trusted
+
+1. **Geometric validation** — the provider returns where its matched feature
+   actually is; a POI more than **250 m** from the pin is discarded. A nearby
+   POI (≤80 m) earns a large bonus, 80–250 m a small one.
+2. **Specificity wins** — the label is composed from structured parts
+   (landmark → building → road → locality → suburb → city → district → state →
+   PIN → country) and scored by how much of that chain is known. Provider
+   trust is only a tiebreaker, and a near-tie prefers the more complete chain.
+3. **Office geofence** — a point inside a configured `officeLocations` radius is
+   prefixed with the site name (`JACOB DESIGN STUDIO · …`).
+
+### Caching: accuracy-sized cells, not a fixed grid
+
+Cells are sized from the device's reported GPS accuracy (20/40/80/150/300/400 m,
+always the smallest bucket at or above the fix accuracy):
+
+- a ±100 m fix maps to one 150 m cell, so a stationary phone reuses **one name**
+  instead of flapping between a temple and a bakery as the fix jitters;
+- a ±8 m fix maps to a 20 m cell, so two shops across the road stay distinct.
+
+Lookups are **proximity based** (`geocode_cache` is read by nearest row within
+the cell radius), so a fix that drifts across a grid boundary still reads the
+same place. Results are cached in memory (LRU, 5 000) and in the durable
+`geocode_cache` table (14 days for POI answers, 3 days for area answers, 12 h
+for weak answers, 30 min for "nothing found").
+
+### Provenance and healing
+
+`location_pings` stores `address_provider`, `address_score` and
+`address_resolved_at`. A label scoring **below 8** (or any row from before
+provenance existed) is upgraded once by the `geocode-backfill` cron job (every
+10 minutes, 20 rows per tick) and by the trail read itself (two inline lookups,
+rest in the background). This is what upgrades the old OSM-only labels such as
+"Navalkadu, Thovalai, Kanniyakumari, Tamil Nadu, 629002, India" to
+"Sri Sudalai Madaswamy Temple, Hindu College South Street, …" where a real
+landmark exists.
+
+The trail UI shows the label source under each point and a provider attribution
+footer — required by the OSM and Esri terms.
+
+### Troubleshooting
+
+```bash
+# provider circuits, cache size, unresolved/coarse counts (ADMIN token)
+curl -fsS https://DOMAIN/api/ops/geocode-health -H "Authorization: Bearer <token>"
+```
+
+| Symptom | Meaning |
+|---|---|
+| Coordinates instead of a place | No provider answered, or the answer was rejected as too far. The backfill retries every 10 minutes |
+| `provider.open = true` | That provider failed repeatedly (429/5xx) and is cooling down; the others still resolve |
+| `unresolved` stays high | Check outbound HTTPS from the app container (`app.log` logs provider errors) |
+| A name looks like a neighbouring village | That is the nearest administrative answer; send the coordinates and correct name so the office geofence or a landmark check can be added |
+
+## 8. Files
 
 | File | Responsibility |
 |---|---|
@@ -180,8 +257,12 @@ limitation, not an app bug.
 | `src/hooks/attendance/useLocationPings.ts` | Native delegation + browser fallback |
 | `src/components/attendance/DutyTrackingNotice.tsx` | “Allow all the time” / stale-trail notice |
 | `src/pages/Attendance.tsx`, `MainLayout.tsx` | Start on check-in, stop on check-out, restart on app open |
+| `server/src/geocoding/providers.ts` | ArcGIS / Photon / Nominatim / BigDataCloud adapters |
+| `server/src/geocoding/service.ts` | Resolution order, accuracy cells, ping backfill |
+| `server/src/geocoding/cache.ts` | Memory LRU + `geocode_cache` table |
+| `server/src/geocoding/limits.ts` | Per-provider rate limits and circuit breakers |
 
-## 8. Verification and device acceptance
+## 9. Verification and device acceptance
 
 Verified on Android 16 (API 36) emulator:
 
@@ -209,7 +290,7 @@ for the raw evidence.
 6. If a point does not arrive, open the dashboard: the duty GPS notice reports
    the permission/error. Send that to IT along with `adb logcat -s DutyPingWorker`.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Check |
 |---|---|
@@ -221,7 +302,7 @@ for the raw evidence.
 | Trail empty after check-out | Final flush worker may still be queued; reconnect and open the app |
 | Browser/PWA closed | Not possible; use the Android app |
 
-## 10. Deployment notes
+## 11. Deployment notes
 
 - Server: restart normally. No schema migration is required for this feature;
   `location_pings` already exists.
