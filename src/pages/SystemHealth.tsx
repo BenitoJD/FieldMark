@@ -122,7 +122,7 @@ const rowCountLabel = (value: string | undefined): string => {
 const Card: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; className?: string }> = ({
   title, icon, children, className = '',
 }) => (
-  <section className={'bg-white rounded-2xl border border-slate-100 shadow-sm p-5 ' + className}>
+  <section className={'rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5 ' + className}>
     <div className="flex items-center gap-2 mb-3">
       <span className="p-2 rounded-xl bg-primary/5 text-primary">{icon}</span>
       <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">{title}</h2>
@@ -177,19 +177,19 @@ const SystemHealth: React.FC<Props> = (_props) => {
   const history = useMemo<BackupAttempt[]>(() => (report?.history ?? []).slice(0, 10), [report]);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div className="mx-auto w-full max-w-5xl space-y-6 xl:max-w-6xl 2xl:max-w-7xl">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-3 bg-primary/10 rounded-2xl">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex-shrink-0 rounded-2xl bg-primary/10 p-2.5 sm:p-3">
             <ServerCog size={24} className="text-primary" />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">System Health</h1>
-            <p className="text-xs text-slate-400 font-medium">Backups, restore readiness and the nightly job status</p>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">System Health</h1>
+            <p className="text-xs font-medium leading-snug text-slate-400">Backups, restore readiness and the nightly job status</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 sm:justify-end">
           <span className="text-[11px] text-slate-400" aria-live="polite">
             {lastChecked ? 'Checked ' + fmtRelative(lastChecked.toISOString()) : 'Loading…'}
           </span>
@@ -197,7 +197,7 @@ const SystemHealth: React.FC<Props> = (_props) => {
             type="button"
             onClick={() => void load(true)}
             disabled={isRefreshing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
           >
             <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
             Refresh
@@ -330,7 +330,7 @@ const SystemHealth: React.FC<Props> = (_props) => {
                     <dt className="text-slate-400">Duration</dt><dd className="text-slate-700 font-medium">{fmtDuration(drill.durationMs)}</dd>
                     <dt className="text-slate-400">Tables</dt><dd className="text-slate-700 font-medium">{drill.tables ?? '—'}</dd>
                     <dt className="text-slate-400">Row checks</dt><dd className="text-slate-700 font-medium">{drill.checks ?? '—'}</dd>
-                    <dt className="text-slate-400">Backup</dt><dd className="text-slate-700 font-medium truncate" title={drill.backupId ?? ''}>{drill.backupId ?? '—'}</dd>
+                    <dt className="text-slate-400">Backup</dt><dd className="break-all text-slate-700 font-medium">{drill.backupId ?? '—'}</dd>
                   </dl>
                   {drill.error && (
                     <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-100 rounded-lg px-2.5 py-2">{drill.error}</p>
@@ -377,7 +377,7 @@ const SystemHealth: React.FC<Props> = (_props) => {
             <Card title="Storage" icon={<HardDrive size={16} />}>
               <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                 <dt className="text-slate-400">Free on backup disk</dt><dd className="text-slate-700 font-medium">{fmtBytes(lastAttempt?.diskFreeBytes)}</dd>
-                <dt className="text-slate-400">Status directory</dt><dd className="text-slate-700 font-medium truncate" title={report.storage.dir}>{report.storage.dir}</dd>
+                <dt className="text-slate-400">Status directory</dt><dd className="break-all text-slate-700 font-medium">{report.storage.dir}</dd>
                 <dt className="text-slate-400">Backend</dt><dd className="text-slate-700 font-medium">{lastAttempt?.backend ?? '—'}</dd>
                 <dt className="text-slate-400">Retention</dt><dd className="text-slate-700 font-medium">14 nightly backups</dd>
               </dl>
@@ -398,30 +398,35 @@ const SystemHealth: React.FC<Props> = (_props) => {
             {history.length === 0 ? (
               <p className="text-xs text-slate-400">No attempts recorded yet.</p>
             ) : (
-              <div className="overflow-x-auto -mx-1">
-                <table className="w-full text-xs">
+              <div className="-mx-1 overflow-x-auto">
+                <table className="w-full table-fixed text-xs">
                   <caption className="sr-only">Recent backup attempts</caption>
                   <thead>
                     <tr className="text-left text-[10px] uppercase tracking-wider text-slate-400">
-                      <th scope="col" className="px-1 py-2 font-semibold">Finished</th>
-                      <th scope="col" className="px-1 py-2 font-semibold">Status</th>
-                      <th scope="col" className="hidden sm:table-cell px-1 py-2 font-semibold">Duration</th>
-                      <th scope="col" className="hidden sm:table-cell px-1 py-2 font-semibold">Size</th>
-                      <th scope="col" className="px-1 py-2 font-semibold">Error</th>
+                      <th scope="col" className="w-[62%] px-1 py-2 font-semibold sm:w-[28%]">Finished</th>
+                      <th scope="col" className="w-[38%] px-1 py-2 font-semibold sm:w-[14%]">Status</th>
+                      <th scope="col" className="hidden sm:table-cell px-1 py-2 font-semibold sm:w-[12%]">Duration</th>
+                      <th scope="col" className="hidden sm:table-cell px-1 py-2 font-semibold sm:w-[12%]">Size</th>
+                      <th scope="col" className="hidden px-1 py-2 font-semibold sm:table-cell sm:w-[34%]">Error</th>
                     </tr>
                   </thead>
                   <tbody>
                     {history.map(attempt => (
                       <tr key={attempt.stamp} className="border-t border-slate-50">
-                        <td className="px-1 py-2 text-slate-600 whitespace-nowrap">{fmtDateTime(attempt.finishedAt)}</td>
+                        <td className="break-words px-1 py-2 leading-snug text-slate-600">
+                          {fmtDateTime(attempt.finishedAt)}
+                          {attempt.error && (
+                            <p className="mt-1 break-words text-[10px] leading-snug text-rose-600 sm:hidden">{attempt.error}</p>
+                          )}
+                        </td>
                         <td className="px-1 py-2">
-                          <span className={'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ' + (attempt.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>
+                          <span className={'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ' + (attempt.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700')}>
                             {attempt.ok ? 'Success' : 'Failed'}
                           </span>
                         </td>
-                        <td className="px-1 py-2 hidden sm:table-cell text-slate-500">{fmtDuration(attempt.durationMs)}</td>
-                        <td className="px-1 py-2 hidden sm:table-cell text-slate-500">{fmtBytes(attempt.totalBytes)}</td>
-                        <td className="px-1 py-2 text-rose-600 max-w-[18rem] truncate" title={attempt.error ?? ''}>{attempt.error ?? '—'}</td>
+                        <td className="hidden px-1 py-2 text-slate-500 sm:table-cell">{fmtDuration(attempt.durationMs)}</td>
+                        <td className="hidden px-1 py-2 text-slate-500 sm:table-cell">{fmtBytes(attempt.totalBytes)}</td>
+                        <td className="hidden break-words px-1 py-2 text-rose-600 sm:table-cell">{attempt.error ?? '—'}</td>
                       </tr>
                     ))}
                   </tbody>

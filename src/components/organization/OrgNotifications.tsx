@@ -127,7 +127,7 @@ export const OrgNotifications: React.FC<Props> = ({ config, onSave }) => {
               onClick={() => updateConfig({
                 enabledTypes: allEnabled ? [] : [...NOTIFICATION_TYPES],
               })}
-              className="text-[11px] font-semibold text-primary hover:text-primary-hover rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex min-h-9 shrink-0 items-center rounded px-2 text-[11px] font-semibold text-primary hover:text-primary-hover hover:bg-primary/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {allEnabled ? 'Disable all' : 'Enable all'}
             </button>
@@ -239,12 +239,12 @@ export const OrgNotifications: React.FC<Props> = ({ config, onSave }) => {
       </section>
 
       {hasChanges && (
-        <div className="flex justify-end sticky bottom-4">
+        <div className="sticky bottom-24 z-20 flex justify-end lg:bottom-6">
           <button
             type="button"
             onClick={handleSave}
             disabled={isSaving}
-            className="flex items-center gap-2 px-6 sm:px-8 py-3.5 bg-primary text-white rounded-xl font-semibold text-sm shadow-lg hover:bg-primary-hover transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className="flex w-full sm:w-auto items-center justify-center gap-2 px-6 sm:px-8 py-3.5 bg-primary text-white rounded-xl font-semibold text-sm shadow-lg hover:bg-primary-hover transition-all disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             {isSaving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Save size={16} aria-hidden="true" />}
             Save notification settings

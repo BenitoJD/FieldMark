@@ -175,7 +175,7 @@ export const DualCameraFeed: React.FC<Props> = ({
   })();
 
   return (
-    <div className="w-full max-w-[620px] mx-auto">
+    <div className="mx-auto w-full max-w-[clamp(240px,calc(150dvh-670px),620px)]">
       <div className="relative grid grid-cols-2 gap-3 sm:gap-5">
         {/* Front / identity tile */}
         <TileShell label="You" accent="bg-emerald-500">
@@ -337,7 +337,7 @@ export const DualCameraFeed: React.FC<Props> = ({
           <button
             type="button"
             onClick={onOpenLab}
-            className="inline-flex items-center gap-1 text-[9px] font-semibold uppercase tracking-widest text-primary hover:underline min-h-[28px]"
+            className="inline-flex min-h-[40px] items-center gap-1 px-1 text-[9px] font-semibold uppercase tracking-widest text-primary hover:underline"
             title="Test both cameras and export a capability report"
           >
             <FlaskConical size={10} /> Test cameras
@@ -351,7 +351,7 @@ export const DualCameraFeed: React.FC<Props> = ({
         </p>
       )}
 
-      {children && <div className="mt-2 flex justify-center">{children}</div>}
+      {children && <div className="mt-2 flex min-w-0 justify-center">{children}</div>}
     </div>
   );
 };

@@ -356,22 +356,22 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
           <div className="flex items-center gap-2"><h2 className="text-xl font-bold text-slate-900">My Performance Review</h2><HelpButton helpPointId="review.employee" size={16} /></div>
-          <p className="text-sm text-slate-500 mt-0.5">
+          <p className="text-sm text-slate-500 mt-0.5 break-words">
             {activeCycle
               ? `${activeCycle.name} — ${ymdToDate(activeCycle.startDate).toLocaleDateString()} to ${ymdToDate(activeCycle.endDate).toLocaleDateString()}`
               : 'No active review cycle'}
           </p>
         </div>
         {myReview && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-shrink-0 items-center gap-2">
             {(myReview.status === 'MANAGER_REVIEWED' || myReview.status === 'COMPLETED') && (
               <button
                 onClick={() => generateReviewPdf(myReview, activeCycle?.name)}
                 disabled={generatingPdfId === myReview.id}
-                className="p-2 rounded-xl text-slate-400 hover:text-primary hover:bg-primary/10 transition-all disabled:opacity-50"
+                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:text-primary hover:bg-primary/10 transition-all disabled:opacity-50"
                 title="Download PDF"
               >
                 {generatingPdfId === myReview.id ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
@@ -484,7 +484,7 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
                 <CheckCircle2 size={18} className="text-green-600" />
                 <h3 className="font-semibold text-green-800">Final Assessment</h3>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <p className="text-xs text-green-600 font-medium mb-1">Overall Rating</p>
                   <p className="font-bold text-green-900">{myReview.hrOverallRating?.replace(/_/g, ' ') || 'N/A'}</p>
@@ -509,7 +509,7 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
               <button
                 onClick={handleSubmit}
                 disabled={isProcessing || !allRated}
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-6 py-3 sm:py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 Submit Self-Assessment
@@ -540,12 +540,12 @@ const EmployeeReviewModule: React.FC<Props> = ({ user, activeCycle, upcomingCycl
                   className="bg-white border border-slate-100 rounded-xl p-4 cursor-pointer hover:border-slate-200 transition-colors"
                   onClick={() => setExpandedHistoryId(expandedHistoryId === review.id ? null : review.id)}
                 >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium text-sm text-slate-900">Cycle: {cycles?.find(c => c.id === review.cycleId)?.name || review.cycleId}</p>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm text-slate-900 break-words">Cycle: {cycles?.find(c => c.id === review.cycleId)?.name || review.cycleId}</p>
                       <p className="text-xs text-slate-400">Self Avg: {avgRating(review.selfRatings)}</p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 self-start sm:flex-shrink-0">
                       {(review.status === 'MANAGER_REVIEWED' || review.status === 'COMPLETED') && (
                         <button
                           onClick={(e) => { e.stopPropagation(); generateReviewPdf(review); }}

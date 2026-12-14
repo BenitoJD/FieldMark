@@ -71,30 +71,30 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2"><h3 className="text-xl font-semibold text-slate-900">HR Administration</h3><HelpButton helpPointId="leave.hr" size={16} /></div>
           <p className="text-xs font-bold text-slate-400 mt-1">Manage, verify, and administrate all leave records</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex w-full sm:w-auto items-center gap-3">
           {!readOnly && (
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-2xl font-semibold uppercase tracking-widest text-[10px] shadow-xl hover:bg-primary-hover transition-all"
+              className="flex flex-1 sm:flex-none items-center justify-center gap-2 px-6 py-3 bg-primary text-white rounded-2xl font-semibold uppercase tracking-widest text-[10px] shadow-xl hover:bg-primary-hover transition-all"
             >
               <Plus size={16} /> Create Leave
             </button>
           )}
-          <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors">
+          <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="flex h-11 w-11 flex-shrink-0 items-center justify-center bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors">
             <RefreshCw size={20} />
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-2">
+      <div className="grid grid-cols-2 gap-2 sm:flex">
         <button
           onClick={() => setActiveTab('pending')}
-          className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-3 rounded-2xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
             activeTab === 'pending'
               ? 'bg-emerald-600 text-white shadow-lg'
               : 'bg-white border border-slate-100 text-slate-400 hover:text-slate-600'
@@ -109,7 +109,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
         </button>
         <button
           onClick={() => setActiveTab('all')}
-          className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-5 py-3 rounded-2xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
             activeTab === 'all'
               ? 'bg-slate-800 text-white shadow-lg'
               : 'bg-white border border-slate-100 text-slate-400 hover:text-slate-600'
@@ -124,17 +124,17 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
 
       {/* Pending HR Tab (original verification flow) */}
       {activeTab === 'pending' && (
-        <div className="bg-white rounded-xl border border-slate-100 p-8 shadow-sm">
+        <div className="bg-white rounded-xl border border-slate-100 p-4 sm:p-8 shadow-sm">
           <div className="space-y-4">
             {pendingHR.map(req => (
-              <div key={req.id} className="p-6 rounded-xl bg-emerald-50/50 border border-emerald-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
-                <div className="flex items-center gap-5">
-                  <div className="w-14 h-14 bg-emerald-600 rounded-2xl flex items-center justify-center font-semibold text-xl text-white shadow-sm border border-emerald-500">
+              <div key={req.id} className="p-4 sm:p-6 rounded-xl bg-emerald-50/50 border border-emerald-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
+                <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-emerald-600 rounded-2xl flex items-center justify-center font-semibold text-lg sm:text-xl text-white shadow-sm border border-emerald-500">
                     {(req.employeeName || "?")[0]}
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>
-                    <div className="flex items-center gap-2 mt-1">
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-base sm:text-lg break-words">{req.employeeName}</h4>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
                       <span className="px-2 py-0.5 bg-emerald-100 text-emerald-700 rounded-md text-[9px] font-semibold uppercase tracking-widest flex items-center gap-1"><ShieldCheck size={10} /> Manager Approved</span>
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{req.type}</span>
                     </div>
@@ -144,7 +144,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
                 <button
                   onClick={() => !readOnly && setShowVerify(req)}
                   disabled={readOnly}
-                  className={`px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
+                  className={`w-full md:w-auto px-6 sm:px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
                     readOnly
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                       : 'bg-emerald-600 text-white hover:bg-emerald-700'
@@ -158,14 +158,14 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
 
             {/* Pending Manager leaves — admin can also review these */}
             {requests.filter(r => r.status === 'PENDING_MANAGER').map(req => (
-              <div key={req.id} className="p-6 rounded-xl bg-orange-50/50 border border-orange-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
-                <div className="flex items-center gap-5">
-                  <div className="w-14 h-14 bg-orange-500 rounded-2xl flex items-center justify-center font-semibold text-xl text-white shadow-sm border border-orange-400">
+              <div key={req.id} className="p-4 sm:p-6 rounded-xl bg-orange-50/50 border border-orange-100 flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
+                <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-orange-500 rounded-2xl flex items-center justify-center font-semibold text-lg sm:text-xl text-white shadow-sm border border-orange-400">
                     {(req.employeeName || "?")[0]}
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>
-                    <div className="flex items-center gap-2 mt-1">
+                  <div className="min-w-0">
+                    <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-base sm:text-lg break-words">{req.employeeName}</h4>
+                    <div className="flex flex-wrap items-center gap-2 mt-1">
                       <span className="px-2 py-0.5 bg-orange-100 text-orange-700 rounded-md text-[9px] font-semibold uppercase tracking-widest flex items-center gap-1"><Clock size={10} /> Awaiting Manager</span>
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{req.type}</span>
                     </div>
@@ -175,7 +175,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
                 <button
                   onClick={() => !readOnly && setShowVerify(req)}
                   disabled={readOnly}
-                  className={`px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
+                  className={`w-full md:w-auto px-6 sm:px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
                     readOnly
                       ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                       : 'bg-orange-500 text-white hover:bg-orange-600'
@@ -200,7 +200,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
 
       {/* All Leaves Tab */}
       {activeTab === 'all' && (
-        <div className="bg-white rounded-xl border border-slate-100 p-8 shadow-sm">
+        <div className="bg-white rounded-xl border border-slate-100 p-4 sm:p-8 shadow-sm">
           <AdminAllLeaves
             requests={requests}
             canAct={canAct}
@@ -213,14 +213,14 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
 
       {/* Original HR Verification Modal */}
       {showVerify && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
-            <div className={`p-8 ${showVerify.status === 'PENDING_MANAGER' ? 'bg-orange-500' : 'bg-emerald-600'} text-white flex justify-between items-center`}>
-              <div className="flex items-center gap-3"><ShieldCheck size={20}/><h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{showVerify.status === 'PENDING_MANAGER' ? 'Admin Override' : 'Final Verification'}</h2></div>
-              <button onClick={() => setShowVerify(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave verification" title="Close"><X size={24} /></button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className={`p-5 sm:p-8 ${showVerify.status === 'PENDING_MANAGER' ? 'bg-orange-500' : 'bg-emerald-600'} text-white flex justify-between items-center gap-3`}>
+              <div className="flex items-center gap-3"><ShieldCheck size={20}/><h2 id={dialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight">{showVerify.status === 'PENDING_MANAGER' ? 'Admin Override' : 'Final Verification'}</h2></div>
+              <button onClick={() => setShowVerify(null)} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg transition-colors" aria-label="Close leave verification" title="Close"><X size={22} /></button>
             </div>
-            <div className="p-8 space-y-6">
-              <div className="p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+            <div className="p-5 sm:p-8 space-y-6">
+              <div className="p-4 sm:p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
                 <div>
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Employee</p>
                   <p className="text-sm font-semibold text-slate-800">{showVerify.employeeName}</p>
@@ -271,7 +271,7 @@ export const HRLeaveModule: React.FC<Props> = ({ user, requests, onRefresh, read
                 <textarea aria-label="HR compliance notes" placeholder="Document any adjustments or compliance notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-emerald-50 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
               </div>
 
-              <div className="flex gap-4 pt-2">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pt-2">
                 <button disabled={isProcessing} onClick={() => handleVerify('REJECTED')} className="flex-1 py-4 bg-rose-50 text-rose-600 rounded-xl font-semibold uppercase text-[10px] flex items-center justify-center gap-2 hover:bg-rose-100 transition-colors">
                   <Ban size={16}/> Decline
                 </button>

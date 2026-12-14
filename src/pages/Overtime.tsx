@@ -15,6 +15,7 @@ import {
 import { csvCell } from '../utils/csv';
 import { downloadFile } from '../utils/downloadFile';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useToast } from '../context/ToastContext';
 
 interface OvertimeProps {
@@ -43,6 +44,30 @@ const STATUS_STYLES: Record<OvertimeStatus, string> = {
   REJECTED: 'bg-rose-50 text-rose-700',
 };
 
+const STATUS_PILL = 'inline-flex w-fit items-center rounded-lg px-2.5 py-1 text-[9px] font-semibold uppercase tracking-widest';
+
+/** Approval badge plus the approved amount / decision note shown under it. */
+const OvertimeStatusCell: React.FC<{
+  record: Attendance;
+  status: OvertimeStatus;
+  calculated: number;
+  approved: number;
+}> = ({ record, status, calculated, approved }) => (
+  <div className="flex flex-col items-start gap-1">
+    <span className={`${STATUS_PILL} whitespace-nowrap ${STATUS_STYLES[status]}`}>
+      {OVERTIME_STATUS_LABELS[status]}
+    </span>
+    {status === 'APPROVED' && approved !== calculated && (
+      <span className="text-[10px] font-semibold text-emerald-700">
+        Approved {formatOvertime(approved)}
+      </span>
+    )}
+    {status !== 'PENDING' && record.overtimeDecidedByName && (
+      <span className="text-[10px] text-slate-400">by {record.overtimeDecidedByName}</span>
+    )}
+  </div>
+);
+
 const personKey = (record: Attendance): string =>
   record.profileId || record.employeeId || record.id;
 
@@ -62,6 +87,8 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
   const { showToast } = useToast();
   const initialRange = getDateRangeFromPreset('THIS_MONTH');
   const isApprover = user.role === 'ADMIN' || user.role === 'HR';
+  // 768px is the breakpoint where the entries table starts to fit comfortably.
+  const isTabletUp = useMediaQuery('(min-width: 768px)', true);
 
   const [preset, setPreset] = useState('THIS_MONTH');
   const [startDate, setStartDate] = useState(initialRange.startDate);
@@ -368,22 +395,22 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-4">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+      <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Overtime</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Overtime</h1>
           </div>
-          <p className="text-slate-500 font-medium">
+          <p className="text-sm font-medium text-slate-500">
             Extra hours derived from attendance, approved by ADMIN/HR.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
           <button
             type="button"
             onClick={refresh}
             aria-label="Refresh overtime records"
             title="Refresh"
-            className="p-3 bg-white border border-slate-100 rounded-xl text-slate-500 hover:text-primary hover:border-primary-light transition-all"
+            className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white text-slate-500 transition-all hover:border-primary-light hover:text-primary"
           >
             <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
           </button>
@@ -391,7 +418,7 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
             type="button"
             onClick={handleExport}
             disabled={isExporting || isLoading || visibleRecords.length === 0}
-            className="px-5 py-3 bg-primary text-white rounded-xl font-semibold uppercase text-[10px] tracking-widest flex items-center gap-2 hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-[10px] font-semibold uppercase tracking-widest text-white transition-all hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:px-5 sm:py-3"
           >
             {isExporting ? <RefreshCw size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
             Export CSV
@@ -412,14 +439,14 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
       )}
 
       {isApprover && totals.pending > 0 && statusFilter !== 'PENDING' && (
-        <div role="status" className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 bg-amber-50 border border-amber-100 rounded-2xl">
-          <div className="flex items-start gap-3">
+        <div role="status" className="flex flex-col gap-3 rounded-2xl border border-amber-100 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5">
+          <div className="flex min-w-0 items-start gap-3">
             <Clock size={18} className="mt-0.5 flex-shrink-0 text-amber-600" />
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold text-amber-900">
                 {totals.pending} overtime {totals.pending === 1 ? 'entry needs' : 'entries need'} approval.
               </p>
-              <p className="text-[10px] font-medium text-amber-700 mt-0.5">
+              <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-700">
                 Check the calculated hours, then approve or reject them.
               </p>
             </div>
@@ -427,7 +454,7 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
           <button
             type="button"
             onClick={() => setStatusFilter('PENDING')}
-            className="px-4 py-2.5 bg-amber-600 text-white rounded-xl font-semibold uppercase text-[10px] tracking-widest hover:bg-amber-700 transition-all whitespace-nowrap"
+            className="inline-flex min-h-10 w-full items-center justify-center whitespace-nowrap rounded-xl bg-amber-600 px-4 py-2.5 text-[10px] font-semibold uppercase tracking-widest text-white transition-all hover:bg-amber-700 sm:w-auto"
           >
             Review pending
           </button>
@@ -435,15 +462,15 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
       )}
 
       {/* Filters */}
-      <div className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm space-y-4">
-        <div className="flex flex-wrap gap-2">
+      <div className="space-y-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5 lg:p-6">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {PRESETS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => handlePreset(item.id)}
               aria-pressed={preset === item.id}
-              className={`px-4 py-2 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
+              className={`inline-flex min-h-9 items-center justify-center rounded-xl px-3 py-2 text-[10px] font-semibold uppercase tracking-widest transition-all sm:px-4 ${
                 preset === item.id
                   ? 'bg-primary text-white shadow-sm'
                   : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
@@ -454,39 +481,39 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
           ))}
         </div>
 
-        <div className="flex flex-col lg:flex-row gap-4">
-          <div className="flex-1 space-y-1">
-            <label htmlFor="overtime-from" className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">
+        <div className="flex flex-col gap-4 sm:flex-row">
+          <div className="min-w-0 flex-1 space-y-1">
+            <label htmlFor="overtime-from" className="px-1 text-[9px] font-semibold uppercase tracking-widest text-slate-400">
               From
             </label>
             <input
               id="overtime-from"
               type="date"
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light"
+              className="w-full rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light sm:px-4"
               value={startDate}
               onChange={(event) => { setStartDate(event.target.value); setPreset('CUSTOM'); }}
             />
           </div>
-          <div className="flex-1 space-y-1">
-            <label htmlFor="overtime-to" className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">
+          <div className="min-w-0 flex-1 space-y-1">
+            <label htmlFor="overtime-to" className="px-1 text-[9px] font-semibold uppercase tracking-widest text-slate-400">
               To
             </label>
             <input
               id="overtime-to"
               type="date"
-              className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light"
+              className="w-full rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light sm:px-4"
               value={endDate}
               onChange={(event) => { setEndDate(event.target.value); setPreset('CUSTOM'); }}
             />
           </div>
           {people.length > 1 && (
-            <div className="flex-1 space-y-1">
-              <label htmlFor="overtime-person" className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest px-1">
+            <div className="min-w-0 flex-1 space-y-1">
+              <label htmlFor="overtime-person" className="px-1 text-[9px] font-semibold uppercase tracking-widest text-slate-400">
                 Employee
               </label>
               <select
                 id="overtime-person"
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-100 rounded-xl text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light"
+                className="w-full rounded-xl border border-slate-100 bg-slate-50 px-3 py-3 text-sm font-semibold outline-none focus:ring-4 focus:ring-primary-light sm:px-4"
                 value={personFilter}
                 onChange={(event) => setPersonFilter(event.target.value)}
               >
@@ -499,21 +526,21 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-slate-50">
-          <span className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest mr-1">Approval</span>
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-50 pt-4">
+          <span className="mr-1 w-full text-[9px] font-semibold uppercase tracking-widest text-slate-400 sm:w-auto">Approval</span>
           {STATUS_FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setStatusFilter(item.id)}
               aria-pressed={statusFilter === item.id}
-              className={`px-3 py-2 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all ${
+              className={`inline-flex min-h-9 items-center rounded-xl px-3 py-2 text-[10px] font-semibold uppercase tracking-widest transition-all ${
                 statusFilter === item.id
                   ? 'bg-slate-900 text-white'
                   : 'bg-slate-50 text-slate-500 hover:bg-slate-100'
               }`}
             >
-              {item.label} <span className="opacity-60">{statusCounts[item.id]}</span>
+              {item.label} <span className="ml-1 opacity-60">{statusCounts[item.id]}</span>
             </button>
           ))}
         </div>
@@ -524,7 +551,7 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
           </p>
         )}
 
-        <p className="flex items-start gap-2 text-[10px] font-medium text-slate-400 leading-relaxed">
+        <p className="flex items-start gap-2 text-[10px] font-medium leading-relaxed text-slate-400">
           <Info size={13} className="mt-0.5 flex-shrink-0" />
           <span>
             Overtime = time worked beyond the scheduled shift length.
@@ -538,15 +565,15 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
       </div>
 
       {/* Summary — covers the selected period; the table follows the approval filter. */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {statCards.map((card) => (
-          <div key={card.label} className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-2">
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${card.tone}`}>
+          <div key={card.label} className="space-y-2 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-5">
+            <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.tone}`}>
               <card.icon size={17} aria-hidden="true" />
             </div>
-            <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">{card.label}</p>
-            <p className="text-xl font-bold text-slate-900 leading-none">{card.value}</p>
-            <p className="text-[9px] font-medium text-slate-400">{card.hint}</p>
+            <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">{card.label}</p>
+            <p className="text-lg font-bold leading-none text-slate-900 sm:text-xl">{card.value}</p>
+            <p className="text-[10px] font-medium leading-snug text-slate-400">{card.hint}</p>
           </div>
         ))}
       </div>
@@ -554,16 +581,16 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
       {isLoading ? (
         <div className="space-y-3 animate-pulse">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-16 bg-white rounded-xl border border-slate-100" />
+            <div key={i} className="h-16 rounded-xl border border-slate-100 bg-white" />
           ))}
         </div>
       ) : visibleRecords.length === 0 ? (
-        <div className="py-16 text-center bg-white rounded-xl border border-slate-100 shadow-sm space-y-3">
+        <div className="space-y-3 rounded-2xl border border-slate-100 bg-white py-16 text-center shadow-sm">
           <Timer size={44} className="mx-auto text-slate-100" aria-hidden="true" />
-          <p className="text-slate-500 font-semibold uppercase text-xs tracking-widest">
+          <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
             {emptyLabel}
           </p>
-          <p className="text-[10px] font-medium text-slate-400">
+          <p className="px-6 text-[10px] font-medium text-slate-400">
             {!overtimeEnabled
               ? 'Enable overtime tracking to start counting extra hours.'
               : statusFilter === 'PENDING'
@@ -574,122 +601,194 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
       ) : (
         <>
           {byEmployee.length > 1 && (
-            <section className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-slate-50 flex items-center justify-between">
+            <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-50 px-4 py-4 sm:px-6">
                 <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-900">By employee</h2>
-                <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                   {byEmployee.length} {byEmployee.length === 1 ? 'person' : 'people'}
                 </span>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left min-w-[620px]">
-                  <thead>
-                    <tr className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
-                      <th scope="col" className="px-6 py-3">Employee</th>
-                      <th scope="col" className="px-6 py-3">Days</th>
-                      <th scope="col" className="px-6 py-3">Pending</th>
-                      <th scope="col" className="px-6 py-3 text-right">Calculated</th>
-                      <th scope="col" className="px-6 py-3 text-right">Approved</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-50">
-                    {byEmployee.map((person) => (
-                      <tr key={person.id} className="text-sm">
-                        <td className="px-6 py-4 font-semibold text-slate-800">{person.name}</td>
-                        <td className="px-6 py-4 text-slate-500 font-medium">{person.days.size}</td>
-                        <td className="px-6 py-4">
-                          <span className={`text-xs font-semibold ${person.pending > 0 ? 'text-amber-600' : 'text-slate-300'}`}>
-                            {person.pending}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right font-semibold text-slate-700">
-                          {formatOvertime(person.calculated)}
-                        </td>
-                        <td className="px-6 py-4 text-right font-semibold text-emerald-700">
-                          {formatOvertime(person.approved)}
-                        </td>
+              {isTabletUp ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] table-fixed text-left">
+                    <thead>
+                      <tr className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                        <th scope="col" className="w-[40%] px-4 py-3 lg:px-6">Employee</th>
+                        <th scope="col" className="w-[12%] px-4 py-3 text-center lg:px-6">Days</th>
+                        <th scope="col" className="w-[12%] px-4 py-3 text-center lg:px-6">Pending</th>
+                        <th scope="col" className="w-[18%] px-4 py-3 text-right lg:px-6">Calculated</th>
+                        <th scope="col" className="w-[18%] px-4 py-3 text-right lg:px-6">Approved</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {byEmployee.map((person) => (
+                        <tr key={person.id} className="text-sm">
+                          <td className="px-4 py-3.5 font-semibold text-slate-800 lg:px-6">{person.name}</td>
+                          <td className="px-4 py-3.5 text-center font-medium text-slate-500 lg:px-6">{person.days.size}</td>
+                          <td className="px-4 py-3.5 text-center lg:px-6">
+                            <span className={`text-xs font-semibold ${person.pending > 0 ? 'text-amber-600' : 'text-slate-300'}`}>
+                              {person.pending}
+                            </span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-slate-700 lg:px-6">
+                            {formatOvertime(person.calculated)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right font-semibold text-emerald-700 lg:px-6">
+                            {formatOvertime(person.approved)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-50">
+                  {byEmployee.map((person) => (
+                    <li key={person.id} className="flex items-start justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="break-words text-sm font-semibold text-slate-800">{person.name}</p>
+                        <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                          {person.days.size} {person.days.size === 1 ? 'day' : 'days'} · {person.pending} pending
+                        </p>
+                      </div>
+                      <div className="flex-shrink-0 text-right">
+                        <p className="text-sm font-bold text-slate-800">{formatOvertime(person.calculated)}</p>
+                        <p className="text-[10px] font-semibold text-emerald-700">{formatOvertime(person.approved)} approved</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 
-          <section className="bg-white rounded-xl border border-slate-100 shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-50 flex items-center justify-between">
+          <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-50 px-4 py-4 sm:px-6">
               <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-900">Overtime entries</h2>
-              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-400">
                 {visibleRecords.length} {visibleRecords.length === 1 ? 'record' : 'records'}
               </span>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left min-w-[840px]">
-                <thead>
-                  <tr className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
-                    <th scope="col" className="px-6 py-3">Date</th>
-                    <th scope="col" className="px-6 py-3">Employee</th>
-                    <th scope="col" className="px-6 py-3">Check In</th>
-                    <th scope="col" className="px-6 py-3">Check Out</th>
-                    <th scope="col" className="px-6 py-3 text-right">Calculated OT</th>
-                    <th scope="col" className="px-6 py-3">Status</th>
-                    {isApprover && <th scope="col" className="px-6 py-3 text-right">Decision</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-50">
-                  {visibleRecords.map((record) => {
-                    const status = overtimeStatusOf(record);
-                    const approved = approvedOvertimeMinutesOf(record);
-                    const calculated = overtimeMinutesOf(record);
-                    return (
-                      <tr key={`${personKey(record)}-${record.date}-${record.id}`} className="text-sm">
-                        <td className="px-6 py-4 font-semibold text-slate-800 whitespace-nowrap">
-                          {formatRecordDate(record.date)}
-                        </td>
-                        <td className="px-6 py-4 text-slate-600 font-medium">
-                          {record.employeeName || 'Unknown employee'}
-                        </td>
-                        <td className="px-6 py-4 text-slate-500 font-medium">{record.checkIn || '—'}</td>
-                        <td className="px-6 py-4 text-slate-500 font-medium">{record.checkOut || '—'}</td>
-                        <td className="px-6 py-4 text-right">
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-700 text-[10px] font-semibold uppercase tracking-widest">
-                            <Timer size={11} aria-hidden="true" />
-                            {formatOvertime(calculated)}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="flex flex-col gap-1">
-                            <span className={`inline-flex w-fit px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${STATUS_STYLES[status]}`}>
-                              {OVERTIME_STATUS_LABELS[status]}
-                            </span>
-                            {status === 'APPROVED' && approved !== calculated && (
-                              <span className="text-[9px] font-semibold text-emerald-700">
-                                Approved {formatOvertime(approved)}
-                              </span>
-                            )}
-                            {status !== 'PENDING' && record.overtimeDecidedByName && (
-                              <span className="text-[9px] text-slate-400">by {record.overtimeDecidedByName}</span>
-                            )}
-                          </div>
-                        </td>
-                        {isApprover && (
-                          <td className="px-6 py-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openReview(record)}
-                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-50 border border-slate-100 text-[9px] font-semibold uppercase tracking-widest text-slate-600 hover:text-primary hover:border-primary-light transition-all"
-                            >
-                              <ClipboardCheck size={12} aria-hidden="true" />
-                              {status === 'PENDING' ? 'Review' : 'Change'}
-                            </button>
+
+            {isTabletUp ? (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] table-fixed text-left">
+                  <thead>
+                    <tr className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+                      <th scope="col" className="w-[18%] px-3 py-3 lg:px-4">Date</th>
+                      <th scope="col" className="w-[22%] px-3 py-3 lg:px-4">Employee</th>
+                      {/* The cell is the punch range (check-in–check-out); the
+                          attendance record has no shift name to show here. */}
+                      <th scope="col" className="w-[15%] px-3 py-3 lg:px-4">In – Out</th>
+                      <th scope="col" className="w-[14%] px-3 py-3 text-right lg:px-4">Calculated</th>
+                      <th scope="col" className="w-[15%] px-3 py-3 lg:px-4">Status</th>
+                      {isApprover && <th scope="col" className="w-[16%] px-3 py-3 text-right lg:px-4">Decision</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {visibleRecords.map((record) => {
+                      const status = overtimeStatusOf(record);
+                      const approved = approvedOvertimeMinutesOf(record);
+                      const calculated = overtimeMinutesOf(record);
+                      return (
+                        <tr key={`${personKey(record)}-${record.date}-${record.id}`} className="text-sm">
+                          <td className="px-3 py-3.5 font-semibold text-slate-800 lg:px-4">
+                            {formatRecordDate(record.date)}
                           </td>
+                          <td className="px-3 py-3.5 font-medium text-slate-600 lg:px-4">
+                            {record.employeeName || 'Unknown employee'}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3.5 font-medium text-slate-500 lg:px-4">
+                            {record.checkIn || '—'}–{record.checkOut || '—'}
+                          </td>
+                          <td className="px-3 py-3.5 text-right lg:px-4">
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-slate-50 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-700">
+                              <Timer size={11} aria-hidden="true" />
+                              {formatOvertime(calculated)}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3.5 lg:px-4">
+                            <OvertimeStatusCell
+                              record={record}
+                              status={status}
+                              calculated={calculated}
+                              approved={approved}
+                            />
+                          </td>
+                          {isApprover && (
+                            <td className="px-3 py-3.5 text-right lg:px-4">
+                              <button
+                                type="button"
+                                onClick={() => openReview(record)}
+                                className="inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-[9px] font-semibold uppercase tracking-widest text-slate-600 transition-all hover:border-primary-light hover:text-primary"
+                              >
+                                <ClipboardCheck size={12} aria-hidden="true" />
+                                {status === 'PENDING' ? 'Review' : 'Change'}
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-50">
+                {visibleRecords.map((record) => {
+                  const status = overtimeStatusOf(record);
+                  const approved = approvedOvertimeMinutesOf(record);
+                  const calculated = overtimeMinutesOf(record);
+                  const decision = status !== 'PENDING' && record.overtimeDecidedByName
+                    ? `by ${record.overtimeDecidedByName}`
+                    : '';
+                  return (
+                    <li key={`${personKey(record)}-${record.date}-${record.id}`} className="px-4 py-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <p className="min-w-0 break-words text-sm font-semibold text-slate-900">
+                          {record.employeeName || 'Unknown employee'}
+                        </p>
+                        <span className={`${STATUS_PILL} flex-shrink-0 ${STATUS_STYLES[status]}`}>
+                          {OVERTIME_STATUS_LABELS[status]}
+                        </span>
+                      </div>
+
+                      <p className="mt-0.5 text-[11px] font-medium text-slate-500">
+                        {formatRecordDate(record.date)}
+                        <span className="text-slate-300"> · </span>
+                        {record.checkIn || '—'}–{record.checkOut || '—'}
+                        {decision && <span className="text-slate-400"> · {decision}</span>}
+                      </p>
+
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                          <p className="whitespace-nowrap text-[11px] font-medium text-slate-400">
+                            Calc{' '}
+                            <span className="text-sm font-bold text-slate-900">{formatOvertime(calculated)}</span>
+                          </p>
+                          <p className="whitespace-nowrap text-[11px] font-medium text-slate-400">
+                            Approved{' '}
+                            <span className={`text-sm font-bold ${status === 'APPROVED' ? 'text-emerald-700' : 'text-slate-400'}`}>
+                              {status === 'APPROVED' ? formatOvertime(approved) : '—'}
+                            </span>
+                          </p>
+                        </div>
+                        {isApprover && (
+                          <button
+                            type="button"
+                            onClick={() => openReview(record)}
+                            className="inline-flex min-h-10 flex-shrink-0 items-center gap-1.5 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-[9px] font-semibold uppercase tracking-widest text-slate-600 transition-all hover:border-primary-light hover:text-primary"
+                          >
+                            <ClipboardCheck size={13} aria-hidden="true" />
+                            {status === 'PENDING' ? 'Review' : 'Change'}
+                          </button>
                         )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         </>
       )}
@@ -708,11 +807,11 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
           <div
             ref={reviewDialog.ref}
             {...reviewDialog.dialogProps}
-            className="bg-white rounded-2xl w-full max-w-lg shadow-xl overflow-hidden animate-in zoom-in duration-300"
+            className="flex max-h-[min(90dvh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-in zoom-in duration-300 sm:w-full"
           >
-            <div className="bg-primary p-6 flex items-start justify-between text-white">
-              <div className="space-y-1">
-                <h2 id={reviewDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">
+            <div className="flex flex-shrink-0 items-start justify-between gap-3 bg-primary p-4 text-white sm:p-6">
+              <div className="min-w-0 space-y-1">
+                <h2 id={reviewDialog.titleId} className="text-base font-semibold uppercase tracking-tight sm:text-lg">
                   Review overtime
                 </h2>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-white/70">
@@ -724,19 +823,19 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
                 onClick={closeReview}
                 aria-label="Close overtime review"
                 title="Close"
-                className="hover:bg-white/10 p-2 rounded-xl transition-all"
+                className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl transition-all hover:bg-white/10"
               >
-                <X size={22} />
+                <X size={20} />
               </button>
             </div>
 
-            <div className="p-6 space-y-5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-4 bg-slate-50 rounded-xl">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-5 sm:p-6">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="p-3 bg-slate-50 rounded-xl sm:p-4">
                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">Calculated</p>
                   <p className="text-lg font-bold text-slate-900 mt-1">{formatOvertime(reviewingCalculated)}</p>
                 </div>
-                <div className="p-4 bg-slate-50 rounded-xl">
+                <div className="p-3 bg-slate-50 rounded-xl sm:p-4">
                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest">Current status</p>
                   <p className={`inline-flex mt-1 px-2.5 py-1 rounded-lg text-[8px] font-semibold uppercase tracking-widest ${STATUS_STYLES[reviewingStatus]}`}>
                     {OVERTIME_STATUS_LABELS[reviewingStatus]}
@@ -794,12 +893,12 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
               )}
             </div>
 
-            <div className="p-6 border-t border-slate-50 flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-shrink-0 flex-col gap-2 border-t border-slate-50 p-4 sm:flex-row sm:gap-3 sm:p-6">
               <button
                 type="button"
                 onClick={() => submitDecision('REJECTED')}
                 disabled={isReviewSaving}
-                className="flex-1 py-4 bg-rose-50 text-rose-600 rounded-xl font-semibold uppercase text-[10px] tracking-widest hover:bg-rose-100 transition-all disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-xl bg-rose-50 px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-rose-600 transition-all hover:bg-rose-100 disabled:opacity-50 sm:py-4"
               >
                 Reject
               </button>
@@ -808,7 +907,7 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
                   type="button"
                   onClick={() => submitDecision('PENDING')}
                   disabled={isReviewSaving}
-                  className="flex-1 py-4 bg-slate-50 text-slate-600 rounded-xl font-semibold uppercase text-[10px] tracking-widest hover:bg-slate-100 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-slate-50 px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-slate-600 transition-all hover:bg-slate-100 disabled:opacity-50 sm:py-4"
                 >
                   <RotateCcw size={14} /> Reopen
                 </button>
@@ -817,7 +916,7 @@ const Overtime: React.FC<OvertimeProps> = ({ user }) => {
                 type="button"
                 onClick={() => submitDecision('APPROVED')}
                 disabled={isReviewSaving || reviewingCalculated <= 0}
-                className="flex-[1.4] py-4 bg-primary text-white rounded-xl font-semibold uppercase text-[10px] tracking-widest shadow-xl hover:bg-primary-hover transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex min-h-11 flex-[1.4] items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-[10px] font-semibold uppercase tracking-widest text-white shadow-xl transition-all hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50 sm:py-4"
               >
                 {isReviewSaving ? <RefreshCw size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
                 Approve

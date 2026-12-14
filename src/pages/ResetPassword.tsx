@@ -14,45 +14,47 @@ interface ResetPasswordProps {
  */
 export const ResetPassword: React.FC<ResetPasswordProps> = ({ onFinished }) => {
   return (
-    <main className="min-h-screen w-full flex flex-col items-center justify-center p-6 bg-[#f8fafc] relative overflow-hidden">
-      <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-primary-light blur-[100px] rounded-full -z-10"></div>
-      <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-teal-500/5 blur-[100px] rounded-full -z-10"></div>
+    <main className="relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#f8fafc] px-4 py-8 sm:px-6 sm:py-10">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute -right-[10%] -top-[10%] h-[40%] w-[40%] rounded-full bg-primary-light opacity-70 blur-[100px]"></div>
+        <div className="absolute -bottom-[10%] -left-[10%] h-[40%] w-[40%] rounded-full bg-teal-500/5 blur-[100px]"></div>
+      </div>
 
-      <div className="w-full max-w-[400px] animate-in fade-in zoom-in duration-500">
-        <div className="bg-white md:shadow-[0_8px_30px_rgb(0,0,0,0.04)] md:border border-slate-100 rounded-xl overflow-hidden">
-          <div className="p-8 md:p-12 space-y-8">
+      <div className="m-auto w-full max-w-[26rem] animate-in fade-in zoom-in duration-500 sm:max-w-[30rem] 2xl:max-w-[34rem]">
+        <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-[0_18px_50px_-30px_rgba(15,23,42,0.35)] 2xl:rounded-[2rem]">
+          <div className="space-y-8 p-6 sm:p-8 2xl:p-12">
 
             <div className="flex flex-col items-center gap-3 text-center">
-              <div className="p-4 bg-primary-light rounded-2xl">
+              <div className="rounded-2xl bg-primary-light p-4">
                 <Lock size={28} className="text-primary" aria-hidden="true" />
               </div>
-              <div>
-                <h1 className="text-xl font-semibold text-slate-900 tracking-tight">Password Resets</h1>
-                <p className="text-xs text-slate-400 mt-1">Handled by your administrator.</p>
+              <div className="min-w-0">
+                <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Password Resets</h1>
+                <p className="mt-1 text-xs text-slate-500">Handled by your administrator.</p>
               </div>
             </div>
 
-            <div className="flex flex-col items-center gap-6 text-center py-4">
-              <div className="p-4 bg-emerald-50 rounded-full">
+            <div className="flex flex-col items-center gap-6 py-2 text-center">
+              <div className="rounded-full bg-emerald-50 p-4">
                 <CheckCircle2 size={40} className="text-emerald-500" aria-hidden="true" />
               </div>
-              <div role="status" aria-live="polite">
-                <p className="text-sm font-semibold text-slate-800">{PASSWORD_RESET_ADMIN_MESSAGE}</p>
-                <p className="text-xs text-slate-400 mt-1">
+              <div role="status" aria-live="polite" className="min-w-0">
+                <p className="text-sm font-semibold leading-relaxed text-slate-800">{PASSWORD_RESET_ADMIN_MESSAGE}</p>
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
                   Ask HR to set a new password for your account from the Team Directory, then sign in with it here.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={onFinished}
-                className="w-full py-4 bg-primary text-white rounded-xl font-semibold text-xs uppercase tracking-[0.2em] shadow-sm hover:bg-primary-hover active:scale-[0.97] transition-all flex items-center justify-center gap-3"
+                className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl bg-primary px-4 py-4 text-xs font-semibold uppercase tracking-[0.2em] text-white shadow-sm transition-all hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-[0.97] 2xl:text-sm"
               >
                 Back to Login <ArrowRight size={16} aria-hidden="true" />
               </button>
             </div>
           </div>
         </div>
-        <p className="text-center mt-6 text-[8px] font-semibold text-slate-300 uppercase tracking-[0.4em]">v3.0 Multi-Tenant</p>
+        <p className="mt-6 text-center text-[8px] font-semibold uppercase tracking-[0.4em] text-slate-400">v3.0 Multi-Tenant</p>
       </div>
     </main>
   );

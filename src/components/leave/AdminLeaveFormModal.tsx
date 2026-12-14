@@ -114,17 +114,18 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
   const submitLabel = mode === 'create' ? 'Create Leave' : 'Save Changes';
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
-        <div className={`p-8 ${headerColor} text-white flex justify-between items-center flex-shrink-0`}>
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] flex flex-col">
+        <div className={`p-5 sm:p-8 ${headerColor} text-white flex justify-between items-center gap-3 flex-shrink-0`}>
           <div className="flex items-center gap-3">
             <HeaderIcon size={20} />
             <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h2>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close leave form" title="Close"><X size={24} /></button>
+          <button onClick={onClose} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg transition-colors" aria-label="Close leave form" title="Close"><X size={22} /></button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-8 space-y-5">
           {error && (
             <div className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2 items-start">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}
@@ -174,7 +175,7 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
           </div>
 
           {/* Dates */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1">
               <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Start Date</label>
               <input type="date" required aria-label="Start date" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light transition-all" value={startDate} onChange={e => setStartDate(e.target.value)} />
@@ -218,14 +219,18 @@ const AdminLeaveFormModal: React.FC<Props> = ({ mode, leave, employees, onClose,
             <textarea aria-label="Admin notes" placeholder="Optional admin notes..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[60px] outline-none focus:ring-4 focus:ring-primary-light transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
           </div>
 
-          {/* Submit */}
+          </div>
+
+          {/* Submit — pinned outside the scroll area so the CTA is always visible. */}
+          <div className="shrink-0 border-t border-slate-100 bg-white p-4 sm:px-8 sm:py-5">
           <button
             type="submit"
             disabled={isProcessing}
-            className={`w-full py-5 ${headerColor} text-white rounded-xl font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 hover:opacity-90 transition-all`}
+            className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl py-4 ${headerColor} text-[11px] font-semibold uppercase tracking-widest text-white shadow-xl transition-all hover:opacity-90 disabled:opacity-50`}
           >
             {isProcessing ? <RefreshCw className="animate-spin" size={16} /> : <Send size={16} />} {submitLabel}
           </button>
+          </div>
         </form>
       </div>
     </div>

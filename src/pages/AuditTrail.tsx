@@ -21,6 +21,7 @@ import {
   type AuditFilters,
 } from '../services/audit.service';
 import { useToast } from '../context/ToastContext';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 
 /**
  * Audit Trail — read-only, org-scoped history of every audited action.
@@ -208,9 +209,9 @@ const DetailPanel: React.FC<{ entry: AuditEntry; tableLabel: string }> = ({ entr
     <div
       role="region"
       aria-label={'Audit entry details for ' + entry.recordId}
-      className="mx-4 mb-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/40"
+      className="mx-3 my-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 sm:mx-4 sm:p-4 dark:border-slate-800 dark:bg-slate-900/40"
     >
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
         <Panel label="Entry" value={<span className="font-mono text-[11px]">{entry.id}</span>} />
         <Panel label="Request id" value={<span className="font-mono text-[11px]">{entry.requestId ?? '—'}</span>} />
         <Panel label="IP address" value={<span className="font-mono text-[11px]">{entry.ip ?? '—'}</span>} />
@@ -236,13 +237,12 @@ const DetailPanel: React.FC<{ entry: AuditEntry; tableLabel: string }> = ({ entr
           <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
             Field changes ({rows.length})
           </p>
-          <div className="mt-1 overflow-x-auto rounded-lg border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-950/40">
-            <table className="w-full text-left text-xs">
+          <div className="mt-1 overflow-hidden rounded-lg border border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-950/40">
+            <table className="w-full table-fixed text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/80 text-[10px] uppercase tracking-wider text-slate-400 dark:border-slate-800">
-                  <th scope="col" className="px-3 py-2 font-bold">Field</th>
-                  <th scope="col" className="px-3 py-2 font-bold">Previous value</th>
-                  <th scope="col" className="px-3 py-2 font-bold">New value</th>
+                  <th scope="col" className="w-[36%] px-3 py-2 font-bold">Field</th>
+                  <th scope="col" className="px-3 py-2 font-bold">Change</th>
                 </tr>
               </thead>
               <tbody>
@@ -254,20 +254,26 @@ const DetailPanel: React.FC<{ entry: AuditEntry; tableLabel: string }> = ({ entr
                       (row.changed ? 'bg-amber-50/60 dark:bg-amber-950/20' : '')
                     }
                   >
-                    <td className={'px-3 py-2 font-mono text-[11px] ' + (row.changed ? 'font-bold text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
+                    <td className={'break-words px-3 py-2 align-top font-mono text-[11px] ' + (row.changed ? 'font-bold text-amber-800 dark:text-amber-300' : 'text-slate-500')}>
                       {row.key}
                     </td>
-                    <td className="max-w-[18rem] break-words px-3 py-2 text-slate-500 line-through decoration-slate-300">
-                      {row.before}
-                    </td>
-                    <td className="max-w-[18rem] break-words px-3 py-2 font-medium text-slate-800">
-                      {row.after}
+                    <td className="px-3 py-2 align-top">
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Previous</p>
+                          <p className="break-words text-slate-500 line-through decoration-slate-300">{row.before}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">New</p>
+                          <p className="break-words font-medium text-slate-800">{row.after}</p>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ))}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="px-3 py-4 text-center text-slate-400">No field values recorded.</td>
+                    <td colSpan={2} className="px-3 py-4 text-center text-slate-400">No field values recorded.</td>
                   </tr>
                 )}
               </tbody>
@@ -318,6 +324,8 @@ const AuditTrail: React.FC = () => {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // The four-column feed stops fitting once the lg sidebar narrows the card.
+  const isTableLayout = useMediaQuery('(min-width: 1024px)', true);
 
   const tableLabels = useMemo(() => {
     const map = new Map<string, string>();
@@ -406,11 +414,11 @@ const AuditTrail: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="rounded-2xl bg-primary/10 p-3 text-primary" aria-hidden="true">
+          <div className="flex-shrink-0 rounded-2xl bg-primary/10 p-2.5 text-primary sm:p-3" aria-hidden="true">
             <ShieldCheck size={24} />
           </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Audit Trail</h1>
+          <div className="min-w-0">
+            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">Audit Trail</h1>
             <p className="mt-0.5 text-xs font-medium text-slate-400">
               Every recorded change and security event in your organization — read-only.
             </p>
@@ -501,7 +509,7 @@ const AuditTrail: React.FC = () => {
               <input
                 type="search"
                 aria-label="Filter by actor email"
-                placeholder="e.g. priya@company.com"
+                placeholder="priya@company.com"
                 value={filters.actorEmail}
                 onChange={(event) => updateFilter('actorEmail', event.target.value)}
                 className={INPUT_CLASS + ' pl-9'}
@@ -514,7 +522,7 @@ const AuditTrail: React.FC = () => {
             <input
               type="search"
               aria-label="Filter by record ID"
-              placeholder="UUID or record identifier"
+              placeholder="UUID or record ID"
               value={filters.recordId}
               onChange={(event) => updateFilter('recordId', event.target.value)}
               className={INPUT_CLASS}
@@ -552,7 +560,7 @@ const AuditTrail: React.FC = () => {
               <input
                 type="search"
                 aria-label="Search audit records"
-                placeholder="Search record id, actor, table, changed fields or data…"
+                placeholder="Search records, actors or ids…"
                 value={filters.search}
                 onChange={(event) => updateFilter('search', event.target.value)}
                 className={INPUT_CLASS + ' pl-9'}
@@ -582,13 +590,6 @@ const AuditTrail: React.FC = () => {
 
       {/* Feed */}
       <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm" aria-label="Audit entries">
-        <div className="hidden grid-cols-12 gap-3 border-b border-slate-100 px-4 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-400 sm:grid">
-          <div className="col-span-3">When</div>
-          <div className="col-span-3">Actor</div>
-          <div className="col-span-2">Action</div>
-          <div className="col-span-4">Entity &amp; record</div>
-        </div>
-
         {isLoading ? (
           <SkeletonRows />
         ) : loadError ? (
@@ -599,7 +600,7 @@ const AuditTrail: React.FC = () => {
             <button
               type="button"
               onClick={handleRefresh}
-              className="mt-2 inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white hover:opacity-90"
             >
               <RefreshCw size={13} aria-hidden="true" /> Try again
             </button>
@@ -617,14 +618,104 @@ const AuditTrail: React.FC = () => {
               <button
                 type="button"
                 onClick={clearFilters}
-                className="mt-2 inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                className="mt-2 inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >
                 <X size={13} aria-hidden="true" /> Clear filters
               </button>
             )}
           </div>
+        ) : isTableLayout ? (
+          <table className="w-full table-fixed text-left">
+            <thead>
+              <tr className="border-b border-slate-100 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <th scope="col" className="w-[19%] px-4 py-3">When</th>
+                <th scope="col" className="w-[29%] px-4 py-3">Actor</th>
+                <th scope="col" className="w-[20%] px-4 py-3">Action</th>
+                <th scope="col" className="w-[27%] px-4 py-3">Entity &amp; record</th>
+                <th scope="col" className="w-[5%] px-2 py-3"><span className="sr-only">Details</span></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {feed.data.map((entry) => {
+                const isExpanded = expandedId === entry.id;
+                const isSystem = !entry.actorEmail && !entry.actorId;
+                const actorName = entry.actorEmail ?? (entry.actorId ? entry.actorId.slice(0, 8) : 'System');
+                const changedSummary = entry.action === 'INSERT'
+                  ? 'created'
+                  : entry.action === 'DELETE'
+                    ? 'deleted'
+                    : entry.changedFields.length > 0
+                      ? entry.changedFields.slice(0, 3).join(', ') + (entry.changedFields.length > 3 ? ' +' + (entry.changedFields.length - 3) + ' more' : '')
+                      : (entry.source === 'event' ? 'security event' : 'no field changes');
+                const stamp = fullTimestamp(entry.occurredAt);
+                return (
+                  <React.Fragment key={entry.id}>
+                    <tr
+                      onClick={() => setExpandedId(isExpanded ? null : entry.id)}
+                      className={'cursor-pointer transition-colors ' + (isExpanded ? 'bg-primary/[0.04]' : 'hover:bg-slate-50')}
+                    >
+                      <td className="px-4 py-3 align-top">
+                        <p className="text-xs font-semibold text-slate-800" title={stamp}>{relativeTime(entry.occurredAt)}</p>
+                        <p className="break-words text-[10px] leading-tight text-slate-400">{stamp}</p>
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <div className="flex min-w-0 items-start gap-2">
+                          <span
+                            aria-hidden="true"
+                            className={
+                              'hidden h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-bold xl:flex ' +
+                              (isSystem ? 'bg-slate-100 text-slate-500' : 'bg-primary/10 text-primary')
+                            }
+                          >
+                            {isSystem ? <Cpu size={13} /> : actorName.charAt(0).toUpperCase()}
+                          </span>
+                          <div className="min-w-0">
+                            <p className={'break-all text-[11px] font-semibold leading-snug xl:text-xs ' + (isSystem ? 'text-slate-500' : 'text-slate-800')} title={actorName}>
+                              {isSystem ? 'System' : actorName}
+                            </p>
+                            {entry.actorRole && (
+                              <span className={'mt-0.5 inline-flex rounded px-1.5 text-[9px] font-bold uppercase tracking-wide ' + (ROLE_BADGES[entry.actorRole] ?? 'bg-slate-100 text-slate-600')}>
+                                {entry.actorRole}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <ActionBadge action={entry.action} />
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <p className="truncate text-xs font-semibold text-slate-700" title={tableLabel(entry.table)}>{tableLabel(entry.table)}</p>
+                        <p className="break-all font-mono text-[10px] leading-tight text-slate-400">{entry.recordId}</p>
+                        <p className="mt-0.5 break-words text-[10px] leading-tight text-slate-400">{changedSummary}</p>
+                      </td>
+                      <td className="px-2 py-3 align-top text-right">
+                        <button
+                          type="button"
+                          onClick={(event) => { event.stopPropagation(); setExpandedId(isExpanded ? null : entry.id); }}
+                          aria-expanded={isExpanded}
+                          aria-controls={'audit-entry-' + entry.id}
+                          aria-label={isExpanded ? 'Hide audit entry details' : 'Show audit entry details'}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                        >
+                          <ChevronDown size={15} aria-hidden="true" className={'transition-transform ' + (isExpanded ? 'rotate-180' : '')} />
+                        </button>
+                      </td>
+                    </tr>
+                    {isExpanded && (
+                      <tr id={'audit-entry-' + entry.id}>
+                        <td colSpan={5} className="p-0 align-top">
+                          <DetailPanel entry={entry} tableLabel={tableLabel(entry.table)} />
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         ) : (
-          <ul className="divide-y divide-slate-50">
+          <ul className="divide-y divide-slate-100">
             {feed.data.map((entry) => {
               const isExpanded = expandedId === entry.id;
               const isSystem = !entry.actorEmail && !entry.actorId;
@@ -644,18 +735,23 @@ const AuditTrail: React.FC = () => {
                     aria-expanded={isExpanded}
                     aria-controls={'audit-entry-' + entry.id}
                     className={
-                      'grid w-full grid-cols-1 gap-2 px-4 py-3 text-left transition-colors sm:grid-cols-12 sm:gap-3 ' +
+                      'block w-full px-4 py-3 text-left transition-colors ' +
                       (isExpanded ? 'bg-primary/[0.04]' : 'hover:bg-slate-50')
                     }
                   >
-                    <div className="col-span-3 min-w-0">
-                      <p className="text-xs font-semibold text-slate-800" title={fullTimestamp(entry.occurredAt)}>
+                    <div className="flex items-center justify-between gap-3">
+                      <ActionBadge action={entry.action} />
+                      <span className="flex flex-shrink-0 items-center gap-1 text-[11px] font-semibold text-slate-500">
                         {relativeTime(entry.occurredAt)}
-                      </p>
-                      <p className="truncate text-[10px] text-slate-400">{fullTimestamp(entry.occurredAt)}</p>
+                        <ChevronDown
+                          size={15}
+                          aria-hidden="true"
+                          className={'text-slate-300 transition-transform ' + (isExpanded ? 'rotate-180' : '')}
+                        />
+                      </span>
                     </div>
 
-                    <div className="col-span-3 flex min-w-0 items-center gap-2">
+                    <div className="mt-2 flex min-w-0 items-start gap-2">
                       <span
                         aria-hidden="true"
                         className={
@@ -666,7 +762,7 @@ const AuditTrail: React.FC = () => {
                         {isSystem ? <Cpu size={13} /> : actorName.charAt(0).toUpperCase()}
                       </span>
                       <div className="min-w-0">
-                        <p className={'truncate text-xs font-semibold ' + (isSystem ? 'text-slate-500' : 'text-slate-800')} title={actorName}>
+                        <p className={'break-all text-xs font-semibold ' + (isSystem ? 'text-slate-500' : 'text-slate-800')} title={actorName}>
                           {isSystem ? 'System' : actorName}
                         </p>
                         {entry.actorRole && (
@@ -677,25 +773,11 @@ const AuditTrail: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="col-span-2 flex items-center">
-                      <ActionBadge action={entry.action} />
-                    </div>
-
-                    <div className="col-span-4 flex min-w-0 items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold text-slate-700">
-                          {tableLabel(entry.table)}
-                          <span className="ml-2 font-mono text-[10px] font-normal text-slate-400">
-                            {entry.recordId.length > 18 ? entry.recordId.slice(0, 8) + '…' : entry.recordId}
-                          </span>
-                        </p>
-                        <p className="truncate text-[10px] text-slate-400" title={changedSummary}>{changedSummary}</p>
-                      </div>
-                      <ChevronDown
-                        size={15}
-                        aria-hidden="true"
-                        className={'flex-shrink-0 text-slate-300 transition-transform ' + (isExpanded ? 'rotate-180' : '')}
-                      />
+                    <div className="mt-2 min-w-0 border-t border-slate-50 pt-2">
+                      <p className="text-xs font-semibold text-slate-700">{tableLabel(entry.table)}</p>
+                      <p className="mt-0.5 break-all font-mono text-[10px] text-slate-400">{entry.recordId}</p>
+                      <p className="mt-0.5 break-words text-[11px] text-slate-400">{changedSummary}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-400">{fullTimestamp(entry.occurredAt)}</p>
                     </div>
                   </button>
                   <div id={'audit-entry-' + entry.id}>
@@ -718,7 +800,7 @@ const AuditTrail: React.FC = () => {
                 type="button"
                 onClick={() => setPage((current) => Math.max(0, current - 1))}
                 disabled={page === 0}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft size={14} aria-hidden="true" /> Previous
               </button>
@@ -726,7 +808,7 @@ const AuditTrail: React.FC = () => {
                 type="button"
                 onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
                 disabled={page >= pageCount - 1}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next <ChevronRight size={14} aria-hidden="true" />
               </button>

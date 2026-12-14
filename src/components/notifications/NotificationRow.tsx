@@ -59,8 +59,8 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
   return (
     <li
       className={
-        'relative flex items-start gap-3 rounded-2xl border transition-colors ' +
-        (compact ? 'px-3 py-3 ' : 'px-4 py-4 sm:px-5 ') +
+        'relative flex flex-wrap items-start gap-x-2.5 gap-y-2 sm:gap-x-3 rounded-2xl border transition-colors ' +
+        (compact ? 'px-3 py-3 ' : 'px-3.5 py-3.5 sm:px-5 sm:py-4 ') +
         (unread
           ? 'bg-primary/[0.035] border-primary/15'
           : 'bg-white border-slate-100')
@@ -93,12 +93,12 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
         disabled={!onActivate}
         aria-label={activateLabel}
         className={
-          'flex-1 min-w-0 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
+          'min-w-0 grow basis-[14rem] text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
           (onActivate ? 'cursor-pointer' : 'cursor-default')
         }
       >
         <div className="flex items-start gap-2 flex-wrap">
-          <span className={'text-sm leading-snug break-words ' + (unread ? 'font-semibold text-slate-800' : 'font-medium text-slate-600')}>
+          <span className={'text-sm leading-snug break-words min-w-0 ' + (unread ? 'font-semibold text-slate-800' : 'font-medium text-slate-600')}>
             {notification.title}
           </span>
           <PriorityBadge priority={notification.priority} />
@@ -110,12 +110,17 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
           )}
         </div>
         {notification.message && (
-          <p className={'text-xs leading-snug text-slate-500 mt-1 ' + (compact ? 'line-clamp-2' : 'line-clamp-2')}>
+          <p className={'text-xs leading-snug text-slate-500 mt-1 ' + (compact ? 'line-clamp-2' : 'line-clamp-2')} title={notification.message}>
             {notification.message}
           </p>
         )}
         {showRecipient && notification.recipientName && (
-          <p className="text-[11px] text-slate-500 mt-1 truncate">
+          <p
+            className="text-[11px] text-slate-500 mt-1 truncate"
+            title={'To ' + notification.recipientName
+              + (notification.recipientEmail ? ' · ' + notification.recipientEmail : '')
+              + (notification.recipientRole ? ' · ' + notification.recipientRole : '')}
+          >
             <span className="font-semibold text-slate-600">To {notification.recipientName}</span>
             {notification.recipientEmail ? ' · ' + notification.recipientEmail : ''}
             {notification.recipientRole ? ' · ' + notification.recipientRole : ''}
@@ -136,12 +141,12 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
         </p>
       </button>
 
-      <div className="shrink-0 flex items-center gap-0.5 mt-0.5">
+      <div className="shrink-0 flex items-center gap-0.5 mt-0.5 ml-auto">
         {!unread && onActivate && (
-          <span aria-hidden="true" className="w-2 h-2 rounded-full border border-slate-200 mr-1" title="Read" />
+          <span aria-hidden="true" className="hidden sm:block w-2 h-2 rounded-full border border-slate-200 mr-1" title="Read" />
         )}
         {unread && (
-          <span aria-hidden="true" className="w-2 h-2 rounded-full bg-primary mr-1" title="Unread" />
+          <span aria-hidden="true" className="hidden sm:block w-2 h-2 rounded-full bg-primary mr-1" title="Unread" />
         )}
         {onToggleRead && (
           <button
@@ -150,7 +155,7 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
             disabled={busy}
             aria-label={(unread ? 'Mark as read: ' : 'Mark as unread: ') + notification.title}
             title={unread ? 'Mark as read' : 'Mark as unread'}
-            className="p-2 rounded-lg text-slate-400 hover:text-primary hover:bg-slate-100 transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-primary disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             {unread ? <Check size={16} aria-hidden="true" /> : <Undo2 size={16} aria-hidden="true" />}
           </button>
@@ -162,7 +167,7 @@ export const NotificationRow: React.FC<NotificationRowProps> = ({
             disabled={busy}
             aria-label={'Delete notification: ' + notification.title}
             title="Delete"
-            className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
           >
             <Trash2 size={16} aria-hidden="true" />
           </button>

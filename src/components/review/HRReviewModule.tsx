@@ -335,15 +335,15 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2 min-w-0">
           <Settings size={20} className="text-primary" />
-          <div className="flex items-center gap-2"><h2 className="text-xl font-bold text-slate-900">HR Review Management</h2><HelpButton helpPointId="review.hr" size={16} /></div>
+          <div className="flex items-center gap-2 min-w-0"><h2 className="text-lg sm:text-xl font-bold text-slate-900">HR Review Management</h2><HelpButton helpPointId="review.hr" size={16} /></div>
         </div>
         {!readOnly && (
           <button
             onClick={openSettings}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-primary bg-primary-light/50 rounded-xl hover:bg-primary-light transition-colors"
+            className="inline-flex min-h-10 w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-primary-light/50 px-4 py-2.5 text-xs font-semibold whitespace-nowrap text-primary transition-colors hover:bg-primary-light"
           >
             <Sliders size={14} /> Review Settings
           </button>
@@ -352,7 +352,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
 
       {/* Stats Row */}
       {allReviews.length > 0 && (
-        <div className="grid grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3">
           {[
             { label: 'Total', value: stats.total, color: 'text-slate-900' },
             { label: 'Draft', value: stats.draft, color: 'text-slate-500' },
@@ -360,10 +360,10 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
             { label: 'Reviewed', value: stats.reviewed, color: 'text-orange-600' },
             { label: 'Completed', value: stats.completed, color: 'text-green-600' },
           ].map(s => (
-            <div key={s.label} className="bg-white border border-slate-100 rounded-xl p-3 text-center">
-              <p className={`text-lg font-bold ${s.color}`}>{s.value}</p>
-              <p className="text-[10px] text-slate-400 uppercase tracking-wider">{s.label}</p>
-            </div>
+              <div key={s.label} className="bg-white border border-slate-100 rounded-xl p-3 text-center min-w-0">
+                <p className={`text-lg font-bold ${s.color}`}>{s.value}</p>
+                <p className="text-[10px] leading-tight text-slate-400 uppercase tracking-wide break-words">{s.label}</p>
+              </div>
           ))}
         </div>
       )}
@@ -384,15 +384,15 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
         {showCycles && (
           <div className="px-5 pb-5 space-y-3">
             {cycles.map(cycle => (
-              <div key={cycle.id} className="flex items-center justify-between bg-slate-50 rounded-xl p-3">
-                <div>
-                  <p className="font-medium text-sm text-slate-900">{cycle.name}</p>
-                  <p className="text-xs text-slate-400">
+              <div key={cycle.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between bg-slate-50 rounded-xl p-3">
+                <div className="min-w-0">
+                  <p className="font-medium text-sm text-slate-900 break-words">{cycle.name}</p>
+                  <p className="text-xs text-slate-400 break-words">
                     {(cycle.startDate || '').split(/[ T]/)[0]} — {(cycle.endDate || '').split(/[ T]/)[0]}
                     {cycle.isActive && <span className="ml-2 text-green-700 font-semibold">Active</span>}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
                   <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
                     cycle.status === 'OPEN' ? 'bg-green-100 text-green-700' :
                     cycle.status === 'UPCOMING' ? 'bg-blue-100 text-blue-700' :
@@ -403,7 +403,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                     <>
                       <button
                         onClick={() => openEditCycle(cycle)}
-                        className="p-1.5 text-slate-400 hover:text-primary"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-primary"
                         aria-label={`Edit review cycle ${cycle.name}`}
                         title="Edit review cycle"
                       >
@@ -411,7 +411,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                       </button>
                       <button
                         onClick={() => handleDeleteCycle(cycle.id)}
-                        className="p-1.5 text-slate-400 hover:text-red-500"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-red-500"
                         aria-label={`Delete review cycle ${cycle.name}`}
                         title="Delete review cycle"
                       >
@@ -450,7 +450,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                   className="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <select
                     aria-label="Cycle type"
                     value={cycleForm.cycleType}
@@ -469,7 +469,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Period Start</label>
                     <input type="date" aria-label="Period start date" value={cycleForm.startDate} onChange={e => setCycleForm(f => ({ ...f, startDate: e.target.value }))}
@@ -482,7 +482,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-xs text-slate-500 mb-1 block">Review Opens</label>
                     <input type="date" aria-label="Review opens date" value={cycleForm.reviewStartDate} onChange={e => setCycleForm(f => ({ ...f, reviewStartDate: e.target.value }))}
@@ -520,16 +520,16 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
 
       {/* All Reviews List */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
             <BarChart3 size={16} className="text-primary" />
             <h3 className="font-semibold text-slate-900">All Reviews</h3>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {!readOnly && (
               <button
                 onClick={openCreateReview}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-primary rounded-lg hover:opacity-90 transition-colors"
+                className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-primary rounded-lg hover:opacity-90 transition-colors"
               >
                 <Plus size={14} /> Create Review
               </button>
@@ -538,7 +538,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
               aria-label="Filter reviews by status"
               value={filterStatus}
               onChange={e => setFilterStatus(e.target.value)}
-              className="text-xs border border-slate-200 rounded-lg px-2 py-1 focus:outline-none"
+              className="flex-1 sm:flex-none min-w-0 text-xs border border-slate-200 rounded-lg px-2 py-2 focus:outline-none"
             >
               <option value="ALL">All Status</option>
               <option value="DRAFT">Draft</option>
@@ -567,27 +567,27 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
               selectedReviewId === review.id ? 'border-primary/50 ring-2 ring-primary/10' : 'border-slate-100 hover:border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-semibold text-sm text-slate-900">{review.employeeName}</p>
-                <p className="text-xs text-slate-400">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="font-semibold text-sm text-slate-900 break-words">{review.employeeName}</p>
+                <p className="text-xs text-slate-400 break-words">
                   Manager: {review.managerName || 'None'} | Self Avg: {avgRating(review.selfRatings)}
                   {review.managerRatings.some(r => r.rating > 0) && ` | Mgr Avg: ${avgRating(review.managerRatings)}`}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1 self-start sm:flex-shrink-0 sm:gap-2">
                 {!readOnly && (
                   <>
                     <button
                       onClick={e => { e.stopPropagation(); openEditReview(review); }}
-                      className="p-1.5 text-slate-400 hover:text-primary transition-colors"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-primary transition-colors"
                       title="Edit review"
                     >
                       <Edit3 size={14} />
                     </button>
                     <button
                       onClick={e => { e.stopPropagation(); handleDeleteReview(review.id); }}
-                      className="p-1.5 text-slate-400 hover:text-red-500 transition-colors"
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-red-500 transition-colors"
                       title="Delete review"
                     >
                       <Trash2 size={14} />
@@ -607,7 +607,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 {review.selfRatings.some(r => r.rating > 0) && (
                   <div>
                     <h4 className="text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wider">Self-Assessment</h4>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {review.selfRatings.filter(r => r.rating > 0).map(r => {
                         const comp = resolveCompetency(r.competencyId);
                         return (
@@ -626,7 +626,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                 {review.managerRatings.some(r => r.rating > 0) && (
                   <div>
                     <h4 className="text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wider">Manager Assessment</h4>
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {review.managerRatings.filter(r => r.rating > 0).map(r => {
                         const comp = resolveCompetency(r.competencyId);
                         return (
@@ -693,7 +693,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                       <CheckCircle2 size={16} className="text-green-600" />
                       <h4 className="font-semibold text-sm text-green-800">Finalized</h4>
                     </div>
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <p className="text-xs text-green-600 font-medium">Overall Rating</p>
                         <p className="font-bold text-green-900">{review.hrOverallRating?.replace(/_/g, ' ') || 'N/A'}</p>
@@ -740,28 +740,28 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
 
       {/* ─── Review Settings Modal ──────────────────────────────── */}
       {showSettings && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={settingsDialog.ref} {...settingsDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="p-6 bg-primary text-white flex justify-between items-center flex-shrink-0">
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={settingsDialog.ref} {...settingsDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl max-h-[calc(100dvh-2rem)] flex flex-col">
+            <div className="p-4 sm:p-6 bg-primary text-white flex justify-between items-center gap-3 flex-shrink-0">
               <div className="flex items-center gap-3">
                 <Sliders size={20} />
                 <h2 id={settingsDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Review Settings</h2>
               </div>
-              <button onClick={() => setShowSettings(false)} className="hover:bg-white/10 p-2 rounded-lg" aria-label="Close review settings" title="Close">
-                <X size={24} />
+              <button onClick={() => setShowSettings(false)} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg" aria-label="Close review settings" title="Close">
+                <X size={22} />
               </button>
             </div>
 
-            <div className="p-6 space-y-6 overflow-y-auto flex-1">
+            <div className="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1">
               {/* Competencies Section */}
               <div>
                 <h4 className="font-semibold text-sm text-slate-900 mb-3">Competencies ({editConfig.competencies.length})</h4>
                 <div className="space-y-2">
                   {editConfig.competencies.map((comp, idx) => (
-                    <div key={comp.id} className="flex items-center justify-between bg-slate-50 rounded-xl p-3">
-                      <div>
-                        <p className="font-medium text-sm text-slate-900">{comp.name}</p>
-                        <p className="text-[10px] text-slate-400">
+                    <div key={comp.id} className="flex items-center justify-between gap-2 bg-slate-50 rounded-xl p-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm text-slate-900 break-words">{comp.name}</p>
+                        <p className="text-[10px] text-slate-400 break-words">
                           {comp.description
                             ? comp.description.slice(0, 80) + (comp.description.length > 80 ? '...' : '')
                             : 'No description added'}
@@ -770,7 +770,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                       <div className="flex gap-1">
                         <button
                           onClick={() => openCompetencyForm(idx)}
-                          className="p-1.5 text-slate-400 hover:text-primary"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-primary"
                           aria-label={`Edit competency ${comp.name}`}
                           title="Edit competency"
                         >
@@ -778,7 +778,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                         </button>
                         <button
                           onClick={() => deleteCompetency(idx)}
-                          className="p-1.5 text-slate-400 hover:text-red-500"
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-red-500"
                           aria-label={`Delete competency ${comp.name}`}
                           title="Delete competency"
                         >
@@ -852,7 +852,7 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
                       <input className="flex-1 text-sm border border-slate-200 rounded-lg px-3 py-1.5" aria-label="Overall rating label" value={rating.label} onChange={e => updateOverallRating(idx, 'label', e.target.value)} placeholder="Label" />
                       <button
                         onClick={() => deleteOverallRating(idx)}
-                        className="p-1.5 text-slate-400 hover:text-red-500"
+                        className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 hover:text-red-500"
                         aria-label={`Delete overall rating ${rating.label}`}
                         title="Delete rating option"
                       >
@@ -870,12 +870,12 @@ const HRReviewModule: React.FC<Props> = ({ user, cycles, allReviews, employees =
               </div>
             </div>
 
-            <div className="p-6 border-t border-slate-100 flex justify-end gap-3 flex-shrink-0">
+            <div className="p-4 sm:p-6 border-t border-slate-100 flex flex-col sm:flex-row sm:justify-end gap-2 sm:gap-3 flex-shrink-0">
               <button onClick={() => setShowSettings(false)} className="px-5 py-2.5 text-sm text-slate-600 hover:text-slate-900">Cancel</button>
               <button
                 onClick={handleSaveSettings}
                 disabled={isProcessing}
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
                 Save Settings

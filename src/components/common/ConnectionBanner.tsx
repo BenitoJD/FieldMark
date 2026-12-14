@@ -35,20 +35,22 @@ export const ConnectionBanner: React.FC = () => {
   if (!visible) return null;
 
   return (
-    <div
-      role="status"
-      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[130] w-[calc(100%-2rem)] max-w-lg px-4 py-3 bg-rose-600 text-white text-sm font-medium rounded-xl shadow-lg flex items-start gap-3"
-    >
-      <AlertTriangle size={18} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
-      <span className="flex-1">{message}</span>
-      <button
-        type="button"
-        onClick={() => setVisible(false)}
-        aria-label="Dismiss connection warning"
-        className="flex-shrink-0 p-0.5 rounded hover:bg-white/20 transition-colors"
+    <div className="pointer-events-none fixed inset-x-0 top-[4.5rem] z-[130] flex justify-center px-4 lg:top-[5.5rem]">
+      <div
+        role="status"
+        className="pointer-events-auto flex w-full max-w-lg items-start gap-3 rounded-xl bg-rose-600 px-4 py-3 text-sm font-medium text-white shadow-lg animate-in slide-in-from-top-2"
       >
-        <X size={16} aria-hidden="true" />
-      </button>
+        <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+        <span className="min-w-0 flex-1 break-words leading-relaxed">{message}</span>
+        <button
+          type="button"
+          onClick={() => setVisible(false)}
+          aria-label="Dismiss connection warning"
+          className="-my-1 -mr-2 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-white/90 transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 };

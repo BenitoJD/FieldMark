@@ -656,7 +656,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
   if (!canViewReports) {
     return (
-      <div className="max-w-2xl mx-auto mt-16 bg-white rounded-2xl border border-slate-100 shadow-sm p-12 text-center space-y-4">
+      <div className="mx-auto mt-10 max-w-2xl space-y-4 rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-sm sm:mt-16 sm:p-10">
         <AlertCircle size={48} className="mx-auto text-amber-400" />
         <h1 className="text-2xl font-bold text-slate-900">Reports are restricted</h1>
         <p className="text-sm text-slate-500">
@@ -681,13 +681,13 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         <div className="xl:col-span-2 space-y-8">
 
           {/* ===== SHARED FILTERS ===== */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 md:p-12 space-y-8">
+          <div className="space-y-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 lg:p-8">
             {/* Period Presets */}
             <div className="space-y-4">
               <div className="flex items-center justify-between px-1">
                 <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">Period</p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
                 {[
                   { key: 'THIS_WEEK', label: 'This Week', icon: CalendarDays },
                   { key: 'THIS_MONTH', label: 'This Month', icon: Calendar },
@@ -695,24 +695,24 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                   { key: 'LAST_MONTH', label: 'Last Month', icon: Calendar },
                   { key: 'LAST_YEAR', label: 'Last Year', icon: TrendingUp },
                 ].map(p => (
-                  <button key={p.key} onClick={() => handlePresetClick(p.key)}
-                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-semibold uppercase tracking-wider transition-all border ${
+                  <button key={p.key} onClick={() => handlePresetClick(p.key)} aria-pressed={periodPreset === p.key}
+                    className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 py-2.5 text-[10px] font-semibold uppercase tracking-wider transition-all ${
                       periodPreset === p.key ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-slate-50 text-slate-500 border-slate-100 hover:border-indigo-200 hover:text-indigo-600'
                     }`}>
-                    <p.icon size={14} />{p.label}
+                    <p.icon size={14} className="flex-shrink-0" /><span className="truncate">{p.label}</span>
                   </button>
                 ))}
-                <button onClick={() => handlePresetClick('CUSTOM')}
-                  className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-[10px] font-semibold uppercase tracking-wider transition-all border ${
+                <button onClick={() => handlePresetClick('CUSTOM')} aria-pressed={periodPreset === 'CUSTOM'}
+                  className={`flex min-h-10 items-center justify-center gap-2 rounded-xl border px-2 py-2.5 text-[10px] font-semibold uppercase tracking-wider transition-all ${
                     periodPreset === 'CUSTOM' ? 'bg-indigo-600 text-white border-indigo-600 shadow-md' : 'bg-slate-50 text-slate-500 border-slate-100 hover:border-indigo-200 hover:text-indigo-600'
                   }`}>
-                  <CalendarDays size={14} />Custom
+                  <CalendarDays size={14} className="flex-shrink-0" /><span className="truncate">Custom</span>
                 </button>
               </div>
               {periodPreset === 'CUSTOM' && (
-                <div className="flex gap-2 pt-2">
-                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-start-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">From</label><input id="reports-start-date" type="date" aria-label="Report period start date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={startDate} onChange={handleDateChange(setStartDate)} /></div>
-                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-end-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">To</label><input id="reports-end-date" type="date" aria-label="Report period end date" className="w-full min-w-0 px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-[10px] font-bold outline-none" value={endDate} onChange={handleDateChange(setEndDate)} /></div>
+                <div className="grid grid-cols-1 gap-2 pt-2 sm:grid-cols-2">
+                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-start-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">From</label><input id="reports-start-date" type="date" aria-label="Report period start date" className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs font-bold outline-none focus:ring-4 focus:ring-primary-light" value={startDate} onChange={handleDateChange(setStartDate)} /></div>
+                  <div className="flex-1 min-w-0 space-y-1"><label htmlFor="reports-end-date" className="text-[8px] font-semibold text-slate-400 uppercase tracking-[0.2em] px-1">To</label><input id="reports-end-date" type="date" aria-label="Report period end date" className="w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-xs font-bold outline-none focus:ring-4 focus:ring-primary-light" value={endDate} onChange={handleDateChange(setEndDate)} /></div>
                 </div>
               )}
               {hasInvalidRange && (
@@ -725,20 +725,20 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
             {/* Department Filter */}
             <div className="space-y-4">
-              <div className="flex items-center justify-between px-1">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
                 <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">Departments ({selectedDepts.length}/{dbDepartments.length})</p>
-                <div className="flex gap-2">
-                  <button onClick={() => setSelectedDepts(dbDepartments)} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-indigo-600 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
-                  <button onClick={() => setSelectedDepts([])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-rose-500 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
+                <div className="flex items-center gap-1">
+                  <button onClick={() => setSelectedDepts(dbDepartments)} className="inline-flex min-h-10 items-center whitespace-nowrap rounded px-2 text-[10px] font-semibold uppercase text-indigo-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
+                  <button onClick={() => setSelectedDepts([])} className="inline-flex min-h-10 items-center whitespace-nowrap rounded px-2 text-[10px] font-semibold uppercase text-rose-500 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
                 </div>
               </div>
-              <div className="max-h-60 overflow-y-auto no-scrollbar grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-1 border border-slate-50 rounded-3xl py-4 bg-slate-50/30">
+              <div className="grid grid-cols-1 gap-2 overflow-y-auto rounded-2xl border border-slate-50 bg-slate-50/30 p-3 min-[380px]:max-h-72 min-[380px]:grid-cols-2 lg:grid-cols-3 [scrollbar-width:thin]">
                 {dbDepartments.map(dept => {
                   const isSelected = selectedDepts.includes(dept);
                   return (
-                    <button key={dept} onClick={() => toggleDept(dept)} className={`flex items-center gap-3 p-3.5 rounded-2xl border transition-all text-left ${isSelected ? 'bg-white border-primary/30 shadow-sm' : 'bg-transparent border-transparent opacity-60'}`}>
-                      <div className={`p-1 rounded-md ${isSelected ? 'bg-primary text-white' : 'bg-slate-200 text-slate-400'}`}>{isSelected ? <CheckSquare size={14} /> : <Square size={14} />}</div>
-                      <span className={`text-[11px] font-bold truncate ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>{dept}</span>
+                    <button key={dept} onClick={() => toggleDept(dept)} className={`flex min-w-0 items-center gap-2.5 rounded-xl border p-3 text-left transition-all ${isSelected ? 'bg-white border-primary/30 shadow-sm' : 'bg-transparent border-transparent opacity-60'}`}>
+                      <div className={`flex-shrink-0 rounded-md p-1 ${isSelected ? 'bg-primary text-white' : 'bg-slate-200 text-slate-400'}`}>{isSelected ? <CheckSquare size={14} /> : <Square size={14} />}</div>
+                      <span className={`min-w-0 break-words text-[11px] font-bold leading-snug ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>{dept}</span>
                     </button>
                   );
                 })}
@@ -756,12 +756,12 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
           </div>
 
           {/* ===== SECTION 1: EMPLOYEE SUMMARY ===== */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 md:p-12 space-y-6">
+          <div className="space-y-5 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 lg:p-8">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-indigo-100 rounded-xl"><PieChart size={20} className="text-indigo-600" /></div>
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Employee Summary Report</h2>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wider">Per-employee attendance breakdown</p>
+              <div className="flex-shrink-0 rounded-xl bg-indigo-100 p-2.5"><PieChart size={20} className="text-indigo-600" /></div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold leading-tight text-slate-900 sm:text-lg">Employee Summary Report</h2>
+                <p className="text-[10px] uppercase leading-snug tracking-wider text-slate-400">Per-employee attendance breakdown</p>
               </div>
             </div>
 
@@ -773,7 +773,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                 <p className="text-xs text-slate-400 mt-1">Try adjusting the date range or department filters.</p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
                 {[
                   { label: 'Employees', value: employeeSummaries.length, color: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: Users },
                   { label: 'Total Present', value: employeeSummaries.reduce((s: any, e: any) => s + e.presentDays, 0), color: 'bg-emerald-50 text-emerald-700 border-emerald-100', icon: CheckCircle2 },
@@ -782,10 +782,10 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                   { label: 'Total Leave', value: employeeSummaries.reduce((s: any, e: any) => s + e.leaveDays, 0), color: 'bg-blue-50 text-blue-700 border-blue-100', icon: FileText },
                   { label: 'Avg. Att.', value: employeeSummaries.length > 0 ? `${Math.round(employeeSummaries.reduce((s: any, e: any) => s + e.attendancePercentage, 0) / employeeSummaries.length)}%` : '—', color: 'bg-slate-100 text-slate-700 border-slate-200', icon: PieChart },
                 ].map((stat: any) => (
-                  <div key={stat.label} className={`${stat.color} rounded-2xl p-4 border text-center`}>
-                    <stat.icon size={18} className="mx-auto mb-1.5 opacity-60" />
-                    <p className="text-2xl font-bold">{stat.value}</p>
-                    <p className="text-[8px] font-semibold uppercase tracking-wider mt-0.5">{stat.label}</p>
+                  <div key={stat.label} className={`${stat.color} rounded-xl border p-3 text-center sm:rounded-2xl sm:p-4`}>
+                    <stat.icon size={17} className="mx-auto mb-1 opacity-60" />
+                    <p className="text-xl font-bold leading-tight sm:text-2xl">{stat.value}</p>
+                    <p className="mt-0.5 text-[8px] font-semibold uppercase leading-tight tracking-wider">{stat.label}</p>
                   </div>
                 ))}
               </div>
@@ -795,8 +795,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             </p>
 
             {/* Summary Export Buttons */}
-            <div className="pt-4 border-t border-slate-50 space-y-3">
-              <div className="flex gap-3">
+            <div className="space-y-3 border-t border-slate-50 pt-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button onClick={downloadSummaryCSV} disabled={isGenerating || hasInvalidRange || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Summary</button>
                 <button onClick={downloadSummaryPDF} disabled={isGeneratingPDF || hasInvalidRange || employeeSummaries.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-slate-900 text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-slate-800 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Summary</button>
               </div>
@@ -804,29 +804,29 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
           </div>
 
           {/* ===== SECTION 2: DETAIL RECORDS ===== */}
-          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 md:p-12 space-y-8">
+          <div className="space-y-6 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:p-6 lg:p-8">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-slate-100 rounded-xl"><FileText size={20} className="text-slate-700" /></div>
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Detail Records Report</h2>
-                <p className="text-[10px] text-slate-400 uppercase tracking-wider">Individual attendance & leave records</p>
+              <div className="flex-shrink-0 rounded-xl bg-slate-100 p-2.5"><FileText size={20} className="text-slate-700" /></div>
+              <div className="min-w-0">
+                <h2 className="text-base font-bold leading-tight text-slate-900 sm:text-lg">Detail Records Report</h2>
+                <p className="text-[10px] uppercase leading-snug tracking-wider text-slate-400">Individual attendance & leave records</p>
               </div>
             </div>
 
             {/* Report Type */}
             <div className="space-y-3">
               <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">Report Type</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
                 {['ATTENDANCE', 'ABSENT', 'LATE', 'LEAVE'].map((id) => (
                   <button
                     key={id}
                     onClick={() => setReportType(id)}
                     aria-pressed={reportType === id}
                     title={id}
-                    className={`flex min-w-0 items-center justify-center gap-2 whitespace-nowrap px-3 py-3.5 rounded-xl border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 ${reportType === id ? 'bg-primary text-white border-primary shadow-lg' : 'bg-white border-slate-100 hover:bg-slate-50'}`}
+                    className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 py-3 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:gap-2 ${reportType === id ? 'bg-primary text-white border-primary shadow-lg' : 'bg-white border-slate-100 hover:bg-slate-50'}`}
                   >
-                    <div className={`p-1.5 rounded-lg flex-shrink-0 ${reportType === id ? 'bg-white/20' : 'bg-indigo-500 text-white'}`}><FileText size={14} /></div>
-                    <span className="font-semibold text-[10px] uppercase tracking-tight truncate">{id}</span>
+                    <div className={`flex-shrink-0 rounded-lg p-1 ${reportType === id ? 'bg-white/20' : 'bg-indigo-500 text-white'}`}><FileText size={13} /></div>
+                    <span className="whitespace-nowrap text-[9px] font-semibold uppercase tracking-tight sm:text-[10px]">{id}</span>
                   </button>
                 ))}
               </div>
@@ -834,10 +834,10 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
 
             {/* Configure Columns (collapsible) */}
             <details className="group">
-              <summary className="flex items-center gap-2 cursor-pointer text-[10px] font-semibold uppercase text-slate-400 tracking-widest hover:text-slate-600 transition-colors">
-                <Settings2 size={14} />
-                Configure Export Columns ({Object.values(enabledColumns).filter(Boolean).length} active)
-                <span className="ml-auto text-[9px] text-slate-300 group-open:hidden">Click to expand</span>
+              <summary className="flex cursor-pointer items-start gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400 transition-colors hover:text-slate-600">
+                <Settings2 size={14} className="mt-0.5 flex-shrink-0" />
+                <span className="min-w-0 flex-1 leading-snug">Configure Export Columns ({Object.values(enabledColumns).filter(Boolean).length} active)</span>
+                <span className="mt-0.5 hidden flex-shrink-0 text-[9px] text-slate-300 group-open:hidden sm:inline">Click to expand</span>
               </summary>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-50">
                 {columnOptions.map((col) => (
@@ -853,8 +853,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
             </details>
 
             {/* Detail Export Buttons */}
-            <div className="pt-4 border-t border-slate-50 space-y-3">
-              <div className="flex gap-3">
+            <div className="space-y-3 border-t border-slate-50 pt-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <button onClick={downloadCSV} disabled={isGenerating || hasInvalidRange || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-primary text-white rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-xl hover:bg-primary-hover transition-all active:scale-95 disabled:opacity-50">{isGenerating ? <RefreshCw className="animate-spin" size={16} /> : <FileSpreadsheet size={16} />} CSV Export</button>
                 <button onClick={downloadPDF} disabled={isGeneratingPDF || hasInvalidRange || reportData.length === 0} className="flex-1 flex items-center justify-center gap-3 py-4 bg-white text-slate-900 border border-slate-200 rounded-xl font-semibold text-[10px] uppercase tracking-[0.2em] shadow-md hover:bg-slate-50 transition-all active:scale-95 disabled:opacity-50">{isGeneratingPDF ? <RefreshCw className="animate-spin" size={16} /> : <FileDown size={16} />} PDF Export</button>
               </div>
@@ -864,7 +864,7 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
         </div>
 
         {/* ===== LIVE PREVIEW SIDEBAR (always summary) ===== */}
-        <div className="report-preview-dark bg-[#0f172a] rounded-2xl p-8 text-white shadow-xl space-y-8 flex flex-col sticky top-24 h-fit animate-in zoom-in duration-700">
+        <div className="report-preview-dark flex h-fit flex-col space-y-6 rounded-2xl bg-[#0f172a] p-5 text-white shadow-xl animate-in zoom-in duration-700 sm:space-y-8 sm:p-8 xl:sticky xl:top-24">
            <div className="flex-1 space-y-8">
              <div className="flex items-center justify-between"><h3 className="text-xl font-semibold flex items-center gap-3"><Search className="text-indigo-400" /> Live Preview</h3><div className="p-2 bg-white/10 rounded-xl"><RefreshCw size={16} className="text-slate-400" /></div></div>
              {hasInvalidRange && (
@@ -874,8 +874,8 @@ const Reports: React.FC<ReportsProps> = ({ user }) => {
                </div>
              )}
              {!hasInvalidRange && (
-               <div className="p-8 bg-white/5 rounded-xl border border-white/10 text-center space-y-6">
-                 <div><p className="text-[9px] font-semibold text-slate-400 uppercase tracking-[0.2em] mb-1">Employees</p><p className="text-6xl font-semibold text-white">{employeeSummaries.length}</p></div>
+               <div className="space-y-5 rounded-xl border border-white/10 bg-white/5 p-5 text-center sm:space-y-6 sm:p-8">
+                 <div><p className="mb-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-slate-400">Employees</p><p className="text-5xl font-semibold text-white sm:text-6xl">{employeeSummaries.length}</p></div>
                  <div className="grid grid-cols-2 gap-2">
                    {[
                      { label: 'Present', count: employeeSummaries.reduce((s, e) => s + e.presentDays, 0), color: 'text-emerald-400' },

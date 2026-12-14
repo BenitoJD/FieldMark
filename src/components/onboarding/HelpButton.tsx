@@ -114,12 +114,19 @@ const HelpButton: React.FC<HelpButtonProps> = ({ helpPointId, className = '', si
     default: 'text-primary/60 hover:text-primary hover:bg-primary-light shadow-sm border border-primary/10 hover:border-primary/30',
     // opacity-0 until hover is kept, but keyboard focus must reveal it too —
     // a control that is invisible while focused is unusable with a keyboard.
-    sidebar: 'text-slate-300 hover:text-primary hover:bg-primary-light/50 opacity-0 group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 transition-all duration-300',
+    // Touch devices (the drawer/tablet navigation below `lg`) never hover, so
+    // there the control stays visible instead of being undiscoverable.
+    sidebar: 'text-slate-300 hover:text-primary hover:bg-primary-light/50 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100 transition-all duration-300',
     inline: 'text-primary/50 hover:text-primary hover:bg-primary-light',
   };
 
-  // WCAG 2.5.8: keep the visual "?" icon size but guarantee a >=24x24 hit area.
-  const dimension = Math.max(size + 8, 24);
+  // The icon keeps its compact visual size (dense sidebars and table headers
+  // cannot take a 40px box), but every variant gets a >=40x40 hit area via an
+  // absolutely positioned overlay — WCAG 2.5.8 / the 40px touch-target rule.
+  const visualSize = variant === 'default'
+    ? Math.max(size + 16, 40)
+    : Math.max(size + 18, 32);
+  const showOverlay = variant !== 'default';
 
   return (
     <button
@@ -127,10 +134,13 @@ const HelpButton: React.FC<HelpButtonProps> = ({ helpPointId, className = '', si
       onClick={handleClick}
       title="View Guide"
       aria-label="View guide"
-      className={`inline-flex items-center justify-center rounded-full transition-all duration-200 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${variantStyles[variant]} ${className}`}
-      style={{ width: dimension, height: dimension }}
+      className={`relative inline-flex items-center justify-center rounded-full transition-all duration-200 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${variantStyles[variant]} ${className}`}
+      style={{ width: visualSize, height: visualSize }}
     >
       <HelpCircle size={size} aria-hidden="true" />
+      {showOverlay && (
+        <span aria-hidden="true" className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2" />
+      )}
     </button>
   );
 };

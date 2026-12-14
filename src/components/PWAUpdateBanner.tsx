@@ -150,65 +150,75 @@ export const PWAUpdateBanner: React.FC = () => {
     <Download size={20} className="text-primary" />
   );
 
+  const showPrimary =
+    view.action !== 'none' &&
+    view.action !== 'progress' &&
+    view.action !== 'installing' &&
+    Boolean(view.actionLabel);
+  const showOk = view.action === 'none' && !view.mandatory;
+  const showClose = !view.mandatory && view.action !== 'progress' && view.action !== 'installing';
+
   return (
     <div
       role="status"
       aria-live="polite"
       data-testid="app-update-banner"
-      className="fixed bottom-20 md:bottom-6 left-4 right-4 md:left-auto md:right-6 md:w-96 z-[100] animate-in slide-in-from-bottom-4"
+      className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-3 right-3 z-[100] animate-in slide-in-from-bottom-4 sm:left-4 sm:right-4 md:left-auto md:right-6 md:w-96 lg:bottom-6"
     >
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xl p-4 flex items-center gap-4">
-        <div className="p-2.5 bg-primary/10 rounded-xl flex-shrink-0">{icon}</div>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-bold text-slate-800 tracking-tight">{view.title}</p>
-          <p className="text-[10px] text-slate-500 mt-0.5">{view.detail}</p>
-          {view.action === 'progress' && (
-            <div
-              className="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={native.progress}
-            >
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xl">
+        <div className="flex items-start gap-3">
+          <div className="flex-shrink-0 rounded-xl bg-primary/10 p-2.5">{icon}</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold leading-snug tracking-tight text-slate-800">{view.title}</p>
+            <p className="mt-1 break-words text-xs leading-relaxed text-slate-500">{view.detail}</p>
+            {view.action === 'progress' && (
               <div
-                className="h-full bg-primary transition-all duration-300"
-                style={{ width: `${native.progress}%` }}
-              />
-            </div>
-          )}
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {view.action !== 'none' &&
-            view.action !== 'progress' &&
-            view.action !== 'installing' &&
-            view.actionLabel && (
-            <button
-              onClick={onAction}
-              disabled={web.isUpdating}
-              className="px-3 py-1.5 bg-primary text-white rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-primary-hover transition-colors disabled:opacity-60"
-            >
-              {view.actionLabel}
-            </button>
-          )}
-          {view.action === 'none' && !view.mandatory && (
+                className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={native.progress}
+              >
+                <div
+                  className="h-full bg-primary transition-all duration-300"
+                  style={{ width: `${native.progress}%` }}
+                />
+              </div>
+            )}
+          </div>
+          {showClose && (
             <button
               onClick={() => setDismissed(true)}
-              className="px-3 py-1.5 text-slate-500 rounded-lg text-[10px] font-bold uppercase tracking-wider hover:bg-slate-100 transition-colors"
-            >
-              OK
-            </button>
-          )}
-          {!view.mandatory && view.action !== 'progress' && view.action !== 'installing' && (
-            <button
-              onClick={() => setDismissed(true)}
-              className="p-1.5 text-slate-400 hover:text-slate-600 transition-colors"
+              className="-mr-1 -mt-1 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               title="Dismiss"
               aria-label="Dismiss update notice"
             >
-              <X size={14} />
+              <X size={16} aria-hidden="true" />
             </button>
           )}
         </div>
+
+        {(showPrimary || showOk) && (
+          <div className="mt-3 flex items-center justify-end gap-2">
+            {showOk && (
+              <button
+                onClick={() => setDismissed(true)}
+                className="min-h-10 flex-1 rounded-lg px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-none"
+              >
+                OK
+              </button>
+            )}
+            {showPrimary && (
+              <button
+                onClick={onAction}
+                disabled={web.isUpdating}
+                className="min-h-10 flex-1 rounded-lg bg-primary px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-60 sm:flex-none"
+              >
+                {view.actionLabel}
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

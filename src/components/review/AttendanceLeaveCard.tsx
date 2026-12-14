@@ -9,8 +9,8 @@ interface Props {
 }
 
 const StatItem: React.FC<{ label: string; value: number | string; color?: string }> = ({ label, value, color = 'text-slate-900' }) => (
-  <div className="text-center">
-    <p className={`text-lg font-bold ${color}`}>{value}</p>
+  <div className="text-center min-w-0">
+    <p className={`text-base sm:text-lg font-bold ${color}`}>{value}</p>
     <p className="text-[10px] text-slate-400 uppercase tracking-wider">{label}</p>
   </div>
 );
@@ -38,7 +38,7 @@ const AttendanceLeaveCard: React.FC<Props> = ({ attendance, leave }) => {
   return (
     <div className="space-y-4">
       {/* Attendance Summary */}
-      <div className="bg-white border border-slate-100 rounded-2xl p-5">
+      <div className="bg-white border border-slate-100 rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-4">
           <Clock size={16} className="text-primary" />
           <h4 className="font-semibold text-slate-900 text-sm">Attendance Summary</h4>
@@ -46,7 +46,7 @@ const AttendanceLeaveCard: React.FC<Props> = ({ attendance, leave }) => {
             {attendance.attendancePercentage}%
           </span>
         </div>
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 sm:gap-2">
           <StatItem label="Working Days" value={attendance.totalWorkingDays} />
           <StatItem label="Present" value={attendance.presentDays} color="text-green-600" />
           <StatItem label="Late" value={attendance.lateDays} color="text-orange-600" />
@@ -56,7 +56,7 @@ const AttendanceLeaveCard: React.FC<Props> = ({ attendance, leave }) => {
       </div>
 
       {/* Leave Summary */}
-      <div className="bg-white border border-slate-100 rounded-2xl p-5">
+      <div className="bg-white border border-slate-100 rounded-2xl p-4 sm:p-5">
         <div className="flex items-center gap-2 mb-4">
           <CalendarOff size={16} className="text-primary" />
           <h4 className="font-semibold text-slate-900 text-sm">Leave Summary</h4>
@@ -64,7 +64,7 @@ const AttendanceLeaveCard: React.FC<Props> = ({ attendance, leave }) => {
             {leave.totalLeaveDays} days
           </span>
         </div>
-        <div className={`grid gap-2`} style={{ gridTemplateColumns: `repeat(${Math.min(leaveEntries.length || 1, 5)}, 1fr)` }}>
+        <div className="grid grid-cols-3 sm:grid-cols-5 gap-3 sm:gap-2">
           {leaveEntries.map(entry => (
             <StatItem key={entry.label} label={entry.label} value={entry.value} color={entry.color} />
           ))}

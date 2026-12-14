@@ -29,6 +29,40 @@ interface OrganizationProps {
   initialTab?: string;
 }
 
+/**
+ * One labelled group of tabs.
+ *
+ * Below sm the tabs wrap into rows so every section is visible and nothing is
+ * clipped mid-word (4 tabs → 2×2, 5 tabs → 3+2 where the labels fit, otherwise
+ * 2+2+1). From sm upwards they share a single row.
+ */
+const OrgTabRow: React.FC<{
+  label: string;
+  tabs: OrgTab[];
+  activeTab: OrgTab;
+  onSelect: (tab: OrgTab) => void;
+  gridClassName?: string;
+}> = ({ label, tabs, activeTab, onSelect, gridClassName = '' }) => (
+  <div>
+    <p className="mb-1 px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider sm:text-xs">{label}</p>
+    <div className={`grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 sm:flex sm:gap-1.5 ${gridClassName}`}>
+      {tabs.map(tab => (
+        <button
+          key={tab}
+          type="button"
+          onClick={() => onSelect(tab)}
+          aria-pressed={activeTab === tab}
+          className={`inline-flex min-h-11 min-w-0 items-center justify-center whitespace-nowrap rounded-lg px-2 py-2 text-[10px] font-semibold uppercase tracking-widest transition-all sm:min-w-max sm:flex-1 sm:px-3 sm:text-[10px] md:text-xs ${
+            activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          {tab.replace('_', ' ')}
+        </button>
+      ))}
+    </div>
+  </div>
+);
+
 const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
   const {
       departments, designations, holidays, teams, employees, leavePolicy, config, workflows, shiftOverrides, notificationConfig,
@@ -227,54 +261,32 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
   if (isLoading) return <div className="flex flex-col items-center justify-center h-64 text-slate-400"><Loader2 className="w-8 h-8 text-primary animate-spin mb-4" /><p className="text-xs font-semibold uppercase tracking-widest">Initialising Organization Data...</p></div>;
 
   return (
-    <div className="space-y-6 md:space-y-8 animate-in fade-in duration-500 overflow-x-hidden">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <div>
-            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Organization & Setup</h1>
-            <p className="text-sm text-slate-500 font-medium">Core structural and policy configurations</p>
+    <div className="space-y-5 md:space-y-6 animate-in fade-in duration-500">
+      <header className="min-w-0">
+        <div className="flex items-start gap-2">
+          <div className="min-w-0">
+            <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight leading-tight">Organization & Setup</h1>
+            <p className="mt-1 text-sm text-slate-500 font-medium">Core structural and policy configurations</p>
           </div>
-          <HelpButton helpPointId={`org.${activeTab.toLowerCase()}`} />
+          {/* One help entry point for the page; it follows the active tab. */}
+          <HelpButton helpPointId={`org.${activeTab.toLowerCase()}`} className="mt-1" />
         </div>
       </header>
 
-      <div className="space-y-2">
-        {/* Row 1 — Structure & Teams */}
-        <div>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Structure</p>
-          <div className="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
-            {(['STRUCTURE', 'TEAMS', 'PLACEMENT', 'SHIFTS'] as OrgTab[]).map(tab => (
-              <div key={tab} className="relative flex-1 min-w-[90px] flex">
-                <button onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className={`w-full py-3 px-2 pr-8 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                  {tab.replace('_', ' ')}
-                </button>
-                {activeTab === tab && (
-                  <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
-                    <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-        {/* Row 2 — Policies & Config */}
-        <div>
-          <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 px-1">Policies</p>
-          <div className="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-scrollbar">
-            {(['WORKFLOW', 'LEAVES', 'HOLIDAYS', 'NOTIFICATIONS', 'SYSTEM'] as OrgTab[]).map(tab => (
-              <div key={tab} className="relative flex-1 min-w-[100px] flex">
-                <button onClick={() => setActiveTab(tab)} aria-pressed={activeTab === tab} className={`w-full py-3 px-2 pr-8 rounded-lg text-[10px] md:text-xs font-semibold uppercase tracking-widest transition-all whitespace-nowrap flex items-center justify-center ${activeTab === tab ? 'bg-white text-primary shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>
-                  {tab.replace('_', ' ')}
-                </button>
-                {activeTab === tab && (
-                  <span className="absolute right-1.5 top-1/2 -translate-y-1/2">
-                    <HelpButton helpPointId={`org.${tab.toLowerCase()}`} size={12} variant="inline" />
-                  </span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
+      <div className="space-y-3">
+        <OrgTabRow
+          label="Organization"
+          tabs={['STRUCTURE', 'TEAMS', 'PLACEMENT', 'SHIFTS']}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+        />
+        <OrgTabRow
+          label="Policy & system"
+          tabs={['WORKFLOW', 'LEAVES', 'HOLIDAYS', 'NOTIFICATIONS', 'SYSTEM']}
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          gridClassName="min-[390px]:grid-cols-3"
+        />
       </div>
 
       <div className="animate-in fade-in duration-300 w-full pb-20">
@@ -354,13 +366,13 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
 
       {/* Shared Modal Logic */}
       {showModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={dialog.ref} {...dialog.dialogProps} className={`bg-white rounded-xl w-full shadow-2xl overflow-hidden animate-in zoom-in ${modalType === 'TEAM' || modalType === 'LOCATION' || modalType === 'OVERRIDE' || modalType === 'SHIFT' || modalType === 'SHIFT_OVERRIDE' ? 'max-w-xl' : 'max-w-md'}`}>
-            <div className="bg-primary p-6 flex justify-between items-center text-white">
-               <h2 id={dialog.titleId} className="text-sm font-semibold uppercase tracking-widest">{modalType} Configuration</h2>
-               <button onClick={() => setShowModal(false)} aria-label="Close configuration dialog" title="Close"><X size={24} /></button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-3 sm:p-4">
+          <div ref={dialog.ref} {...dialog.dialogProps} className={`flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-hidden rounded-2xl bg-white shadow-2xl animate-in zoom-in ${modalType === 'TEAM' || modalType === 'LOCATION' || modalType === 'OVERRIDE' || modalType === 'SHIFT' || modalType === 'SHIFT_OVERRIDE' ? 'max-w-xl' : 'max-w-md'}`}>
+            <div className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-3 text-white sm:px-6 sm:py-4">
+               <h2 id={dialog.titleId} className="min-w-0 break-words text-xs font-semibold uppercase tracking-widest sm:text-sm">{modalType.replace('_', ' ')} Configuration</h2>
+               <button onClick={() => setShowModal(false)} aria-label="Close configuration dialog" title="Close" className="-mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-white/10"><X size={20} /></button>
             </div>
-            <form onSubmit={handleModalSubmit} className="p-6 md:p-8 space-y-6 max-h-[85vh] overflow-y-auto no-scrollbar">
+            <form onSubmit={handleModalSubmit} className="min-h-0 flex-1 space-y-5 overflow-y-auto no-scrollbar p-4 sm:p-6 md:p-8">
               
               {(modalType === 'DEPT' || modalType === 'DESIG') && (
                 <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Entry Name</label><input autoFocus required aria-label="Entry name" className="w-full px-5 py-3.5 bg-slate-50 border border-slate-200 rounded-xl font-bold outline-none focus:ring-4 focus:ring-primary-light transition-all" value={modalValue} onChange={e => setModalValue(e.target.value)} /></div>
@@ -369,8 +381,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
               {modalType === 'HOLIDAY' && (
                  <div className="space-y-4">
                     <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Holiday Name</label><input required aria-label="Holiday name" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-4 focus:ring-primary-light transition-all" value={holidayForm.name} onChange={e => setHolidayForm({...holidayForm, name: e.target.value})} /></div>
-                    <div className="grid grid-cols-2 gap-4">
-                       <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Date</label><input type="date" required aria-label="Holiday date" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={holidayForm.date} onChange={e => setHolidayForm({...holidayForm, date: e.target.value})} /></div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                       <div className="min-w-0 space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Date</label><input type="date" required aria-label="Holiday date" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold sm:px-5" value={holidayForm.date} onChange={e => setHolidayForm({...holidayForm, date: e.target.value})} /></div>
                        <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Type</label><select aria-label="Holiday type" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={holidayForm.type} onChange={e => setHolidayForm({...holidayForm, type: e.target.value as any})}><option value="NATIONAL">National</option><option value="FESTIVAL">Festival</option><option value="ISLAMIC">Islamic</option></select></div>
                     </div>
                  </div>
@@ -379,8 +391,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
               {modalType === 'LOCATION' && (
                  <div className="space-y-4">
                     <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Office Name</label><input required aria-label="Office name" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={locationForm.name} onChange={e => setLocationForm({...locationForm, name: e.target.value})} /></div>
-                    <div className="grid grid-cols-2 gap-4">
-                       <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Latitude</label><input type="number" step="any" required aria-label="Latitude" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={locationForm.lat} onChange={e => setLocationForm({...locationForm, lat: parseFloat(e.target.value)})} /></div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                       <div className="min-w-0 space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Latitude</label><input type="number" step="any" required aria-label="Latitude" className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold sm:px-5" value={locationForm.lat} onChange={e => setLocationForm({...locationForm, lat: parseFloat(e.target.value)})} /></div>
                        <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Longitude</label><input type="number" step="any" required aria-label="Longitude" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={locationForm.lng} onChange={e => setLocationForm({...locationForm, lng: parseFloat(e.target.value)})} /></div>
                     </div>
                     <div className="space-y-1"><label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Radius (Meters)</label><input type="number" required aria-label="Radius in meters" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={locationForm.radius} onChange={e => setLocationForm({...locationForm, radius: parseInt(e.target.value)})} /></div>
@@ -397,7 +409,7 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                           {employees.map(e => <option key={e.id} value={e.id}>{e.name} ({e.employeeId})</option>)}
                        </select>
                     </div>
-                    <div className={`grid gap-3 ${[,'grid-cols-1','grid-cols-2','grid-cols-3','grid-cols-4'][Math.min(leaveTypes.filter(t => t.hasBalance).length, 4)] || 'grid-cols-4'}`}>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                        {leaveTypes.filter(t => t.hasBalance).map(lt => (
                          <div key={lt.id} className="space-y-1">
                            <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">{lt.name.replace(' Leave', '')}</label>
@@ -426,11 +438,11 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                           className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium outline-none focus:ring-4 focus:ring-primary-light transition-all"
                         />
                       </div>
-                      <div className="h-40 overflow-y-auto border border-slate-200 rounded-xl p-2 grid grid-cols-2 gap-2 bg-slate-50/50">
+                      <div className="h-44 overflow-y-auto border border-slate-200 rounded-xl p-2 grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50/50">
                         {employees
                           .filter(e => !memberSearch || e.name.toLowerCase().includes(memberSearch.toLowerCase()) || (e.employeeId && e.employeeId.toLowerCase().includes(memberSearch.toLowerCase())))
                           .map(e => (
-                            <button key={e.id} type="button" aria-pressed={selectedEmployeeIds.has(e.id)} onClick={() => { const next = new Set(selectedEmployeeIds); if (next.has(e.id)) next.delete(e.id); else next.add(e.id); setSelectedEmployeeIds(next); }} className={`p-2 rounded-lg text-xs font-bold cursor-pointer border text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${selectedEmployeeIds.has(e.id) ? 'bg-primary-light border-primary text-primary' : 'bg-white border-slate-100 text-slate-500'}`}>{e.name}</button>
+                            <button key={e.id} type="button" aria-pressed={selectedEmployeeIds.has(e.id)} onClick={() => { const next = new Set(selectedEmployeeIds); if (next.has(e.id)) next.delete(e.id); else next.add(e.id); setSelectedEmployeeIds(next); }} className={`min-h-10 break-words p-2 rounded-lg text-xs font-bold cursor-pointer border text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 ${selectedEmployeeIds.has(e.id) ? 'bg-primary-light border-primary text-primary' : 'bg-white border-slate-100 text-slate-500'}`}>{e.name}</button>
                           ))}
                       </div>
                     </div>
@@ -443,8 +455,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                     <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Shift Name</label>
                     <input required aria-label="Shift name" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold focus:ring-4 focus:ring-primary-light transition-all" value={shiftForm.name} onChange={e => setShiftForm({...shiftForm, name: e.target.value})} />
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1">
                       <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Start Time</label>
                       <input type="time" required aria-label="Shift start time" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftForm.startTime} onChange={e => setShiftForm({...shiftForm, startTime: e.target.value})} />
                     </div>
@@ -453,8 +465,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                       <input type="time" required aria-label="Shift end time" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftForm.endTime} onChange={e => setShiftForm({...shiftForm, endTime: e.target.value})} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1">
                       <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Late Grace (min)</label>
                       <input type="number" aria-label="Late grace period minutes" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftForm.lateGracePeriod} onChange={e => setShiftForm({...shiftForm, lateGracePeriod: parseInt(e.target.value) || 0})} />
                     </div>
@@ -463,8 +475,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                       <input type="number" aria-label="Early out grace period minutes" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftForm.earlyOutGracePeriod} onChange={e => setShiftForm({...shiftForm, earlyOutGracePeriod: parseInt(e.target.value) || 0})} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1">
                       <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Earliest Check-In</label>
                       <input type="time" aria-label="Earliest check-in time" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftForm.earliestCheckIn} onChange={e => setShiftForm({...shiftForm, earliestCheckIn: e.target.value})} />
                     </div>
@@ -480,6 +492,7 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                         <button
                           key={day}
                           type="button"
+                          aria-pressed={(shiftForm.workingDays || []).includes(day)}
                           onClick={() => {
                             const days = shiftForm.workingDays || [];
                             setShiftForm({
@@ -487,7 +500,7 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                               workingDays: days.includes(day) ? days.filter(d => d !== day) : [...days, day]
                             });
                           }}
-                          className={`px-3 py-1.5 rounded-lg text-[10px] font-semibold transition-all ${(shiftForm.workingDays || []).includes(day) ? 'bg-emerald-500 text-white' : 'bg-white text-slate-400 border border-slate-200'}`}
+                          className={`min-h-9 min-w-11 px-3 py-1.5 rounded-lg text-[10px] font-semibold transition-all ${(shiftForm.workingDays || []).includes(day) ? 'bg-emerald-500 text-white' : 'bg-white text-slate-400 border border-slate-200'}`}
                         >
                           {day.slice(0, 3)}
                         </button>
@@ -516,8 +529,8 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                       {shifts.map(s => <option key={s.id} value={s.id}>{s.name} ({s.startTime}-{s.endTime})</option>)}
                     </select>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="min-w-0 space-y-1">
                       <label className="text-[10px] font-semibold text-slate-400 uppercase px-1">Start Date</label>
                       <input type="date" required aria-label="Shift override start date" className="w-full px-5 py-3 bg-slate-50 border border-slate-200 rounded-xl font-bold" value={shiftOverrideForm.startDate} onChange={e => setShiftOverrideForm({...shiftOverrideForm, startDate: e.target.value})} />
                     </div>
@@ -533,9 +546,9 @@ const Organization: React.FC<OrganizationProps> = ({ initialTab }) => {
                 </div>
               )}
 
-              <div className="flex gap-3 pt-4 border-t border-slate-50">
-                <button type="button" disabled={isSaving} onClick={() => setShowModal(false)} className="flex-1 py-4 bg-slate-100 rounded-2xl font-semibold uppercase text-[10px] tracking-widest transition-colors hover:bg-slate-200">Cancel</button>
-                <button type="submit" disabled={isSaving} className="flex-1 py-4 bg-primary text-white rounded-2xl font-semibold uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 shadow-lg transition-colors hover:bg-primary-hover">{isSaving ? <RefreshCw className="animate-spin" size={16} /> : <><Save size={16} /> Confirm</>}</button>
+              <div className="flex flex-col gap-3 pt-4 border-t border-slate-50 sm:flex-row">
+                <button type="button" disabled={isSaving} onClick={() => setShowModal(false)} className="min-h-11 flex-1 py-3.5 bg-slate-100 rounded-2xl font-semibold uppercase text-[10px] tracking-widest transition-colors hover:bg-slate-200">Cancel</button>
+                <button type="submit" disabled={isSaving} className="min-h-11 flex-1 py-3.5 bg-primary text-white rounded-2xl font-semibold uppercase text-[10px] tracking-widest flex items-center justify-center gap-2 shadow-lg transition-colors hover:bg-primary-hover">{isSaving ? <RefreshCw className="animate-spin" size={16} /> : <><Save size={16} /> Confirm</>}</button>
               </div>
             </form>
           </div>

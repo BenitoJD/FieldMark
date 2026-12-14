@@ -155,9 +155,9 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
           tabIndex={-1}
           role="dialog"
           aria-label="Notifications"
-          className="fixed left-3 right-3 top-[5.25rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(24rem,calc(100vw-1.5rem))] w-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-50 overflow-hidden focus:outline-none animate-in fade-in slide-in-from-top-2 duration-200"
+          className="fixed left-3 right-3 top-[5.25rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(24rem,calc(100vw-1.5rem))] w-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-[65] overflow-hidden focus:outline-none animate-in fade-in slide-in-from-top-2 duration-200 flex flex-col max-h-[calc(100dvh-11rem)] sm:max-h-[min(34rem,calc(100dvh-7rem))]"
         >
-          <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-slate-100">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3 border-b border-slate-100 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-semibold text-sm text-slate-800">Notifications</h2>
               {unreadCount > 0 && (
@@ -199,7 +199,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
             </div>
           )}
 
-          <div className="max-h-[22rem] overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto p-2">
             {isLoading && recent.length === 0 ? (
               <div className="py-8 flex flex-col items-center gap-2 text-slate-400">
                 <Loader2 size={20} className="animate-spin" aria-hidden="true" />
@@ -238,7 +238,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
             )}
           </div>
 
-          <div className="border-t border-slate-100 p-2 space-y-0.5">
+          <div className="border-t border-slate-100 p-2 space-y-0.5 shrink-0">
             <button
               type="button"
               onClick={() => { closePanel(false); onNavigate('notifications'); }}

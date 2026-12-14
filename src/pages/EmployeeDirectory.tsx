@@ -38,6 +38,7 @@ import { Employee, Team, User, Shift } from '../types';
 import { useSubscription } from '../context/SubscriptionContext';
 import HelpButton from '../components/onboarding/HelpButton';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useToast } from '../context/ToastContext';
 import { reportingManagerId, reportsToForTeam } from '../utils/reportingLine';
 import { csvCell } from '../utils/csv';
@@ -57,9 +58,9 @@ const getScaledLogoDims = (dataUrl: string, maxSize: number): Promise<{ w: numbe
   });
 
 const DirectorySkeleton = () => (
-  <div className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-100 animate-pulse space-y-6">
+  <div className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-100 animate-pulse space-y-5">
     <div className="flex items-start gap-4">
-      <div className="w-14 h-14 md:w-16 md:h-16 rounded-2xl bg-slate-100"></div>
+      <div className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-2xl bg-slate-100"></div>
       <div className="flex-1 space-y-2">
         <div className="h-5 bg-slate-100 rounded w-3/4"></div>
         <div className="h-3 bg-slate-50 rounded w-1/2"></div>
@@ -80,6 +81,8 @@ interface EmployeeDirectoryProps {
 
 const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmployeeId }) => {
   const { showToast } = useToast();
+  // Keeps the search hint readable at 320px without shortening it on desktop.
+  const isNarrow = useMediaQuery('(max-width: 479px)', false);
   const isAdmin = user?.role === 'ADMIN' || user?.role === 'HR';
   const isManager = user?.role === 'MANAGER' || user?.role === 'TEAM_LEAD' || user?.role === 'MANAGEMENT';
   // Every role now has a (server-scoped) directory: ADMIN/HR see the org,
@@ -90,7 +93,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   // Subscription check
   const { canPerformAction } = useSubscription();
   const canWrite = canPerformAction('write');
-  
+
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -104,7 +107,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  
+
   const [depts, setDepts] = useState<string[]>([]);
   const [desigs, setDesigs] = useState<string[]>([]);
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -151,18 +154,18 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
       const data = await hrService.getEmployees();
       const teamsList = await hrService.getTeams();
       setTeams(teamsList);
-      
+
       let filteredData = data;
-      
+
       if (!isAdmin) {
         if (isManager) {
-          // STRICT MANAGER LOGIC: 
+          // STRICT MANAGER LOGIC:
           // 1. Find teams where I am the Leader
           const myLedTeamIds = teamsList.filter(t => t.leaderId === user.id).map(t => t.id);
-          
+
           // 2. Show employees who are in those teams OR report directly to me
-          filteredData = data.filter(e => 
-            (e.teamId && myLedTeamIds.includes(e.teamId)) || 
+          filteredData = data.filter(e =>
+            (e.teamId && myLedTeamIds.includes(e.teamId)) ||
             (e.lineManagerId === user.id)
           );
         } else {
@@ -223,7 +226,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   const initialNewEmpState = {
     name: '',
     email: '',
-    employeeId: '', 
+    employeeId: '',
     username: '',
     password: '',
     nid: '',
@@ -246,7 +249,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   const [formState, setFormState] = useState(initialNewEmpState);
 
   const filtered = useMemo(() => {
-    return employees.filter(emp => 
+    return employees.filter(emp =>
       (emp.name || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       (emp.employeeId || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
       (emp.department || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
@@ -300,11 +303,11 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     if (!isAdmin) return;
     setEditingId(emp.id);
     setFormError(null);
-    
+
     setFormState({
       name: emp.name || '',
       email: emp.email || '',
-      employeeId: emp.employeeId || '', 
+      employeeId: emp.employeeId || '',
       username: emp.username || '',
       password: '', // Password intentionally empty on edit load
       nid: emp.nid || '',
@@ -623,84 +626,86 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-20">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-3xl font-semibold text-slate-900 tracking-tight">
+    <div className="space-y-5 sm:space-y-6 animate-in fade-in duration-500 pb-20">
+      <header className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <div className="flex items-start gap-2">
+            <h1 className="min-w-0 text-2xl font-semibold leading-tight text-slate-900 tracking-tight sm:text-3xl">
               {isAdmin ? 'Organization Directory' : (isManager ? 'My Team & Reports' : 'My Teammates')}
             </h1>
-            <HelpButton helpPointId="employees.directory" />
+            <HelpButton helpPointId="employees.directory" className="mt-0.5" />
           </div>
-          <p className="text-sm text-slate-500 font-medium tracking-tight">
+          <p className="mt-1 text-sm text-slate-500 font-medium tracking-tight">
             {isAdmin ? `Managing ${employees.length} personnel accounts.` : `Viewing ${employees.length} members within your scope.`}
           </p>
         </div>
         {isAdmin && (
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setShowDeptFilter(!showDeptFilter)}
-              className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold uppercase tracking-widest shadow-sm transition-all ${
-                selectedExportDepts.length > 0 ? 'bg-primary/10 text-primary border border-primary/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Filter size={14} />
-              {selectedExportDepts.length > 0 ? `${selectedExportDepts.length} Dept${selectedExportDepts.length > 1 ? 's' : ''}` : 'Depts'}
-              <ChevronDown size={12} className={`transition-transform ${showDeptFilter ? 'rotate-180' : ''}`} />
-            </button>
-            <button
-              onClick={downloadCSV}
-              disabled={exportData.length === 0 || isGeneratingCSV}
-              className="flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold uppercase tracking-widest shadow-sm transition-all bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isGeneratingCSV ? <RefreshCw size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />} CSV
-            </button>
-            <button
-              onClick={downloadPDF}
-              disabled={exportData.length === 0 || isGeneratingPDF}
-              className="flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-semibold uppercase tracking-widest shadow-sm transition-all bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isGeneratingPDF ? <RefreshCw size={14} className="animate-spin" /> : <FileDown size={14} />} PDF
-            </button>
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center xl:w-auto xl:justify-end">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => setShowDeptFilter(!showDeptFilter)}
+                aria-expanded={showDeptFilter}
+                className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3.5 text-xs font-semibold uppercase tracking-widest shadow-sm transition-all sm:px-4 ${
+                  selectedExportDepts.length > 0 ? 'bg-primary/10 text-primary border border-primary/20' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Filter size={14} className="shrink-0" />
+                <span className="whitespace-nowrap">{selectedExportDepts.length > 0 ? `${selectedExportDepts.length} Dept${selectedExportDepts.length > 1 ? 's' : ''}` : 'Depts'}</span>
+                <ChevronDown size={12} className={`shrink-0 transition-transform ${showDeptFilter ? 'rotate-180' : ''}`} />
+              </button>
+              <button
+                onClick={downloadCSV}
+                disabled={exportData.length === 0 || isGeneratingCSV}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-100 px-3.5 text-xs font-semibold uppercase tracking-widest text-slate-700 shadow-sm transition-all hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+              >
+                {isGeneratingCSV ? <RefreshCw size={14} className="animate-spin" /> : <FileSpreadsheet size={14} className="shrink-0" />} CSV
+              </button>
+              <button
+                onClick={downloadPDF}
+                disabled={exportData.length === 0 || isGeneratingPDF}
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-slate-100 px-3.5 text-xs font-semibold uppercase tracking-widest text-slate-700 shadow-sm transition-all hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4"
+              >
+                {isGeneratingPDF ? <RefreshCw size={14} className="animate-spin" /> : <FileDown size={14} className="shrink-0" />} PDF
+              </button>
+            </div>
             <button
               onClick={handleOpenAdd}
               disabled={!canWrite}
-              className={`flex items-center gap-2 px-4 md:px-6 py-3 rounded-xl text-xs font-semibold uppercase tracking-widest shadow-xl transition-all ${
+              className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 text-xs font-semibold uppercase tracking-widest shadow-xl transition-all sm:w-auto md:px-6 ${
                 canWrite
                   ? 'bg-primary text-white hover:bg-primary-hover'
                   : 'bg-slate-300 text-slate-500 cursor-not-allowed'
               }`}
             >
-              <UserPlus size={16} />
-              <span className="hidden sm:inline">Provision New User</span>
-              <span className="sm:hidden">New User</span>
+              <UserPlus size={16} className="shrink-0" />
+              <span className="whitespace-nowrap">Provision New User</span>
             </button>
           </div>
         )}
-      </div>
+      </header>
 
       {isAdmin && showDeptFilter && depts.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 animate-in slide-in-from-top-2 duration-300">
-          <div className="flex items-center justify-between mb-3 px-1">
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 animate-in slide-in-from-top-2 duration-300">
+          <div className="mb-3 flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[10px] font-semibold uppercase text-slate-400 tracking-widest">
               Export Departments ({selectedExportDepts.length}/{depts.length})
             </p>
-            <div className="flex gap-2">
-              <button onClick={() => setSelectedExportDepts([...depts])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-indigo-600 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
-              <button onClick={() => setSelectedExportDepts([])} className="inline-flex min-h-6 items-center px-1.5 text-[9px] font-semibold uppercase text-rose-500 hover:underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
+            <div className="flex items-center gap-1">
+              <button onClick={() => setSelectedExportDepts([...depts])} className="inline-flex min-h-9 items-center rounded-lg px-2 text-[10px] font-semibold uppercase text-indigo-600 transition-colors hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Select All</button>
+              <button onClick={() => setSelectedExportDepts([])} className="inline-flex min-h-9 items-center rounded-lg px-2 text-[10px] font-semibold uppercase text-rose-500 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">Clear All</button>
             </div>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2 p-1">
+          <div className="grid grid-cols-1 gap-2 p-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {depts.map(dept => {
               const isSelected = selectedExportDepts.includes(dept);
               const count = filtered.filter(e => e.department === dept).length;
               return (
-                <button key={dept} onClick={() => toggleExportDept(dept)} className={`flex items-center gap-3 p-3 rounded-2xl border transition-all text-left ${isSelected ? 'bg-white border-primary/30 shadow-sm' : 'bg-slate-50/50 border-transparent opacity-60'}`}>
+                <button key={dept} onClick={() => toggleExportDept(dept)} aria-pressed={isSelected} className={`flex min-h-11 items-center gap-3 rounded-2xl border p-3 text-left transition-all ${isSelected ? 'bg-white border-primary/30 shadow-sm' : 'bg-slate-50/50 border-transparent opacity-60'}`}>
                   <div className={`p-1 rounded-md flex-shrink-0 ${isSelected ? 'bg-primary text-white' : 'bg-slate-200 text-slate-400'}`}>
                     {isSelected ? <CheckSquare size={14} /> : <Square size={14} />}
                   </div>
-                  <span className={`text-[11px] font-bold truncate ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>{dept}</span>
-                  <span className={`text-[9px] ml-auto flex-shrink-0 ${isSelected ? 'text-primary font-bold' : 'text-slate-400'}`}>{count}</span>
+                  <span className={`min-w-0 flex-1 break-words text-[11px] font-bold leading-snug ${isSelected ? 'text-slate-900' : 'text-slate-500'}`}>{dept}</span>
+                  <span className={`text-[10px] ml-auto flex-shrink-0 ${isSelected ? 'text-primary font-bold' : 'text-slate-400'}`}>{count}</span>
                 </button>
               );
             })}
@@ -713,24 +718,24 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
         </div>
       )}
 
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-col md:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-          <input 
-            type="text" 
-            placeholder="Search by name, ID, or designation..."
+      <div className="flex items-center gap-2 rounded-xl border border-slate-100 bg-white p-3 shadow-sm sm:gap-3 sm:p-4">
+        <div className="relative min-w-0 flex-1">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} aria-hidden="true" />
+          <input
+            type="text"
+            placeholder={isNarrow ? 'Search name or ID…' : 'Search by name, ID, or designation...'}
             aria-label="Search employees by name, ID, department or designation"
-            className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold outline-none focus:ring-4 focus:ring-primary-light transition-all"
+            className="w-full min-h-12 pl-12 pr-3 py-3 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold outline-none focus:ring-4 focus:ring-primary-light transition-all"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        <button onClick={fetchEmployees} aria-label="Refresh employee directory" title="Refresh directory" className="p-4 bg-slate-50 text-slate-500 rounded-2xl border border-slate-200 hover:bg-white transition-all">
+        <button onClick={fetchEmployees} aria-label="Refresh employee directory" title="Refresh directory" className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-500 hover:bg-white transition-all">
           <RefreshCw size={18} className={isLoading ? 'animate-spin' : ''} />
         </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3 2xl:grid-cols-4">
         {isLoading ? (
           <>
             <DirectorySkeleton />
@@ -738,7 +743,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
             <DirectorySkeleton />
           </>
         ) : filtered.map((emp) => (
-          <div key={emp.id} className="bg-white rounded-xl p-6 md:p-8 shadow-sm border border-slate-100 transition-all group relative h-full flex flex-col hover:shadow-md">
+          <div key={emp.id} className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-100 transition-all group relative h-full flex flex-col hover:shadow-md">
             {/* The whole card is one native button (stretched over the card). A
                 role="button" wrapper was rejected: the action buttons inside it
                 would be nested interactive controls (WCAG 4.1.2 / axe
@@ -747,47 +752,50 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
               type="button"
               onClick={() => setShowViewModal(emp)}
               aria-label={`View profile for ${emp.name}`}
-              className="absolute inset-0 z-0 w-full rounded-xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              className="absolute inset-0 z-0 w-full rounded-2xl cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             />
             {/* Header: Avatar, Name & Quick Actions */}
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-3 sm:gap-4">
               <div className="relative flex-shrink-0">
-                <img src={avatarSrc(emp.avatar, emp.name)} alt={`${emp.name || 'Employee'} avatar`} className="w-14 h-14 md:w-16 md:h-16 rounded-2xl object-cover bg-slate-100 shadow-sm" />
+                <img src={avatarSrc(emp.avatar, emp.name)} alt={`${emp.name || 'Employee'} avatar`} className="w-12 h-12 sm:w-14 sm:h-14 md:w-16 md:h-16 rounded-2xl object-cover bg-slate-100 shadow-sm" />
                 <div className={`absolute -bottom-1 -right-1 w-5 h-5 rounded-lg border-2 border-white flex items-center justify-center ${emp.role === 'ADMIN' ? 'bg-rose-500' : emp.role === 'HR' ? 'bg-indigo-500' : 'bg-emerald-500'}`}>
                   <ShieldCheck size={10} className="text-white" />
                 </div>
               </div>
-              
+
               <div className="flex-1 flex flex-col min-w-0">
                 {/* Name and designation — full width */}
                 <div className="min-w-0">
-                  <h2 className="font-semibold text-slate-900 text-sm md:text-base leading-tight break-words" title={emp.name}>
+                  <h2 className="font-semibold text-slate-900 text-[15px] sm:text-base leading-snug break-words" title={emp.name}>
                     {emp.name}
                   </h2>
-                  <p className="text-[9px] md:text-[10px] font-semibold text-primary uppercase tracking-widest mt-1">
+                  <p className="text-[10px] font-semibold text-primary uppercase tracking-wide mt-1 leading-snug break-words">
                     {emp.designation || 'Staff'}
                   </p>
-                  <div className="flex items-center gap-2 mt-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                     {!emp.verified && (
-                      <span className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700">Unverified</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-100 text-amber-700">Unverified</span>
                     )}
                     {emp.status === 'INACTIVE' && (
-                      <span className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">Inactive</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">Inactive</span>
                     )}
                     {emp.status === 'ON_LEAVE' && (
-                      <span className="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700">On Leave</span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-100 text-blue-700">On Leave</span>
                     )}
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider ${emp.role === 'ADMIN' ? 'bg-rose-100 text-rose-700' : 'bg-primary-light text-primary'}`}>
+                      {emp.role}
+                    </span>
                   </div>
                 </div>
                 {/* Action buttons on their own row so names never break */}
                 {isAdmin && (
-                  <div className="relative z-10 flex gap-0.5 mt-2 bg-slate-50/80 p-1 rounded-lg self-start">
+                  <div className="relative z-10 flex flex-wrap gap-0.5 mt-2 bg-slate-50/80 p-1 rounded-xl self-start">
                     {!emp.verified && (
-                      <button onClick={() => handleActivate(emp)} aria-label={`Verify and activate ${emp.name}`} title="Verify & activate account" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><BadgeCheck size={14} /></button>
+                      <button onClick={() => handleActivate(emp)} aria-label={`Verify and activate ${emp.name}`} title="Verify & activate account" className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"><BadgeCheck size={16} /></button>
                     )}
-                    <button onClick={() => handleOpenEdit(emp)} aria-label={`Edit ${emp.name}`} title="Edit employee" className="p-1.5 text-slate-400 hover:text-primary hover:bg-white rounded-md transition-all"><Edit size={14} /></button>
+                    <button onClick={() => handleOpenEdit(emp)} aria-label={`Edit ${emp.name}`} title="Edit employee" className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-primary hover:bg-white rounded-lg transition-all"><Edit size={16} /></button>
                     {emp.status === 'INACTIVE' ? (
-                      <button onClick={() => handleReactivate(emp)} aria-label={`Reactivate ${emp.name}`} title="Reactivate employee" className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-all"><UserCheck size={14} /></button>
+                      <button onClick={() => handleReactivate(emp)} aria-label={`Reactivate ${emp.name}`} title="Reactivate employee" className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all"><UserCheck size={16} /></button>
                     ) : isOwnCard(emp) ? (
                       <button
                         type="button"
@@ -795,10 +803,10 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                         aria-disabled="true"
                         aria-label={`Offboard ${emp.name}`}
                         title="You cannot offboard your own account. Ask another administrator."
-                        className="p-1.5 text-slate-300 rounded-md cursor-not-allowed"
-                      ><UserX size={14} /></button>
+                        className="inline-flex h-10 w-10 items-center justify-center text-slate-300 rounded-lg cursor-not-allowed"
+                      ><UserX size={16} /></button>
                     ) : (
-                      <button onClick={() => handleOffboard(emp)} aria-label={`Offboard ${emp.name}`} title="Offboard employee" className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-all"><UserX size={14} /></button>
+                      <button onClick={() => handleOffboard(emp)} aria-label={`Offboard ${emp.name}`} title="Offboard employee" className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all"><UserX size={16} /></button>
                     )}
                     {isOwnCard(emp) ? (
                       <button
@@ -807,37 +815,36 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                         aria-disabled="true"
                         aria-label={`Delete ${emp.name}`}
                         title="You cannot delete your own account. Ask another administrator."
-                        className="p-1.5 text-slate-300 rounded-md cursor-not-allowed"
-                      ><Trash2 size={14} /></button>
+                        className="inline-flex h-10 w-10 items-center justify-center text-slate-300 rounded-lg cursor-not-allowed"
+                      ><Trash2 size={16} /></button>
                     ) : (
-                      <button onClick={() => handleDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete employee" className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-all"><Trash2 size={14} /></button>
+                      <button onClick={() => handleDelete(emp)} aria-label={`Delete ${emp.name}`} title="Delete employee" className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"><Trash2 size={16} /></button>
                     )}
                   </div>
                 )}
               </div>
             </div>
-            
+
             {/* Details Grid */}
-            <div className="mt-6 grid grid-cols-2 gap-3 flex-1">
-              <div className="bg-slate-50/50 p-3 rounded-2xl border border-slate-100/50">
-                <p className="text-[8px] text-slate-400 uppercase font-semibold tracking-widest mb-1">Team</p>
-                <p className="text-[9px] font-semibold text-slate-700 truncate">{getTeamName(emp.teamId)}</p>
+            <div className="mt-4 sm:mt-5 grid grid-cols-2 gap-2 sm:gap-3">
+              <div className="min-w-0 bg-slate-50/50 p-2.5 sm:p-3 rounded-2xl border border-slate-100/50">
+                <p className="text-[10px] text-slate-400 uppercase font-semibold tracking-widest mb-1">Team</p>
+                <p className="text-[10px] font-semibold text-slate-700 leading-snug break-words" title={getTeamName(emp.teamId)}>{getTeamName(emp.teamId)}</p>
               </div>
-              <div className="bg-slate-50/50 p-3 rounded-2xl border border-slate-100/50">
-                <p className="text-[8px] text-slate-400 uppercase font-semibold tracking-widest mb-1">Department</p>
-                <p className="text-[9px] font-semibold text-slate-700 uppercase truncate">{emp.department || 'N/A'}</p>
+              <div className="min-w-0 bg-slate-50/50 p-2.5 sm:p-3 rounded-2xl border border-slate-100/50">
+                <p className="text-[10px] text-slate-400 uppercase font-semibold tracking-widest mb-1">Department</p>
+                <p className="text-[10px] font-semibold text-slate-700 uppercase leading-snug break-words" title={emp.department || 'N/A'}>{emp.department || 'N/A'}</p>
               </div>
             </div>
 
-            {/* Email & Role Badge */}
-            <div className="mt-4 pt-4 border-t border-slate-50 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 text-slate-400 min-w-0 flex-1">
-                <Mail size={10} className="flex-shrink-0" />
-                <span className="text-[9px] font-bold truncate">{emp.email}</span>
-              </div>
-              <span className={`flex-shrink-0 px-2.5 py-1 rounded-md text-[8px] font-semibold uppercase tracking-widest ${emp.role === 'ADMIN' ? 'bg-rose-100 text-rose-700' : 'bg-primary-light text-primary'}`}>
-                {emp.role}
-              </span>
+            {/* Keeps every card's footer aligned to the bottom of the tallest
+                card in the row without stretching the detail tiles. */}
+            <div className="flex-1" aria-hidden="true" />
+
+            {/* Email — full width so long addresses wrap instead of collapsing */}
+            <div className="mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-50 flex items-center gap-1.5 text-slate-400">
+              <Mail size={10} className="flex-shrink-0" />
+              <span className="break-all text-[10px] sm:text-[10px] font-bold leading-snug" title={emp.email}>{emp.email}</span>
             </div>
           </div>
         ))}
@@ -851,57 +858,57 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
 
       {/* View Modal */}
       {showViewModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={viewDialog.ref} {...viewDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
-            <div className="bg-primary p-8 flex justify-between items-center text-white">
-              <h2 id={viewDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">Personnel Profile</h2>
-              <button onClick={() => setShowViewModal(null)} aria-label="Close personnel profile" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all"><X size={28} /></button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-3 sm:p-4">
+          <div ref={viewDialog.ref} {...viewDialog.dialogProps} className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-in zoom-in duration-300">
+            <div className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-3 text-white sm:px-6 sm:py-4">
+              <h2 id={viewDialog.titleId} className="min-w-0 text-base font-semibold uppercase tracking-tight sm:text-xl">Personnel Profile</h2>
+              <button onClick={() => setShowViewModal(null)} aria-label="Close personnel profile" title="Close" className="-mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all hover:bg-white/10"><X size={22} /></button>
             </div>
-            <div className="p-10 space-y-10 max-h-[80vh] overflow-y-auto no-scrollbar">
-              <div className="flex flex-col items-center text-center space-y-4">
+            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 no-scrollbar sm:space-y-8 sm:p-6">
+              <div className="flex flex-col items-center text-center space-y-3 sm:space-y-4">
                 <div className="relative">
-                  <img src={avatarSrc(showViewModal.avatar, showViewModal.name)} alt={`${showViewModal.name || 'Employee'} avatar`} className="w-32 h-32 rounded-xl object-cover bg-slate-100 shadow-xl border-4 border-white" />
+                  <img src={avatarSrc(showViewModal.avatar, showViewModal.name)} alt={`${showViewModal.name || 'Employee'} avatar`} className="h-24 w-24 rounded-2xl object-cover bg-slate-100 shadow-xl border-4 border-white sm:h-32 sm:w-32" />
                   <div className={`absolute -bottom-2 -right-2 w-8 h-8 rounded-xl border-2 border-white flex items-center justify-center ${showViewModal.role === 'ADMIN' ? 'bg-rose-500' : 'bg-primary shadow-lg'}`}>
                     <ShieldCheck size={16} className="text-white" />
                   </div>
                 </div>
-                <div>
-                  <h3 className="text-2xl font-semibold text-slate-900">{showViewModal.name}</h3>
-                  <p className="text-xs font-semibold text-primary uppercase tracking-[0.2em]">{showViewModal.designation}</p>
+                <div className="min-w-0">
+                  <h3 className="break-words text-xl font-semibold text-slate-900 sm:text-2xl">{showViewModal.name}</h3>
+                  <p className="mt-1 break-words text-[11px] font-semibold text-primary uppercase tracking-[0.15em] sm:text-xs">{showViewModal.designation}</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-slate-50 p-5 rounded-3xl border border-slate-100 space-y-1">
-                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Hash size={12} className="text-primary" /> Employee ID</p>
-                   <p className="font-semibold text-slate-700">{showViewModal.employeeId}</p>
+              <div className="grid grid-cols-1 sm:gap-6 md:grid-cols-2 gap-3">
+                <div className="min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-100 space-y-1">
+                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Hash size={12} className="text-primary" /> Employee ID</p>
+                   <p className="break-words font-semibold text-slate-700">{showViewModal.employeeId}</p>
                 </div>
-                <div className="bg-slate-50 p-5 rounded-3xl border border-slate-100 space-y-1">
-                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Building2 size={12} className="text-primary" /> Department</p>
-                   <p className="font-semibold text-slate-700">{showViewModal.department}</p>
+                <div className="min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-100 space-y-1">
+                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Building2 size={12} className="text-primary" /> Department</p>
+                   <p className="break-words font-semibold text-slate-700">{showViewModal.department}</p>
                 </div>
-                <div className="bg-slate-50 p-5 rounded-3xl border border-slate-100 space-y-1">
-                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Mail size={12} className="text-primary" /> Work Email</p>
-                   <p className="font-semibold text-slate-700 truncate">{showViewModal.email}</p>
+                <div className="min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-100 space-y-1">
+                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Mail size={12} className="text-primary" /> Work Email</p>
+                   <p className="break-all text-sm font-semibold text-slate-700" title={showViewModal.email}>{showViewModal.email}</p>
                 </div>
-                <div className="bg-slate-50 p-5 rounded-3xl border border-slate-100 space-y-1">
-                   <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Users size={12} className="text-primary" /> Team Name</p>
-                   <p className="font-semibold text-slate-700">{getTeamName(showViewModal.teamId)}</p>
+                <div className="min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-100 space-y-1">
+                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2"><Users size={12} className="text-primary" /> Team Name</p>
+                   <p className="break-words font-semibold text-slate-700">{getTeamName(showViewModal.teamId)}</p>
                 </div>
                 {shifts.length > 0 && (
-                  <div className="bg-slate-50 p-5 rounded-3xl border border-slate-100 space-y-1 md:col-span-2">
-                     <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2">
+                  <div className="min-w-0 bg-slate-50 p-4 sm:p-5 rounded-2xl border border-slate-100 space-y-1 md:col-span-2">
+                     <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest flex items-center gap-2">
                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-primary"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                        Assigned Shift
                      </p>
-                     <p className="font-semibold text-slate-700">{getShiftName(showViewModal.shiftId)}</p>
+                     <p className="break-words font-semibold text-slate-700">{getShiftName(showViewModal.shiftId)}</p>
                   </div>
                 )}
               </div>
 
-              <button 
+              <button
                 onClick={() => setShowViewModal(null)}
-                className="w-full py-5 bg-slate-900 text-white rounded-xl font-semibold uppercase text-[11px] tracking-widest shadow-xl"
+                className="w-full min-h-12 py-3.5 bg-slate-900 text-white rounded-xl font-semibold uppercase text-[11px] tracking-widest shadow-xl"
               >
                 Close Profile
               </button>
@@ -912,17 +919,18 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
 
       {/* Admin Management Modal */}
       {showModal && isAdmin && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={formDialog.ref} {...formDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-3xl shadow-xl overflow-hidden animate-in zoom-in duration-300">
-            <div className="bg-primary p-8 flex justify-between items-center text-white">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/10 rounded-2xl"><UserPlus size={24}/></div>
-                <h2 id={formDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">{editingId ? 'Modify Account' : 'Provision Account'}</h2>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-3 sm:p-4">
+          <div ref={formDialog.ref} {...formDialog.dialogProps} className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-in zoom-in duration-300">
+            <div className="flex shrink-0 items-center justify-between gap-3 bg-primary px-4 py-3 text-white sm:px-6 sm:py-4">
+              <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+                <div className="p-2 sm:p-3 bg-white/10 rounded-2xl"><UserPlus size={20}/></div>
+                <h2 id={formDialog.titleId} className="min-w-0 text-base font-semibold uppercase tracking-tight sm:text-xl">{editingId ? 'Modify Account' : 'Provision Account'}</h2>
               </div>
-              <button onClick={() => setShowModal(false)} aria-label={editingId ? 'Close modify account dialog' : 'Close provision account dialog'} title="Close" className="hover:bg-white/10 p-2 rounded-xl"><X size={28} /></button>
+              <button onClick={() => setShowModal(false)} aria-label={editingId ? 'Close modify account dialog' : 'Close provision account dialog'} title="Close" className="-mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all hover:bg-white/10"><X size={22} /></button>
             </div>
-            
-            <form ref={formRef} noValidate onSubmit={handleSubmit} className="p-10 space-y-8 max-h-[80vh] overflow-y-auto no-scrollbar">
+
+            <form ref={formRef} noValidate onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-6 no-scrollbar sm:p-6 sm:space-y-8">
               {formError && (
                 <div role="alert" className="p-5 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-4 text-rose-700 animate-in shake">
                   <AlertCircle size={20} className="mt-0.5 flex-shrink-0" />
@@ -930,13 +938,13 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 </div>
               )}
 
-              <div className="flex flex-col md:flex-row gap-10 items-center pb-10 border-b border-slate-100">
+              <div className="flex flex-col md:flex-row gap-5 md:gap-8 items-center pb-6 md:pb-8 border-b border-slate-100">
                 <div
                   role="button"
                   tabIndex={0}
                   aria-label={formState.avatar ? 'Change employee avatar' : 'Upload employee avatar'}
                   title="Upload or change avatar"
-                  className="w-40 h-40 rounded-xl bg-slate-50 border-4 border-slate-100 shadow-inner flex items-center justify-center relative overflow-hidden cursor-pointer group flex-shrink-0 focus:outline-none focus:ring-4 focus:ring-primary-light"
+                  className="h-28 w-28 sm:h-32 sm:w-32 md:h-40 md:w-40 rounded-xl bg-slate-50 border-4 border-slate-100 shadow-inner flex items-center justify-center relative overflow-hidden cursor-pointer group flex-shrink-0 focus:outline-none focus:ring-4 focus:ring-primary-light"
                   onClick={() => fileInputRef.current?.click()}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -954,8 +962,8 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                   </div>
                 </div>
                 <input type="file" ref={fileInputRef} hidden accept="image/*" aria-label="Employee avatar image file" onChange={handleFileChange} />
-                
-                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-6 w-full">
+
+                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 w-full min-w-0">
                   <div className="md:col-span-2 space-y-1.5">
                     <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Full Name</label>
                     <input type="text" required aria-label="Full name" className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={formState.name} onChange={e => setFormState({...formState,name:e.target.value})} />
@@ -978,27 +986,27 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Work Email</label>
                   <input type="email" required disabled={!!editingId} aria-label="Work email" className="w-full px-5 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-bold text-sm outline-none disabled:opacity-50" value={formState.email} onChange={e => setFormState({...formState, email: e.target.value})} />
                 </div>
-                
+
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1 flex items-center gap-1">
                     <Key size={10} /> {editingId ? 'Reset Password' : 'Initial Password'}
                   </label>
                   <div className="relative">
-                    <input 
-                      type={showPassword ? "text" : "password"} 
+                    <input
+                      type={showPassword ? "text" : "password"}
                       required={!editingId} // Required only on creation
                       aria-label={editingId ? 'Reset employee password' : 'Initial login password'}
                       placeholder={editingId ? "Leave blank to keep current" : "Set login password"}
-                      className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" 
-                      value={formState.password} 
-                      onChange={e => setFormState({...formState, password: e.target.value})} 
+                      className="w-full px-5 py-4 pr-14 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                      value={formState.password}
+                      onChange={e => setFormState({...formState, password: e.target.value})}
                     />
-                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} className="absolute right-4 top-1/2 -translate-y-1/2 p-1 text-slate-400">
+                    <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'} className="absolute right-1.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100">
                       {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}
                     </button>
                   </div>
@@ -1112,22 +1120,28 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 </div>
               </div>
 
+              </div>
+
+              {/* Pinned action bar: the body scrolls, the primary CTA never
+                  falls below the fold on short screens. */}
+              <div className="shrink-0 border-t border-slate-100 bg-white p-4 sm:px-6 sm:py-5">
               {/* Error summary repeated next to the action buttons — the form body
                   scrolls, so the top-of-form error can be off-screen when the
                   user clicks Provision/Update. */}
               {formError && (
-                <div role="alert" className="p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-3 text-rose-700">
+                <div role="alert" className="mb-3 p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-3 text-rose-700">
                   <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
                   <p className="text-xs font-bold leading-relaxed">{formError}</p>
                 </div>
               )}
 
-              <div className="pt-8 border-t border-slate-50 flex flex-col sm:flex-row gap-4">
-                <button type="button" disabled={isSubmitting} onClick={() => setShowModal(false)} className="flex-1 py-5 bg-slate-100 text-slate-600 rounded-xl font-semibold uppercase text-[11px] tracking-widest">Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="flex-1 py-5 bg-primary text-white rounded-xl font-semibold uppercase text-[11px] tracking-widest shadow-xl flex items-center justify-center gap-3 hover:bg-primary-hover">
+              <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                <button type="button" disabled={isSubmitting} onClick={() => setShowModal(false)} className="min-h-12 flex-1 rounded-xl bg-slate-100 py-3.5 font-semibold uppercase text-[11px] tracking-widest text-slate-600">Cancel</button>
+                <button type="submit" disabled={isSubmitting} className="flex min-h-12 flex-1 items-center justify-center gap-3 rounded-xl bg-primary py-3.5 font-semibold uppercase text-[11px] tracking-widest text-white shadow-xl hover:bg-primary-hover">
                    {isSubmitting ? <RefreshCw className="animate-spin" size={18} /> : <Save size={18} />}
                    {editingId ? 'Update Profile' : 'Provision User'}
                 </button>
+              </div>
               </div>
             </form>
           </div>
@@ -1136,29 +1150,29 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
 
       {/* Confirmation Dialog — delete / offboard / reactivate */}
       {confirmAction && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-center justify-center p-4">
-          <div ref={confirmDialog.ref} {...confirmDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-xl overflow-hidden animate-in zoom-in duration-300">
-            <div className={`p-8 flex justify-between items-center text-white ${
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex items-center justify-center p-3 sm:p-4">
+          <div ref={confirmDialog.ref} {...confirmDialog.dialogProps} className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-xl animate-in zoom-in duration-300">
+            <div className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 text-white sm:px-6 sm:py-4 ${
               confirmAction.type === 'delete' ? 'bg-rose-600' :
               confirmAction.type === 'offboard' ? 'bg-amber-500' :
               'bg-emerald-600'
             }`}>
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-white/10 rounded-2xl">
-                  <AlertTriangle size={24} />
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="p-2 sm:p-3 bg-white/10 rounded-2xl">
+                  <AlertTriangle size={20} />
                 </div>
-                <h2 id={confirmDialog.titleId} className="text-xl font-semibold uppercase tracking-tight">
+                <h2 id={confirmDialog.titleId} className="min-w-0 text-base font-semibold uppercase tracking-tight sm:text-xl">
                   {confirmAction.type === 'delete' ? 'Delete Employee' :
                    confirmAction.type === 'offboard' ? 'Offboard Employee' :
                    'Reactivate Employee'}
                 </h2>
               </div>
-              <button onClick={handleCancelAction} aria-label="Close confirmation dialog" title="Close" className="hover:bg-white/10 p-2 rounded-xl transition-all">
-                <X size={28} />
+              <button onClick={handleCancelAction} aria-label="Close confirmation dialog" title="Close" className="-mr-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all hover:bg-white/10">
+                <X size={22} />
               </button>
             </div>
 
-            <div className="p-8 space-y-6">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 no-scrollbar sm:space-y-6 sm:p-6">
               {confirmAction.type === 'delete' && (
                 <div className="space-y-4">
                   <p className="text-sm text-slate-700 leading-relaxed">
@@ -1216,12 +1230,12 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                 </div>
               )}
 
-              <div className="flex gap-4 pt-2">
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:gap-4">
                 <button
                   type="button"
                   disabled={isProcessing}
                   onClick={handleCancelAction}
-                  className="flex-1 py-4 bg-slate-100 text-slate-600 rounded-xl font-semibold uppercase text-[11px] tracking-widest hover:bg-slate-200 transition-all"
+                  className="min-h-12 flex-1 rounded-xl bg-slate-100 py-3.5 font-semibold uppercase text-[11px] tracking-widest text-slate-600 transition-all hover:bg-slate-200"
                 >
                   Cancel
                 </button>
@@ -1229,7 +1243,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                   type="button"
                   disabled={isProcessing}
                   onClick={handleConfirmAction}
-                  className={`flex-1 py-4 text-white rounded-xl font-semibold uppercase text-[11px] tracking-widest shadow-xl flex items-center justify-center gap-3 transition-all ${
+                  className={`flex min-h-12 flex-1 items-center justify-center gap-3 rounded-xl py-3.5 font-semibold uppercase text-[11px] tracking-widest text-white shadow-xl transition-all ${
                     confirmAction.type === 'delete' ? 'bg-rose-600 hover:bg-rose-700' :
                     confirmAction.type === 'offboard' ? 'bg-amber-500 hover:bg-amber-600' :
                     'bg-emerald-600 hover:bg-emerald-700'

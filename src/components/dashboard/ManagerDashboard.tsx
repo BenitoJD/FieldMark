@@ -38,18 +38,18 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
         <>
           {/* Leave Allocation Card */}
           <div className="bg-white rounded-xl border border-slate-100 shadow-xl overflow-hidden animate-in slide-in-from-bottom-4">
-            <div className="bg-primary p-8 pb-12 relative overflow-hidden flex items-center justify-between">
-              <h2 className="text-2xl font-semibold text-white tracking-tight mt-4">Leave Allocation</h2>
-              <ShieldCheck className="text-white/20 absolute -right-4 -bottom-4 w-32 h-32" />
+            <div className="bg-primary p-5 pb-10 sm:p-8 sm:pb-12 relative overflow-hidden flex items-center justify-between">
+              <h2 className="text-xl sm:text-2xl font-semibold text-white tracking-tight mt-2 sm:mt-4">Leave Allocation</h2>
+              <ShieldCheck className="text-white/20 absolute -right-4 -bottom-4 w-24 h-24 sm:w-32 sm:h-32" />
             </div>
             
-            <div className="px-8 -mt-6">
-              <div className="bg-white rounded-3xl p-8 border border-slate-100 shadow-lg space-y-8">
-                <div className="flex justify-around items-center divide-x divide-slate-100">
+            <div className="px-4 sm:px-8 -mt-6">
+              <div className="bg-white rounded-2xl sm:rounded-3xl p-5 sm:p-8 border border-slate-100 shadow-lg space-y-5 sm:space-y-8">
+                <div className="grid grid-cols-3 items-center gap-2 sm:gap-0 sm:divide-x sm:divide-slate-100">
                   {balanceTypes.map(lt => (
-                    <div key={lt.id} className="text-center flex-1">
-                      <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mb-2">{lt.name.replace(' Leave', '')}</p>
-                      <p className="text-2xl font-semibold text-primary">{(data.userBalance?.[lt.id] as number) || 0}</p>
+                    <div key={lt.id} className="text-center min-w-0 px-1">
+                      <p className="text-[10px] sm:text-[10px] font-semibold text-slate-400 uppercase tracking-wider sm:tracking-widest mb-2 truncate" title={lt.name}>{lt.name.replace(' Leave', '')}</p>
+                      <p className="text-xl sm:text-2xl font-semibold text-primary">{(data.userBalance?.[lt.id] as number) || 0}</p>
                     </div>
                   ))}
                 </div>
@@ -60,7 +60,7 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
 
                 <button 
                   onClick={() => onNavigate('leave', { autoOpen: true })}
-                  className="w-full py-5 bg-primary text-white rounded-2xl font-semibold uppercase tracking-widest text-xs flex items-center justify-center gap-3 shadow-xl shadow-primary-light hover:bg-primary-hover transition-all active:scale-95"
+                  className="w-full py-4 sm:py-5 bg-primary text-white rounded-2xl font-semibold uppercase tracking-wider sm:tracking-widest text-[11px] sm:text-xs flex items-center justify-center gap-2 sm:gap-3 shadow-xl shadow-primary-light hover:bg-primary-hover transition-all active:scale-95"
                 >
                   <Plus size={18} /> Apply for Leave
                 </button>
@@ -72,23 +72,23 @@ export const ManagerDashboard: React.FC<Props> = ({ data, isLoading, onNavigate 
           {/* Team Directory Shortcut */}
           <button
             type="button"
-            className="w-full text-left bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between transition-all cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className="w-full text-left bg-white p-4 sm:p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between gap-3 transition-all cursor-pointer hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             onClick={() => onNavigate('employees')}
           >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
+            <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 shrink-0 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center">
                 <Users size={24} aria-hidden="true" />
               </div>
-              <div>
-                <span className="block font-semibold text-slate-900 leading-none">Team Directory</span>
+              <div className="min-w-0">
+                <span className="block font-semibold text-slate-900 leading-tight">Team Directory</span>
                 <p className="text-[10px] font-bold text-slate-400 uppercase mt-1">
                   {data.teamInfo?.name || data.freshUser.department}
                 </p>
               </div>
             </div>
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <p className="text-xs font-semibold text-emerald-600">{data.activeTeamMembers} Active</p>
-              <p className="text-[8px] font-bold text-slate-300 uppercase tracking-widest">Out of {data.teamMembersCount}</p>
+              <p className="text-[10px] font-bold text-slate-300 uppercase tracking-widest">Out of {data.teamMembersCount}</p>
             </div>
           </button>
 

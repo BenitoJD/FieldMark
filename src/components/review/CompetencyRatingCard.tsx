@@ -31,12 +31,12 @@ const CompetencyRatingCard: React.FC<Props> = ({
   const scale = ratingScale || DEFAULT_RATING_SCALE;
 
   return (
-    <div className="bg-white border border-slate-100 rounded-2xl p-5 space-y-4">
+    <div className="bg-white border border-slate-100 rounded-2xl p-4 sm:p-5 space-y-4">
       <div>
-        <div className="flex items-center gap-2 mb-1">
-          <h4 className="font-semibold text-slate-900">{competencyName}</h4>
+        <div className="flex flex-wrap items-center gap-2 mb-1">
+          <h4 className="font-semibold text-slate-900 break-words">{competencyName}</h4>
           {label && (
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full whitespace-nowrap">
               {label}
             </span>
           )}
@@ -54,7 +54,7 @@ const CompetencyRatingCard: React.FC<Props> = ({
       {/* Rating Selector */}
       <div>
         <p className="text-xs font-medium text-slate-600 mb-2">Rating</p>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
           {scale.map(s => (
             <button
               key={s.value}
@@ -63,7 +63,7 @@ const CompetencyRatingCard: React.FC<Props> = ({
               onClick={() => onRatingChange?.(s.value)}
               aria-label={`${competencyName}: rate ${s.value} of ${scale.length} (${s.label})`}
               aria-pressed={rating === s.value}
-              className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-all ${
+              className={`flex-1 min-w-[2.25rem] min-h-[2.5rem] py-2 rounded-xl text-xs font-semibold transition-all ${
                 rating === s.value
                   ? `${s.color} text-white shadow-sm`
                   : readOnly

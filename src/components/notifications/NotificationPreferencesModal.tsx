@@ -155,17 +155,17 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
   };
 
   return (
-    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm">
       <div
         ref={dialogA11y.ref}
         {...dialogA11y.dialogProps}
         aria-labelledby={dialogA11y.titleId}
-        className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
+        className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden max-h-[min(90dvh,calc(100dvh-1.5rem))] flex flex-col"
       >
-        <div className="p-5 sm:p-6 bg-primary text-white flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-primary text-white flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <Bell size={20} aria-hidden="true" />
-            <h2 id={dialogA11y.titleId} className="text-base sm:text-lg font-semibold truncate">
+            <Bell size={20} aria-hidden="true" className="shrink-0" />
+            <h2 id={dialogA11y.titleId} className="text-base sm:text-lg font-semibold leading-tight break-words">
               Notification Preferences
             </h2>
           </div>
@@ -174,7 +174,7 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
             onClick={handleClose}
             aria-label="Close notification preferences"
             title="Close"
-            className="p-2 rounded-lg hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className="p-2 shrink-0 rounded-lg hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
           >
             <X size={20} aria-hidden="true" />
           </button>
@@ -182,7 +182,7 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
 
         {isLoading ? (
           <div
-            className="p-5 sm:p-6 space-y-3 overflow-hidden"
+            className="p-4 sm:p-6 space-y-3 overflow-hidden"
             role="status"
             aria-label="Loading notification preferences"
           >
@@ -192,7 +192,7 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
             <p className="text-xs text-slate-400 text-center pt-1">Loading your preferences…</p>
           </div>
         ) : (
-        <div className="p-5 sm:p-6 space-y-6 overflow-y-auto">
+        <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 overflow-y-auto min-h-0">
           {error && (
             <div role="alert" className="p-3 bg-rose-50 text-rose-700 text-xs font-semibold rounded-xl flex gap-2 items-start">
               <AlertCircle size={14} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
@@ -251,7 +251,10 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
                     </span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-xs font-semibold text-slate-700">{TYPE_LABELS[type]}</span>
-                      <span className="block text-[10px] text-slate-400 truncate">
+                      <span
+                        className="block text-[10px] text-slate-400 line-clamp-2 break-words"
+                        title={TYPE_DESCRIPTIONS[type] + (orgDisabled ? ' · disabled by your organization for automatic events' : '')}
+                      >
                         {TYPE_DESCRIPTIONS[type]}
                         {orgDisabled ? ' · disabled by your organization for automatic events' : ''}
                       </span>
@@ -349,7 +352,7 @@ export const NotificationPreferencesModal: React.FC<Props> = ({ open, onClose })
         </div>
         )}
 
-        <div className="px-5 sm:px-6 py-4 border-t border-slate-100 flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-slate-100 flex items-center justify-between gap-3 flex-shrink-0">
           <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5" aria-live="polite">
             {status === 'saving' && <><Loader2 size={12} className="animate-spin" aria-hidden="true" /> Saving…</>}
             {status === 'saved' && <><Check size={12} className="text-emerald-600" aria-hidden="true" /> Saved</>}

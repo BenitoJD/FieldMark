@@ -14,26 +14,26 @@ interface Props {
 export const DashboardHeader: React.FC<Props> = ({ user, activeShift, appConfig, isLoading, onNavigate }) => {
   return (
     <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 md:gap-6">
-      <div>
+      <div className="min-w-0">
         {appConfig?.companyName && (
           <div className="flex items-center gap-2 mb-1">
-            <Building2 size={12} className="text-primary" />
-            <p className="text-[10px] font-semibold text-primary uppercase tracking-[0.2em]">{appConfig.companyName}</p>
+            <Building2 size={12} className="text-primary shrink-0" />
+            <p className="text-[10px] font-semibold text-primary uppercase tracking-[0.2em] truncate">{appConfig.companyName}</p>
           </div>
         )}
-        <h1 className="text-2xl md:text-3xl font-semibold text-slate-900 tracking-tight">{user.name}</h1>
-        <p className="text-xs font-bold text-slate-400 mt-0.5">
+        <h1 className="text-xl sm:text-2xl md:text-3xl font-semibold text-slate-900 tracking-tight leading-tight break-words">{user.name}</h1>
+        <p className="text-xs font-bold text-slate-400 mt-0.5 break-words">
           {user.designation} {user.department && user.department !== 'Unassigned' && `• ${user.department}`}
         </p>
       </div>
       
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 sm:shrink-0">
         {isLoading ? (
-          <div className="w-48 h-16 bg-slate-100 rounded-[1.5rem] animate-pulse"></div>
+          <div className="h-16 w-full sm:w-48 bg-slate-100 rounded-[1.5rem] animate-pulse"></div>
         ) : activeShift ? (
           <button
             onClick={() => onNavigate('attendance-finish')}
-            className="w-full sm:w-auto flex items-center justify-center gap-3 px-6 py-3 md:py-4 bg-rose-600 rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-rose-200 hover:bg-rose-700 transition-all group active:scale-95 animate-in zoom-in"
+            className="w-full sm:w-auto flex items-center justify-center gap-3 px-4 sm:px-6 py-3 md:py-4 bg-rose-600 rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-rose-200 hover:bg-rose-700 transition-all group active:scale-95 animate-in zoom-in"
           >
             <div className="relative">
               <div className="w-2.5 h-2.5 rounded-full bg-white animate-pulse"></div>
@@ -49,17 +49,17 @@ export const DashboardHeader: React.FC<Props> = ({ user, activeShift, appConfig,
           <div className="grid grid-cols-2 gap-2 w-full sm:w-auto animate-in slide-in-from-right-4">
             <button 
               onClick={() => onNavigate('attendance-quick-office')}
-              className="flex items-center justify-center gap-2 px-4 py-3 md:px-5 md:py-4 bg-primary text-white rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-primary-light hover:bg-primary-hover active:scale-95 transition-all"
+              className="flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-3 md:px-5 md:py-4 bg-primary text-white rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-primary-light hover:bg-primary-hover active:scale-95 transition-all"
             >
-              <Building size={16} />
-              <span className="text-[10px] font-semibold uppercase tracking-widest">{appConfig?.dutyLabel1 || 'Office'}</span>
+              <Building size={16} className="shrink-0" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] truncate">{appConfig?.dutyLabel1 || 'Office'}</span>
             </button>
             <button
               onClick={() => onNavigate('attendance-quick-factory')}
-              className="flex items-center justify-center gap-2 px-4 py-3 md:px-5 md:py-4 bg-primary text-white rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-primary-light hover:bg-primary-hover active:scale-95 transition-all"
+              className="flex min-w-0 items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-3 md:px-5 md:py-4 bg-primary text-white rounded-2xl md:rounded-[1.5rem] shadow-lg shadow-primary-light hover:bg-primary-hover active:scale-95 transition-all"
             >
-              <Building2 size={16} />
-              <span className="text-[10px] font-semibold uppercase tracking-widest">{appConfig?.dutyLabel2 || 'Factory'}</span>
+              <Building2 size={16} className="shrink-0" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.12em] truncate">{appConfig?.dutyLabel2 || 'Factory'}</span>
             </button>
           </div>
         )}

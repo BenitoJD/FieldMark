@@ -229,7 +229,7 @@ const SearchDialog: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex justify-center pt-[10vh] md:pt-[20vh] px-4"
+      className="fixed inset-0 z-[100] flex items-start justify-center bg-slate-900/60 px-3 pt-3 backdrop-blur-sm sm:px-4 sm:pt-[10vh] md:pt-[16vh]"
       onKeyDown={handleKeyDown}
       onClick={(e) => { if (e.target === e.currentTarget) setSearchOpen(false); }}
     >
@@ -238,45 +238,45 @@ const SearchDialog: React.FC = () => {
         role="dialog"
         aria-modal="true"
         aria-label="Search pages and tools"
-        className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-xl shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col max-h-[70vh]"
+        className="flex h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900 sm:h-auto sm:max-h-[70vh]"
       >
         {/* Search input bar */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100 dark:border-slate-700">
-          <Search size={20} className="text-slate-400 dark:text-slate-500 flex-shrink-0" />
+        <div className="flex flex-shrink-0 items-center gap-3 border-b border-slate-100 px-3 py-2.5 dark:border-slate-700 sm:px-4 sm:py-3">
+          <Search size={20} className="text-slate-400 dark:text-slate-500 flex-shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search pages and tools..." aria-label="Search pages and tools"
-            className="flex-1 bg-transparent text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 outline-none"
+            className="min-w-0 flex-1 bg-transparent py-1 text-base text-slate-900 outline-none placeholder-slate-400 dark:text-slate-100 dark:placeholder-slate-500 sm:text-sm"
           />
           {/* Esc badge (desktop) / X button (mobile) */}
           <button
             type="button"
             onClick={() => setSearchOpen(false)}
             aria-label="Close search"
-            className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="-mr-1 flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-300 md:hidden"
           >
             <X size={20} aria-hidden="true" />
           </button>
-          <kbd className="hidden md:inline-flex items-center px-2 py-1 text-xs font-medium text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded-md border border-slate-200 dark:border-slate-600">
+          <kbd className="hidden items-center rounded-md border border-slate-200 bg-slate-100 px-2 py-1 text-xs font-medium text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400 md:inline-flex">
             Esc
           </kbd>
         </div>
 
         {/* Results area */}
-        <div ref={resultsRef} className="flex-1 overflow-y-auto">
+        <div ref={resultsRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:max-h-[52vh] sm:flex-none">
           {hasQuery && !hasResults && (
-            <div className="px-4 py-12 text-center">
-              <Search size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
-              <p className="text-sm text-slate-500 dark:text-slate-400">No results found for "{debouncedQuery}"</p>
+            <div className="flex h-full min-h-[12rem] flex-col items-center justify-center px-6 py-12 text-center">
+              <Search size={32} className="mb-3 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+              <p className="break-words text-sm text-slate-500 dark:text-slate-400">No results found for "{debouncedQuery}"</p>
             </div>
           )}
 
           {!hasQuery && (
-            <div className="px-4 py-12 text-center">
-              <Search size={32} className="mx-auto text-slate-300 dark:text-slate-600 mb-3" />
+            <div className="flex h-full min-h-[12rem] flex-col items-center justify-center px-6 py-12 text-center">
+              <Search size={32} className="mb-3 text-slate-300 dark:text-slate-600" aria-hidden="true" />
               <p className="text-sm text-slate-500 dark:text-slate-400">Start typing to search...</p>
             </div>
           )}
@@ -288,8 +288,8 @@ const SearchDialog: React.FC = () => {
             return (
               <div key={type} className="py-2">
                 <div className="flex items-center gap-2 px-4 py-2">
-                  <Icon size={14} className="text-slate-400 dark:text-slate-500" />
-                  <span className="text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wide">
+                  <Icon size={14} className="flex-shrink-0 text-slate-400 dark:text-slate-500" aria-hidden="true" />
+                  <span className="truncate text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     {TYPE_LABELS[type]}
                   </span>
                 </div>
@@ -303,21 +303,21 @@ const SearchDialog: React.FC = () => {
                       data-index={idx}
                       onClick={() => navigateToResult(item)}
                       onMouseEnter={() => setHighlightIndex(idx)}
-                      className={`w-full text-left px-4 py-3 flex items-start gap-3 transition-colors min-h-[44px] ${
+                      className={`flex min-h-[44px] w-full items-start gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
                         isHighlighted
                           ? 'bg-primary/10 dark:bg-primary/20'
                           : 'hover:bg-slate-50 dark:hover:bg-slate-800'
                       }`}
                     >
                       <div className="flex-1 min-w-0">
-                        <p className={`text-sm font-medium truncate ${
+                        <p title={item.title} className={`truncate text-sm font-medium ${
                           isHighlighted
                             ? 'text-primary'
                             : 'text-slate-900 dark:text-slate-100'
                         }`}>
                           {item.title}
                         </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                        <p title={item.description} className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                           {item.description}
                         </p>
                       </div>
@@ -329,19 +329,24 @@ const SearchDialog: React.FC = () => {
           })}
         </div>
 
-        {/* Footer hint bar */}
-        <div className="hidden md:flex items-center gap-4 px-4 py-2.5 border-t border-slate-100 dark:border-slate-700 text-xs text-slate-400 dark:text-slate-500">
-          <span className="flex items-center gap-1">
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-medium border border-slate-200 dark:border-slate-600">&uarr;&darr;</kbd>
+        {/* Footer hint bar: keyboard hints from md, live result count always */}
+        <div className="flex flex-shrink-0 items-center gap-4 border-t border-slate-100 px-4 py-2 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+          <span className="hidden items-center gap-1 md:flex">
+            <kbd className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium dark:border-slate-600 dark:bg-slate-800">&uarr;&darr;</kbd>
             Navigate
           </span>
-          <span className="flex items-center gap-1">
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-medium border border-slate-200 dark:border-slate-600">&crarr;</kbd>
+          <span className="hidden items-center gap-1 md:flex">
+            <kbd className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium dark:border-slate-600 dark:bg-slate-800">&crarr;</kbd>
             Select
           </span>
-          <span className="flex items-center gap-1">
-            <kbd className="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-[10px] font-medium border border-slate-200 dark:border-slate-600">Esc</kbd>
+          <span className="hidden items-center gap-1 md:flex">
+            <kbd className="rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium dark:border-slate-600 dark:bg-slate-800">Esc</kbd>
             Close
+          </span>
+          <span aria-live="polite" className="ml-auto truncate font-medium text-slate-500 dark:text-slate-400">
+            {hasQuery
+              ? `${flatResults.length} ${flatResults.length === 1 ? 'result' : 'results'}`
+              : 'Pages, tools and people'}
           </span>
         </div>
       </div>

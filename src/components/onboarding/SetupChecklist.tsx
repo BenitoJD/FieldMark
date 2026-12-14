@@ -44,24 +44,24 @@ const StepItem: React.FC<{
       </div>
 
       {/* Content column */}
-      <div className={`flex-1 pb-3`}>
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex-1 min-w-0">
+      <div className={`flex-1 min-w-0 pb-3`}>
+        <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
+          <div className="flex-1 min-w-0 basis-[16rem]">
             <p className={`text-sm font-semibold leading-tight ${status === 'completed' ? 'text-emerald-700 line-through' : status === 'current' ? 'text-slate-900' : 'text-slate-400'}`}>
               {step.title}
             </p>
             {status === 'current' && (
-              <p className="text-xs text-slate-500 mt-0.5">{step.description}</p>
+              <p className="text-xs text-slate-500 mt-1 leading-snug">{step.description}</p>
             )}
           </div>
-          <div className="flex items-center gap-1 flex-shrink-0">
+          <div className="flex items-center gap-1 flex-shrink-0 ml-auto">
             {status === 'completed' && (
-              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Done</span>
+              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider whitespace-nowrap">Done</span>
             )}
             {status === 'current' && (
               <button
                 onClick={onGo}
-                className="flex items-center gap-1 px-2.5 py-1 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-hover transition-all active:scale-95"
+                className="flex items-center gap-1 px-2.5 py-1.5 min-h-8 bg-primary text-white text-xs font-semibold rounded-lg hover:bg-primary-hover transition-all active:scale-95 whitespace-nowrap"
               >
                 Go <ArrowRight size={12} />
               </button>
@@ -132,27 +132,27 @@ const SetupChecklist: React.FC<Props> = ({ user, onNavigate }) => {
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden animate-in slide-in-from-top-4 duration-500">
       {/* Header */}
       <div
-        className="flex items-center justify-between px-5 py-4 cursor-pointer hover:bg-slate-50/50 transition-colors"
+        className="flex items-center justify-between gap-3 px-4 sm:px-5 py-4 cursor-pointer hover:bg-slate-50/50 transition-colors"
         onClick={() => setIsCollapsed(!isCollapsed)}
       >
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-primary-light flex items-center justify-center">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 shrink-0 rounded-xl bg-primary-light flex items-center justify-center">
             {allComplete ? (
               <PartyPopper size={18} className="text-primary" />
             ) : (
               <span className="text-sm font-bold text-primary">{completedCount}/{totalCount}</span>
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-sm font-bold text-slate-900">
               {allComplete ? 'Setup Complete!' : 'Set Up Your Organization'}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 leading-snug">
               {allComplete ? 'Your organization is fully configured.' : 'Complete these steps to get your team started'}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {isCollapsed ? <ChevronDown size={18} className="text-slate-400" /> : <ChevronUp size={18} className="text-slate-400" />}
         </div>
       </div>
@@ -169,7 +169,7 @@ const SetupChecklist: React.FC<Props> = ({ user, onNavigate }) => {
 
       {/* Steps */}
       {!isCollapsed && (
-        <div className="px-5 pt-4 pb-3">
+        <div className="px-4 sm:px-5 pt-4 pb-3">
           {allComplete ? (
             <div className="text-center py-4">
               <p className="text-sm text-emerald-700 font-medium mb-3">
@@ -193,13 +193,13 @@ const SetupChecklist: React.FC<Props> = ({ user, onNavigate }) => {
                   onGo={() => handleGoToStep(step)}
                 />
               ))}
-              <div className="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-100">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                   {completedCount} of {totalCount} complete
                 </p>
                 <button
                   onClick={dismiss}
-                  className="inline-flex min-h-6 items-center px-1.5 text-[10px] text-slate-400 hover:text-slate-600 underline transition-colors"
+                  className="-mx-1 inline-flex min-h-10 items-center rounded px-1.5 text-[10px] text-slate-400 underline transition-colors hover:text-slate-600"
                 >
                   Don't show this again
                 </button>

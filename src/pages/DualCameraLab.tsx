@@ -285,34 +285,34 @@ export const DualCameraLab: React.FC<Props> = ({ onBack }) => {
 
   return (
     <div className="min-h-screen bg-[#fcfdfe]">
-      <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8">
-        <div className="flex items-center gap-3 mb-6">
+      <div className="mx-auto max-w-6xl py-5 sm:py-7 lg:py-8">
+        <div className="mb-5 flex items-center gap-3 sm:mb-6">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back"
-            className="w-10 h-10 rounded-xl bg-white border border-slate-100 shadow-sm flex items-center justify-center text-slate-500 hover:text-primary"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-100 bg-white text-slate-500 shadow-sm transition-colors hover:text-primary"
           >
             <ArrowLeft size={20} />
           </button>
           <div>
             <p className="text-[9px] font-semibold uppercase tracking-[0.25em] text-primary">Diagnostics</p>
-            <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight">Dual Camera Lab</h1>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Dual Camera Lab</h1>
           </div>
           <div className="ml-auto hidden sm:flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
             <FlaskConical size={14} /> Test both cameras on this device
           </div>
         </div>
 
-        <p className="text-sm text-slate-500 leading-relaxed max-w-3xl mb-7">
+        <p className="mb-5 max-w-3xl text-sm leading-relaxed text-slate-500 sm:mb-7">
           Run this page on every phone and laptop you plan to use. It reports what the device can do,
           captures a real front + rear pair, and exports a JSON report you can send to IT. No attendance
           record is created and no photo leaves the device.
         </p>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:gap-5">
           {/* Capability card */}
-          <section className="lg:col-span-1 bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
+          <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6 lg:col-span-1">
             <div className="flex items-center gap-2 mb-4">
               <ShieldCheck size={16} className="text-primary" />
               <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Capabilities</h2>
@@ -350,7 +350,7 @@ export const DualCameraLab: React.FC<Props> = ({ onBack }) => {
                 </div>
 
                 <div className="mt-4 rounded-2xl bg-slate-50 p-3">
-                  <p className="text-[8px] font-semibold uppercase tracking-widest text-slate-400 mb-1">Environment</p>
+                  <p className="mb-1 text-[8px] font-semibold uppercase tracking-widest text-slate-400">Environment</p>
                   <p className="text-[10px] font-medium text-slate-600 break-words">{capabilities.environment}</p>
                 </div>
 
@@ -366,7 +366,7 @@ export const DualCameraLab: React.FC<Props> = ({ onBack }) => {
           </section>
 
           {/* Live test card */}
-          <section className="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
+          <section className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:rounded-3xl sm:p-6 lg:col-span-2">
             <div className="flex flex-wrap items-center gap-3 mb-4">
               <div className="flex items-center gap-2">
                 <Zap size={16} className="text-primary" />
@@ -478,14 +478,14 @@ export const DualCameraLab: React.FC<Props> = ({ onBack }) => {
 
         {/* Result */}
         {result && (
-          <section className="mt-5 bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
+          <section className="mt-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:mt-5 sm:rounded-3xl sm:p-6">
             <div className="flex flex-wrap items-center gap-3 mb-4">
               <CheckCircle2 size={16} className="text-emerald-500" />
               <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">Test result</h2>
               <span className="text-[9px] font-semibold uppercase tracking-widest text-slate-400">
                 {captureMs != null ? captureMs + ' ms round trip' : ''}
               </span>
-              <div className="ml-auto flex items-center gap-2">
+              <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
                 <button type="button" onClick={() => void handleCopy()} className="min-h-[40px] px-3 rounded-xl border border-slate-200 text-[9px] font-semibold uppercase tracking-widest text-slate-600 flex items-center gap-1.5">
                   <ClipboardCopy size={13} /> Copy report
                 </button>
@@ -557,39 +557,32 @@ export const DualCameraLab: React.FC<Props> = ({ onBack }) => {
         )}
 
         {/* What to expect */}
-        <section className="mt-5 bg-white rounded-3xl border border-slate-100 shadow-sm p-6">
+        <section className="mt-4 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm sm:mt-5 sm:rounded-3xl sm:p-6">
           <div className="flex items-center gap-2 mb-4">
             <Layers size={16} className="text-primary" />
             <h2 className="text-[11px] font-semibold uppercase tracking-widest text-slate-500">What to expect on each device</h2>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100">
-                  <th className="py-2.5 pr-3 text-[8px] font-semibold uppercase tracking-widest text-slate-400">Device</th>
-                  <th className="py-2.5 pr-3 text-[8px] font-semibold uppercase tracking-widest text-slate-400">Expected</th>
-                  <th className="py-2.5 text-[8px] font-semibold uppercase tracking-widest text-slate-400">What proves it</th>
-                </tr>
-              </thead>
-              <tbody>
-                {MATRIX.map((row) => (
-                  <tr key={row.device} className="border-b border-slate-50 last:border-0 align-top">
-                    <td className="py-3 pr-3">
-                      <span className="flex items-center gap-2 text-[10px] font-semibold text-slate-700">
-                        <row.icon size={13} className="text-slate-400 shrink-0" /> {row.device}
-                      </span>
-                    </td>
-                    <td className="py-3 pr-3 text-[10px] font-medium text-slate-600 whitespace-nowrap">{row.expected}</td>
-                    <td className="py-3 text-[10px] font-medium text-slate-500">{row.proof}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)] gap-3 border-b border-slate-100 pb-2 sm:grid">
+            <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">Device</span>
+            <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">Expected</span>
+            <span className="text-[8px] font-semibold uppercase tracking-widest text-slate-400">What proves it</span>
           </div>
+          <ul className="divide-y divide-slate-50">
+            {MATRIX.map((row) => (
+              <li key={row.device} className="grid gap-1 py-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)] sm:items-start sm:gap-3">
+                <span className="flex items-start gap-2 text-[11px] font-semibold leading-snug text-slate-700">
+                  <row.icon size={13} className="mt-0.5 shrink-0 text-slate-400" />
+                  <span className="min-w-0"><span className="sr-only">Device: </span>{row.device}</span>
+                </span>
+                <span className="text-[11px] font-medium leading-snug text-slate-600"><span className="sr-only">Expected: </span>{row.expected}</span>
+                <p className="text-[11px] font-medium leading-relaxed text-slate-500"><span className="sr-only">What proves it: </span>{row.proof}</p>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* Checklist */}
-        <section className="mt-5 bg-slate-900 rounded-3xl p-6 text-white">
+        <section className="mt-4 rounded-2xl bg-slate-900 p-4 text-white sm:mt-5 sm:rounded-3xl sm:p-6">
           <h2 className="text-[11px] font-semibold uppercase tracking-widest text-white/60 mb-3">Field test checklist</h2>
           <ol className="space-y-2 text-[11px] font-medium text-white/80 list-decimal list-inside">
             <li>Open this page on the phone/laptop — the cameras start automatically. Grant camera permission if asked.</li>

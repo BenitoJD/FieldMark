@@ -59,34 +59,34 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
            <div className="flex items-center gap-2"><h3 className="text-xl font-semibold text-slate-900">{roleLabel} Approval Hub</h3><HelpButton helpPointId="leave.manager" size={16} /></div>
            <p className="text-xs font-bold text-slate-400 mt-1">Pending approvals from your direct reports</p>
         </div>
-        <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="p-3 bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors"><RefreshCw size={20} /></button>
+        <button onClick={onRefresh} aria-label="Refresh leave requests" title="Refresh" className="flex h-11 w-11 flex-shrink-0 items-center justify-center bg-white border border-slate-100 rounded-2xl shadow-sm text-slate-400 hover:text-primary transition-colors"><RefreshCw size={20} /></button>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-100 p-8 shadow-sm">
+      <div className="bg-white rounded-xl border border-slate-100 p-4 sm:p-8 shadow-sm">
         <div className="space-y-4">
           {myPendingRequests.map(req => (
-            <div key={req.id} className="p-6 rounded-xl bg-primary-light/30 border border-primary-light flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
-              <div className="flex items-center gap-5">
-                <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center font-semibold text-xl text-primary shadow-sm border border-primary-light">
+            <div key={req.id} className="p-4 sm:p-6 rounded-xl bg-primary-light/30 border border-primary-light flex flex-col md:flex-row md:items-center justify-between gap-4 group hover:bg-white hover:shadow-lg transition-all">
+              <div className="flex items-center gap-3 sm:gap-5 min-w-0">
+                <div className="w-12 h-12 sm:w-14 sm:h-14 flex-shrink-0 bg-white rounded-2xl flex items-center justify-center font-semibold text-lg sm:text-xl text-primary shadow-sm border border-primary-light">
                   {(req.employeeName || "?")[0]}
                 </div>
-                <div>
-                  <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-lg">{req.employeeName}</h4>
-                  <div className="flex items-center gap-2 mt-1">
+                <div className="min-w-0">
+                  <h4 className="font-semibold text-slate-900 uppercase tracking-tighter text-base sm:text-lg break-words">{req.employeeName}</h4>
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
                      <span className="px-2 py-0.5 bg-primary-light text-primary rounded-md text-[9px] font-semibold uppercase tracking-widest">{req.type}</span>
-                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{req.totalDays} Days • {req.startDate}</span>
+                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide break-words">{req.totalDays} Day{Number(req.totalDays) !== 1 ? 's' : ''} • {req.startDate}</span>
                   </div>
                 </div>
               </div>
               <button
                 onClick={() => !readOnly && setShowReview(req)}
                 disabled={readOnly}
-                className={`px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
+                className={`w-full md:w-auto px-6 sm:px-8 py-3 rounded-xl text-[10px] font-semibold uppercase tracking-widest transition-all shadow-lg flex items-center justify-center gap-2 ${
                   readOnly
                     ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                     : 'bg-primary text-white hover:bg-primary-hover'
@@ -106,7 +106,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-100 p-8 shadow-sm space-y-4">
+      <div className="bg-white rounded-xl border border-slate-100 p-4 sm:p-8 shadow-sm space-y-4">
         <div>
           <h4 className="text-lg font-semibold text-slate-900">Team leave history</h4>
           <p className="text-xs font-bold text-slate-400 mt-1">Every request from your team in the last 6 months, including ones you approved or rejected</p>
@@ -117,7 +117,10 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
             <li key={req.id} className="py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
               <div>
                 <p className="font-semibold text-slate-900">{req.employeeName}</p>
-                <p className="text-xs text-slate-500">{req.type} · {req.totalDays} days · {req.startDate} → {req.endDate}</p>
+                 <p className="text-xs text-slate-500">
+                   {req.type} · {req.totalDays} day{Number(req.totalDays) !== 1 ? 's' : ''} ·{' '}
+                   <span className="whitespace-nowrap">{req.startDate} → {req.endDate}</span>
+                 </p>
                 {req.managerRemarks && <p className="text-xs text-slate-600 mt-1">Manager: {req.managerRemarks}</p>}
                 {req.approverRemarks && <p className="text-xs text-slate-600 mt-1">HR: {req.approverRemarks}</p>}
                 {leaveDecisionLabel(req) && <p className="text-xs text-slate-500 mt-1">{leaveDecisionLabel(req)}</p>}
@@ -131,13 +134,13 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
       </div>
 
       {showReview && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
-            <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><UserCheck size={20}/><h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Evaluate Request</h2></div>
-              <button onClick={() => setShowReview(null)} aria-label="Close review request" title="Close"><X size={24} /></button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className="p-5 sm:p-8 bg-primary text-white flex justify-between items-center gap-3">
+              <div className="flex items-center gap-3"><UserCheck size={20}/><h2 id={dialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight">Evaluate Request</h2></div>
+              <button onClick={() => setShowReview(null)} aria-label="Close review request" title="Close" className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg hover:bg-white/10"><X size={22} /></button>
             </div>
-            <div className="p-8 space-y-6">
+            <div className="p-5 sm:p-8 space-y-6">
               <div className="bg-slate-50 p-6 rounded-xl border border-slate-100 space-y-2">
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Reason for Absence</p>
                 <p className="text-sm font-bold text-slate-700 leading-relaxed">"{showReview.reason}"</p>
@@ -148,7 +151,7 @@ const ManagerialLeaveModule: React.FC<Props> = ({ user, requests, employees, tea
                  <textarea aria-label="Review remarks" placeholder="Add context for HR or reason for rejection..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm font-bold min-h-[100px] outline-none focus:ring-4 focus:ring-slate-100 transition-all" value={remarks} onChange={e => setRemarks(e.target.value)} />
               </div>
 
-              <div className="flex gap-4 pt-2">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pt-2">
                 <button disabled={isProcessing} onClick={() => handleAction('REJECTED')} className="flex-1 py-4 bg-rose-50 text-rose-600 rounded-xl font-semibold uppercase text-[10px] flex items-center justify-center gap-2 hover:bg-rose-100 transition-colors">
                   <XCircle size={16}/> Reject
                 </button>

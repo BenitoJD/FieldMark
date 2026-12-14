@@ -248,10 +248,10 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
     (source === 'native' && (stage === 'preview' || stage === 'capturing'));
   const confirming = status === 'loading';
 
-  if (isLoading) return <div className="h-screen flex items-center justify-center bg-white"><Loader2 className="animate-spin text-blue-600" size={48} /></div>;
+  if (isLoading) return <div className="flex h-[100dvh] items-center justify-center bg-white"><Loader2 className="animate-spin text-blue-600" size={48} /></div>;
 
   return (
-    <div className="fixed inset-0 bg-[#fcfdfe] z-[9999] flex flex-col animate-in slide-in-from-bottom-6 duration-500 overflow-hidden">
+    <div className="fixed inset-0 z-[9999] flex flex-col bg-[#fcfdfe] animate-in slide-in-from-bottom-6 duration-500">
 
       {/* Screen-reader page title: the visual header is a live clock, so the
           route otherwise had no h1 at all. */}
@@ -280,39 +280,41 @@ const Attendance: React.FC<AttendanceProps> = ({ user, autoStart, onFinish }) =>
         </div>
       )}
 
-      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 min-h-0">
-        <DualCameraFeed
-          stage={stage}
-          mode={mode}
-          source={source}
-          frontStream={frontStream}
-          rearStream={rearStream}
-          error={cameraError}
-          facing="front"
-          isTorchOn={isTorchOn}
-          toggleTorch={() => void toggleTorch()}
-          showSuccess={status === 'success'}
-          progress={progress}
-          hint={hint}
-          warnings={warnings}
-          isMobile={isMobile}
-          manualFront={manualFront}
-          manualRear={manualRear}
-          manualBusy={manualBusy}
-          takeManualPhoto={takeManualPhoto}
-          clearManualPhoto={clearManualPhoto}
-          onRetry={() => void retake()}
-          onOpenLab={handleOpenLab}
-        >
-          {!isCheckOut && status !== 'success' && (
-            <LocationDisplay
-              location={location}
-              isLocating={isLocating}
-              error={locationError}
-              onRetry={() => detectLocation(true)}
-            />
-          )}
-        </DualCameraFeed>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-1 sm:px-6">
+        <div className="m-auto w-full">
+          <DualCameraFeed
+            stage={stage}
+            mode={mode}
+            source={source}
+            frontStream={frontStream}
+            rearStream={rearStream}
+            error={cameraError}
+            facing="front"
+            isTorchOn={isTorchOn}
+            toggleTorch={() => void toggleTorch()}
+            showSuccess={status === 'success'}
+            progress={progress}
+            hint={hint}
+            warnings={warnings}
+            isMobile={isMobile}
+            manualFront={manualFront}
+            manualRear={manualRear}
+            manualBusy={manualBusy}
+            takeManualPhoto={takeManualPhoto}
+            clearManualPhoto={clearManualPhoto}
+            onRetry={() => void retake()}
+            onOpenLab={handleOpenLab}
+          >
+            {!isCheckOut && status !== 'success' && (
+              <LocationDisplay
+                location={location}
+                isLocating={isLocating}
+                error={locationError}
+                onRetry={() => detectLocation(true)}
+              />
+            )}
+          </DualCameraFeed>
+        </div>
       </div>
 
       <AttendanceActions

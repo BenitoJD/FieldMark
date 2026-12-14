@@ -91,12 +91,13 @@ export const AppUpdatesCard: React.FC = () => {
     );
 
   return (
+    <div className="@container">
     <div
-      className="bg-white rounded-xl border border-slate-100 shadow-sm p-8 space-y-6"
+      className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 @md:p-8 space-y-5 @md:space-y-6"
       data-testid="app-updates-card"
     >
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <div className="flex flex-col items-start gap-3 @md:flex-row @md:justify-between @md:gap-4">
+        <div className="min-w-0">
           <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
             <RefreshCw size={18} className="text-primary" /> App Updates
           </h3>
@@ -109,49 +110,49 @@ export const AppUpdatesCard: React.FC = () => {
           type="button"
           onClick={() => void checkNow()}
           disabled={busy || native.phase === 'downloading' || native.phase === 'installing'}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 text-[10px] font-bold uppercase tracking-widest text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-60"
+          className="flex min-h-10 flex-shrink-0 items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-[10px] font-bold uppercase tracking-widest whitespace-nowrap text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-60"
         >
           {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
           Check now
         </button>
       </div>
 
-      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 text-sm">
-        <div>
+      <dl className="grid grid-cols-1 @md:grid-cols-2 gap-x-6 @lg:gap-x-8 gap-y-4 text-sm">
+        <div className="min-w-0">
           <dt className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
             Installed version
           </dt>
-          <dd className="mt-0.5 font-bold text-slate-800">
+          <dd className="mt-0.5 font-bold text-slate-800 break-words">
             {formatVersion(
               state.web.currentVersion,
               native.supported ? native.currentVersionCode : null,
             )}
           </dd>
         </div>
-        <div>
+        <div className="min-w-0">
           <dt className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
             Latest published
           </dt>
-          <dd className="mt-0.5 font-bold text-slate-800">
+          <dd className="mt-0.5 font-bold text-slate-800 break-words">
             {latestWeb ? formatVersion(latestWeb) : '—'}
           </dd>
         </div>
-        <div>
+        <div className="min-w-0">
           <dt className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
             Build
           </dt>
-          <dd className="mt-0.5 font-mono text-xs text-slate-600">
+          <dd className="mt-0.5 font-mono text-xs text-slate-600 break-words">
             {buildLabel}
             {builtAt && !Number.isNaN(builtAt.getTime())
               ? ` · ${builtAt.toLocaleDateString()}`
               : ''}
           </dd>
         </div>
-        <div>
+        <div className="min-w-0">
           <dt className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">
             Last checked
           </dt>
-          <dd className="mt-0.5 text-slate-600">{checkedAt}</dd>
+          <dd className="mt-0.5 text-slate-600 break-words">{checkedAt}</dd>
         </div>
       </dl>
 
@@ -174,11 +175,11 @@ export const AppUpdatesCard: React.FC = () => {
         <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
           <Smartphone size={18} className="text-primary mt-0.5 flex-shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-bold text-slate-800">
+            <p className="text-xs font-bold text-slate-800 break-words">
               Android {native.release.versionName} ({native.release.versionCode})
               {native.mandatory ? ' — required' : ''}
             </p>
-            <p className="text-[11px] text-slate-600 mt-0.5">
+            <p className="text-[11px] text-slate-600 mt-0.5 break-words">
               {formatBytes(native.release.size)}
               {native.release.notes ? ` · ${native.release.notes}` : ''}
             </p>
@@ -246,6 +247,7 @@ export const AppUpdatesCard: React.FC = () => {
           {web.isUpdating ? 'Reloading…' : 'Reload to finish update'}
         </button>
       )}
+    </div>
     </div>
   );
 };

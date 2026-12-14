@@ -48,30 +48,33 @@ export class ErrorBoundary extends React.Component<Props, State> {
       if (this.props.fallback) return this.props.fallback;
       const staleChunk = isStaleChunkError(this.state.errorMessage || '');
       return (
-        <div className="min-h-[60vh] flex flex-col items-center justify-center bg-white px-6 text-center" role="alert">
-          <div className="w-16 h-16 rounded-full bg-rose-100 flex items-center justify-center mb-4">
-            <svg className="w-8 h-8 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <div
+          className="flex min-h-[60dvh] w-full flex-col items-center justify-center bg-white px-4 py-10 text-center sm:px-6"
+          role="alert"
+        >
+          <div className="mb-4 flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-full bg-rose-100 sm:h-16 sm:w-16">
+            <svg className="h-7 w-7 text-rose-500 sm:h-8 sm:w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
             </svg>
           </div>
-          <h2 className="text-lg font-semibold text-slate-800 mb-2">
+          <h2 className="mb-2 max-w-[22rem] break-words text-lg font-semibold text-slate-800 sm:text-xl 2xl:max-w-[30rem] 2xl:text-2xl">
             {this.props.area ? `This ${this.props.area} hit a problem` : 'Something went wrong'}
           </h2>
-          <p className="text-sm text-slate-600 mb-6 max-w-md">
+          <p className="mb-6 max-w-md text-sm leading-relaxed text-slate-600 2xl:max-w-lg 2xl:text-base">
             {staleChunk
               ? 'A newer version of the app is available. Reload to load the latest files.'
               : 'An unexpected error occurred. Your data is safe — reload to try again, or return to the dashboard.'}
           </p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex w-full max-w-xs flex-col items-stretch justify-center gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:items-center">
             <button
               onClick={this.handleReload}
-              className="px-6 py-2.5 bg-primary text-white rounded-xl text-sm font-semibold hover:bg-primary-hover transition-colors"
+              className="min-h-11 rounded-xl bg-primary px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
             >
               Reload
             </button>
             <button
               onClick={this.handleHome}
-              className="px-6 py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-200 transition-colors"
+              className="min-h-11 rounded-xl bg-slate-100 px-6 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             >
               Back to dashboard
             </button>

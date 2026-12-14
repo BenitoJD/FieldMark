@@ -80,20 +80,20 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in slide-in-from-bottom-4 duration-300">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-3xl shadow-2xl w-full max-w-lg max-h-[min(90dvh,calc(100dvh-1.5rem))] flex flex-col overflow-hidden animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
-          <h2 id={dialog.titleId} className="text-lg font-semibold text-slate-900">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-slate-100 shrink-0">
+          <h2 id={dialog.titleId} className="text-base sm:text-lg font-semibold text-slate-900 truncate">
             {editingAnnouncement ? 'Edit Announcement' : 'New Announcement'}
           </h2>
-          <button onClick={onClose} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors" aria-label="Close announcement form" title="Close">
+          <button onClick={onClose} className="shrink-0 p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors" aria-label="Close announcement form" title="Close">
             <X size={18} />
           </button>
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto min-h-0">
           {saveError && (
             <div role="alert" data-testid="announcement-save-error" className="p-4 bg-rose-50 border border-rose-100 rounded-xl flex items-start gap-2 text-rose-700">
               <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
@@ -192,7 +192,7 @@ export const AnnouncementFormModal: React.FC<Props> = ({ isOpen, onClose, onSubm
               aria-label="Expiry date"
               value={expiresAt}
               onChange={e => setExpiresAt(e.target.value)}
-              className="w-full px-4 py-3 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
+              className="w-full min-w-0 px-4 py-3 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all"
             />
           </div>
 

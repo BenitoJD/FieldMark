@@ -10,16 +10,16 @@ interface Props {
 
 export const AttendanceHeader: React.FC<Props> = ({ currentTime, onBack }) => {
   return (
-    <div className="px-6 pt-10 pb-2 flex flex-col items-center relative">
+    <div className="relative flex flex-col items-center px-4 pb-1 pt-[max(1.25rem,env(safe-area-inset-top))] sm:px-6 sm:pt-10">
       <button
         onClick={onBack}
         aria-label="Back"
         title="Back"
-        className="absolute left-6 top-8 w-10 h-10 flex items-center justify-center bg-white shadow-lg text-slate-400 rounded-xl active:scale-90 border border-slate-100"
+        className="absolute left-4 top-[max(0.75rem,calc(env(safe-area-inset-top)+0.25rem))] flex h-11 w-11 items-center justify-center rounded-xl border border-slate-100 bg-white text-slate-400 shadow-lg active:scale-90 sm:left-6 sm:top-8"
       >
         <ArrowLeft size={20} />
       </button>
-      <div className="absolute right-6 top-8">
+      <div className="absolute right-4 top-[max(0.75rem,calc(env(safe-area-inset-top)+0.25rem))] sm:right-6 sm:top-8">
         <HelpButton helpPointId="attendance.clockin" size={20} />
       </div>
       <div className="text-center">

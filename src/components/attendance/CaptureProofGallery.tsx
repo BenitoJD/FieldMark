@@ -92,7 +92,7 @@ export const CaptureProofGallery: React.FC<Props> = ({ record }) => {
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-      <div className="flex items-center justify-between gap-3 mb-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="text-[9px] font-semibold uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
           <Camera size={11} className="text-primary" /> {hasDual ? 'Dual-camera proof' : 'Capture proof'}
         </p>
@@ -120,11 +120,11 @@ export const CaptureProofGallery: React.FC<Props> = ({ record }) => {
         ])}
       </div>
 
-      <div className="mt-3 space-y-1">
+      <div className="mt-3 space-y-1.5">
         {groups.map((group) => (
           <p key={group.stage} className="text-[9px] font-medium text-slate-500 leading-snug">
-            <span className="font-semibold uppercase tracking-widest text-slate-600">{group.stage}</span>
-            <span className="mx-1.5 text-slate-300">·</span>
+            <span className="block whitespace-nowrap font-semibold uppercase tracking-widest text-slate-600 sm:inline">{group.stage}</span>
+            <span className="mx-1.5 hidden text-slate-300 sm:inline">·</span>
             <span className="font-semibold">{group.mode ? CAPTURE_MODE_LABEL[group.mode] : 'Legacy'}</span>
             <span className="mx-1.5 text-slate-300">·</span>
             {describeCaptureTiming(group.mode, group.skewMs, group.skewSource)}

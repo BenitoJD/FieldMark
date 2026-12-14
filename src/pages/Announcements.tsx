@@ -114,20 +114,20 @@ const Announcements: React.FC<Props> = ({ user }) => {
     <div className="space-y-6 animate-in fade-in duration-500 pb-20">
 
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-primary-light rounded-2xl">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="p-2.5 shrink-0 bg-primary-light rounded-2xl">
             <Megaphone size={22} className="text-primary" />
           </div>
-          <div>
-            <div className="flex items-center gap-2"><h1 className="text-xl font-semibold text-slate-900">Announcements</h1><HelpButton helpPointId="announcements" size={16} /></div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap"><h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">Announcements</h1><HelpButton helpPointId="announcements" size={16} /></div>
             <p className="text-xs text-slate-400 font-medium">{sortedAnnouncements.length} announcement{sortedAnnouncements.length !== 1 ? 's' : ''}</p>
           </div>
         </div>
         {canWrite && (
           <button
             onClick={() => { setEditingAnnouncement(null); setShowModal(true); }}
-            className="flex items-center gap-2 px-5 py-3 bg-primary text-white rounded-2xl font-semibold text-xs uppercase tracking-wider shadow-lg shadow-primary-light/50 hover:bg-primary-hover transition-all active:scale-95"
+            className="ml-auto flex shrink-0 items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 bg-primary text-white rounded-2xl font-semibold text-xs uppercase tracking-wider shadow-lg shadow-primary-light/50 hover:bg-primary-hover transition-all active:scale-95"
           >
             <Plus size={16} /> New
           </button>
@@ -168,7 +168,7 @@ const Announcements: React.FC<Props> = ({ user }) => {
       {/* Delete Confirmation */}
       {deleteConfirm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm animate-in fade-in duration-200">
-          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-3xl shadow-2xl p-8 max-w-sm w-full text-center animate-in slide-in-from-bottom-4 duration-300">
+          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-3xl shadow-2xl p-5 sm:p-8 max-w-sm w-full max-h-[min(90dvh,calc(100dvh-2rem))] overflow-y-auto text-center animate-in slide-in-from-bottom-4 duration-300">
             <div className="w-14 h-14 bg-rose-50 rounded-full flex items-center justify-center mx-auto mb-4">
               <AlertTriangle size={24} className="text-rose-500" />
             </div>

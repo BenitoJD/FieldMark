@@ -44,13 +44,13 @@ export const DualCaptureReview: React.FC<Props> = ({
   const missingRear = !result.rear;
 
   return (
-    <div className="fixed inset-0 z-[10050] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+    <div className="fixed inset-0 z-[10050] flex items-end justify-center bg-slate-950/70 backdrop-blur-sm sm:items-center sm:p-6">
       <div
         ref={dialog.ref}
         {...dialog.dialogProps}
-        className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden max-h-[94vh] flex flex-col animate-in zoom-in duration-200"
+        className="flex max-h-[94dvh] w-full max-w-3xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-in zoom-in duration-200 sm:max-h-[min(94dvh,calc(100dvh-3rem))] sm:rounded-3xl"
       >
-        <div className="px-6 sm:px-8 pt-6 pb-4 border-b border-slate-100 flex items-start justify-between gap-4">
+        <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-100 px-5 pb-3 pt-5 sm:px-8 sm:pb-4 sm:pt-6">
           <div>
             <p className="text-[9px] font-semibold uppercase tracking-[0.25em] text-primary mb-1">
               {isCheckOut ? 'Check-out verification' : 'Check-in verification'}
@@ -73,7 +73,7 @@ export const DualCaptureReview: React.FC<Props> = ({
           </button>
         </div>
 
-        <div className="p-5 sm:p-7 overflow-y-auto no-scrollbar">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-7">
           <div className="grid grid-cols-2 gap-3 sm:gap-5">
             <figure className="space-y-2">
               <div className="relative aspect-[3/4] rounded-2xl overflow-hidden bg-slate-900 ring-4 ring-slate-100">
@@ -167,12 +167,12 @@ export const DualCaptureReview: React.FC<Props> = ({
           )}
         </div>
 
-        <div className="px-5 sm:px-7 py-4 border-t border-slate-100 bg-white flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
+        <div className="flex shrink-0 flex-col items-stretch justify-end gap-3 border-t border-slate-100 bg-white px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:px-7 sm:py-4">
           <button
             type="button"
             onClick={onRetake}
             disabled={confirming}
-            className="min-h-[48px] px-5 rounded-2xl border border-slate-200 text-slate-600 text-[10px] font-semibold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-slate-50 disabled:opacity-50"
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl border border-slate-200 px-5 text-[10px] font-semibold uppercase tracking-widest text-slate-600 transition-colors hover:bg-slate-50 disabled:opacity-50"
           >
             <RotateCcw size={15} /> Retake both
           </button>
@@ -180,7 +180,7 @@ export const DualCaptureReview: React.FC<Props> = ({
             type="button"
             onClick={onConfirm}
             disabled={confirming}
-            className="min-h-[48px] px-6 rounded-2xl bg-primary text-white text-[10px] font-semibold uppercase tracking-widest flex items-center justify-center gap-2 hover:bg-primary-hover active:scale-[0.98] disabled:opacity-60 shadow-lg shadow-primary-light"
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-primary px-6 text-[10px] font-semibold uppercase tracking-widest text-white shadow-lg shadow-primary-light transition-colors hover:bg-primary-hover active:scale-[0.98] disabled:opacity-60"
           >
             {confirming ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
             {confirming ? 'Saving…' : isCheckOut ? 'Use photos & check out' : 'Use photos & check in'}

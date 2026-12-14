@@ -28,21 +28,21 @@ export const AnnouncementWidget: React.FC<Props> = ({ user, onNavigate }) => {
   return (
     <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-50">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 bg-primary-light rounded-lg">
+      <div className="flex items-center justify-between gap-2 sm:gap-3 px-3.5 sm:px-5 py-4 border-b border-slate-50">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 shrink-0 bg-primary-light rounded-lg">
             <Megaphone size={14} className="text-primary" />
           </div>
-          <h3 className="font-semibold text-sm text-slate-900">Announcements</h3>
+          <h3 className="font-semibold text-[13px] sm:text-sm text-slate-900 truncate">Announcements</h3>
           {visibleAnnouncements.length > 0 && (
-            <span className="px-2 py-0.5 bg-primary-light text-primary text-[10px] font-bold rounded-full">
+            <span className="shrink-0 px-2 py-0.5 bg-primary-light text-primary text-[10px] font-bold rounded-full">
               {visibleAnnouncements.length}
             </span>
           )}
         </div>
         <button
           onClick={() => onNavigate('announcements')}
-          className="inline-flex min-h-6 -my-1 items-center gap-1 rounded px-1.5 -mr-1.5 text-xs font-semibold text-primary hover:text-primary-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="inline-flex shrink-0 whitespace-nowrap min-h-6 -my-1 items-center gap-1 rounded px-1.5 -mr-1.5 text-xs font-semibold text-primary hover:text-primary-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           View All <ArrowRight size={12} />
         </button>

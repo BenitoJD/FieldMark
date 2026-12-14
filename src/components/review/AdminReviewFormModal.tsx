@@ -83,19 +83,19 @@ const AdminReviewFormModal: React.FC<Props> = ({ mode, review, employees, cycles
   const submitLabel = mode === 'create' ? 'Create Review' : 'Save Changes';
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in max-h-[90vh] flex flex-col">
-        <div className={`p-8 ${headerColor} text-white flex justify-between items-center flex-shrink-0`}>
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+      <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] flex flex-col">
+        <div className={`p-5 sm:p-8 ${headerColor} text-white flex justify-between items-center gap-3 flex-shrink-0`}>
           <div className="flex items-center gap-3">
             <HeaderIcon size={20} />
             <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">{headerTitle}</h2>
           </div>
-          <button onClick={onClose} className="hover:bg-white/10 p-2 rounded-lg transition-colors" aria-label="Close review form" title="Close">
-            <X size={24} />
+          <button onClick={onClose} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg transition-colors" aria-label="Close review form" title="Close">
+            <X size={22} />
           </button>
         </div>
 
-        <form noValidate onSubmit={handleSubmit} className="p-8 space-y-5 overflow-y-auto">
+        <form noValidate onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-5 overflow-y-auto">
           {error && (
             <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2 items-start">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" />{error}

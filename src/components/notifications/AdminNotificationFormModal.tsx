@@ -122,13 +122,13 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
   const recipientCount = targetUserIds.length;
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-3 sm:p-4">
       <div
         ref={dialog.ref}
         {...dialog.dialogProps}
-        className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
+        className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[min(92dvh,calc(100dvh-1.5rem))] flex flex-col"
       >
-        <div className="px-5 sm:px-8 py-5 bg-primary text-white flex items-center justify-between gap-3 flex-shrink-0">
+        <div className="px-4 sm:px-8 py-4 sm:py-5 bg-primary text-white flex items-center justify-between gap-3 flex-shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <Bell size={20} aria-hidden="true" />
             <h2 id={dialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight truncate">
@@ -146,7 +146,8 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-5 overflow-y-auto">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-8 space-y-4 sm:space-y-5">
           {error && (
             <div role="alert" className="p-3.5 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2 items-start">
               <AlertCircle size={16} className="flex-shrink-0 mt-0.5" aria-hidden="true" />
@@ -171,7 +172,7 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
                   onClick={() => setRecipientMode(value)}
                   aria-pressed={recipientMode === value}
                   className={
-                    'py-3 px-2 rounded-xl text-xs font-semibold border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
+                    'flex min-h-11 items-center justify-center text-center leading-tight py-2.5 px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-xs font-semibold border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
                     (recipientMode === value
                       ? 'bg-primary text-white border-primary'
                       : 'bg-slate-50 text-slate-600 border-slate-100 hover:border-slate-200')
@@ -234,6 +235,7 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
                   return (
                     <label
                       key={employee.id}
+                      title={employee.name + (employee.department ? ' · ' + employee.department : '')}
                       className={
                         'flex items-center gap-2 p-2 rounded-lg text-xs border cursor-pointer transition-colors ' +
                         (checked ? 'bg-primary-light/40 border-primary/30 text-primary' : 'bg-white border-slate-100 text-slate-600 hover:bg-slate-50')
@@ -355,16 +357,20 @@ const AdminNotificationFormModal: React.FC<Props> = ({ employees, onClose, onSen
             </div>
           </fieldset>
 
+          </div>
+
+          <div className="shrink-0 border-t border-slate-100 bg-white p-4 sm:px-8 sm:py-5">
           <button
             type="submit"
             disabled={isProcessing}
-            className="w-full py-4 bg-primary text-white rounded-xl font-semibold uppercase tracking-widest text-[11px] shadow-lg flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-primary-hover transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary py-4 text-[11px] font-semibold uppercase tracking-widest text-white shadow-lg transition-all hover:bg-primary-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             {isProcessing
               ? <RefreshCw className="animate-spin" size={16} aria-hidden="true" />
               : <Send size={16} aria-hidden="true" />}
             {isProcessing ? 'Sending…' : 'Send to ' + recipientCount + ' recipient' + (recipientCount === 1 ? '' : 's')}
           </button>
+          </div>
         </form>
       </div>
     </div>

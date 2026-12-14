@@ -449,16 +449,16 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2 flex-1 sm:flex-none min-w-[12rem]">
-            <div className="relative flex-1 sm:w-64">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+          <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-none min-w-0">
+            <div className="relative flex-1 min-w-0 sm:w-64">
+              <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
               <input
                 type="search"
                 value={searchInput}
                 onChange={event => setSearchInput(event.target.value)}
-                placeholder="Search notifications…"
+                placeholder="Search"
                 aria-label="Search notifications"
-                className="w-full pl-9 pr-8 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="w-full pl-8 pr-8 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
               {searchInput && (
                 <button
@@ -489,9 +489,10 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
           </div>
         </div>
 
-        {/* Type chips */}
+        {/* Type chips — phone uses a compact native select so the filter block
+            does not push the first notification below the fold. */}
         <div
-          className="flex items-center gap-1.5 px-4 py-3 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-x-visible"
+          className="hidden flex-wrap items-center gap-1.5 px-4 py-3 sm:flex"
           role="group"
           aria-label="Filter by notification type"
         >
@@ -531,6 +532,22 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
               </button>
             );
           })}
+        </div>
+        <div className="px-4 py-3 sm:hidden">
+          <label className="sr-only" htmlFor="notification-type-filter">Filter by notification type</label>
+          <select
+            id="notification-type-filter"
+            value={typeFilter}
+            onChange={event => setTypeFilter(event.target.value as NotificationType | 'ALL')}
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="ALL">All types{countsFor('ALL') > 0 ? ' (' + countsFor('ALL') + ')' : ''}</option>
+            {NOTIFICATION_TYPES.map(type => (
+              <option key={type} value={type}>
+                {TYPE_LABELS[type]}{countsFor(type) > 0 ? ' (' + countsFor(type) + ')' : ''}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Bulk action bar */}
@@ -578,7 +595,7 @@ export const Notifications: React.FC<Props> = ({ onNavigate }) => {
 
       {/* Result summary + filtered clear */}
       {!isLoading && !error && (
-        <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-1">
           <p className="text-[11px] font-medium text-slate-400">
             {tab === 'unread' ? 'Unread' : 'All'} notifications
             {query ? ' matching "' + query + '"' : ''}

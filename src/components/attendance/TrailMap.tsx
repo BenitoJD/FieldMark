@@ -218,7 +218,7 @@ export const TrailMap: React.FC<TrailMapProps> = ({ pings }) => {
 
   return (
     <div className="border-b border-slate-100 bg-white">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-5 py-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 sm:px-5">
         <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
           <Route size={12} className="text-primary" />
           {stats.points} {stats.points === 1 ? 'point' : 'points'}
@@ -242,7 +242,7 @@ export const TrailMap: React.FC<TrailMapProps> = ({ pings }) => {
       </div>
 
       <div className="relative">
-        <div ref={mapRef} className="h-64 w-full sm:h-72" aria-label="Map of all duty location pings" />
+        <div ref={mapRef} className="h-56 w-full sm:h-72" aria-label="Map of all duty location pings" />
         {!ready && !/jsdom/i.test(navigator.userAgent) && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 bg-slate-50 text-slate-400">
             <Loader2 size={16} className="animate-spin" />
@@ -250,13 +250,13 @@ export const TrailMap: React.FC<TrailMapProps> = ({ pings }) => {
           </div>
         )}
         {tilesFailed && (
-          <p className="absolute bottom-2 right-2 rounded-lg bg-white/95 px-2.5 py-1 text-[10px] font-semibold text-amber-600 shadow">
+          <p className="absolute bottom-2 right-2 max-w-[calc(100%-1rem)] rounded-lg bg-white/95 px-2.5 py-1 text-[10px] font-semibold leading-snug text-amber-600 shadow">
             Some map tiles didn’t load — check your connection
           </p>
         )}
       </div>
 
-      <div className="flex items-center gap-4 px-5 py-2 border-t border-slate-100">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 px-4 py-2 sm:px-5">
         <span className="inline-flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Start
         </span>
@@ -266,7 +266,7 @@ export const TrailMap: React.FC<TrailMapProps> = ({ pings }) => {
         <span className="inline-flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-wider text-slate-400">
           <span className="h-2.5 w-2.5 rounded-full bg-sky-600" /> Latest
         </span>
-        <span className="ml-auto text-[9px] font-medium text-slate-300">Select a pin for details</span>
+        <span className="ml-auto hidden text-[9px] font-medium text-slate-300 sm:inline">Select a pin for details</span>
       </div>
     </div>
   );

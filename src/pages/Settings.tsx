@@ -21,10 +21,10 @@ interface SettingsProps {
 }
 
 const ProfileSkeleton = () => (
-  <div className="max-w-3xl animate-pulse">
-    <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-10 space-y-8">
+  <div className="w-full animate-pulse">
+    <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 sm:p-8 xl:p-10 space-y-8">
       <div className="flex items-center gap-4 border-b border-slate-50 pb-8">
-        <div className="w-20 h-20 bg-slate-100 rounded-xl"></div>
+        <div className="w-16 h-16 sm:w-20 sm:h-20 bg-slate-100 rounded-full"></div>
         <div className="space-y-2 flex-1">
           <div className="h-6 bg-slate-100 rounded-lg w-1/3"></div>
           <div className="h-4 bg-slate-50 rounded-lg w-1/4"></div>
@@ -203,29 +203,32 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-4">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          {onBack && <button onClick={onBack} aria-label="Back" title="Back" className="p-2 hover:bg-slate-100 rounded-xl transition-all"><ArrowLeft size={20} /></button>}
-          <div>
-            <div className="flex items-center gap-2"><h1 className="text-3xl font-bold text-slate-900 tracking-tight">System & Profile</h1><HelpButton helpPointId="settings.profile" /></div>
-            <p className="text-slate-500 font-medium">Manage preferences, appearance, and personal data</p>
+      <header className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-2 sm:gap-4">
+          {onBack && <button onClick={onBack} aria-label="Back" title="Back" className="mt-0.5 flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-slate-100 rounded-xl transition-all"><ArrowLeft size={20} /></button>}
+          <div className="min-w-0">
+            <div className="flex items-start gap-2">
+              <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight break-words">System &amp; Profile</h1>
+              <HelpButton helpPointId="settings.profile" />
+            </div>
+            <p className="text-sm sm:text-base text-slate-500 font-medium">Manage preferences, appearance, and personal data</p>
           </div>
         </div>
       </header>
 
-      {/* Theme Selector Module */}
-      <div className="max-w-3xl">
-        <ThemeSelector />
-      </div>
+      {/* Large screens: the form gets a wide column and the update/admin
+          modules move to a side rail instead of leaving half the TV empty. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start xl:gap-8">
+        <div className="space-y-6 xl:col-span-7 2xl:col-span-8">
+          <ThemeSelector />
 
-      {!profile ? (
-        <ProfileSkeleton />
-      ) : (
-        <div className="max-w-3xl">
-          <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-10 space-y-8 animate-in slide-in-from-left-4">
-            <div className="flex items-center gap-4 border-b border-slate-50 pb-8">
+          {!profile ? (
+            <ProfileSkeleton />
+          ) : (
+          <div className="bg-white rounded-xl border border-slate-100 shadow-sm p-5 sm:p-8 xl:p-10 space-y-6 sm:space-y-8 animate-in slide-in-from-left-4">
+            <div className="flex items-center gap-4 border-b border-slate-50 pb-6 sm:pb-8">
               <div className="relative group flex-shrink-0">
-                <div className="w-20 h-20 bg-primary-light rounded-xl flex items-center justify-center text-primary font-semibold text-2xl uppercase relative overflow-hidden">
+                <div className="w-16 h-16 sm:w-20 sm:h-20 bg-primary-light rounded-full flex items-center justify-center text-primary font-semibold text-2xl uppercase relative overflow-hidden ring-1 ring-slate-900/5">
                   <img
                     src={avatarSrc(avatarPreview, profile.name)}
                     alt={`${profile.name || 'Your'} profile photo`}
@@ -237,9 +240,9 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
                   onClick={() => avatarInputRef.current?.click()}
                   aria-label="Change profile photo"
                   title="Change profile photo"
-                  className="absolute -bottom-1.5 -right-1.5 p-2 bg-primary text-white rounded-xl shadow-lg hover:bg-primary-hover transition-all"
+                  className="absolute -bottom-1 -right-1 flex h-10 w-10 items-center justify-center bg-primary text-white rounded-full shadow-lg ring-2 ring-white hover:bg-primary-hover transition-all"
                 >
-                  <Camera size={14} />
+                  <Camera size={13} />
                 </button>
                 <input
                   ref={avatarInputRef}
@@ -250,62 +253,50 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
                   onChange={handleAvatarChange}
                 />
               </div>
-              <div>
-                 <h3 className="text-xl font-semibold text-slate-900">{profile.name}</h3>
-                 <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{profile.designation} • {profile.department}</p>
+              <div className="min-w-0 flex-1">
+                 <h3 className="text-lg sm:text-xl font-semibold leading-tight text-slate-900 break-words">{profile.name}</h3>
+                 <p className="mt-1 text-[10px] sm:text-xs font-bold text-slate-400 uppercase tracking-widest break-words">
+                   {[profile.designation, profile.department].filter(Boolean).join(' • ')}
+                 </p>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="space-y-1.5">
-                <label htmlFor="settings-employee-id" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Official Employee ID</label>
-                <div className="relative">
-                  <Hash className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                  <input id="settings-employee-id" type="text" readOnly aria-label="Official employee ID (read only)" className="w-full pl-12 pr-4 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-500 cursor-not-allowed" value={profile.employeeId || 'Not Assigned'} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="settings-reporting-to" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Reporting To</label>
-                <div className="relative">
-                  <UserCheck className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                  <input id="settings-reporting-to" type="text" readOnly aria-label="Reporting to (line manager, read only)" className="w-full pl-12 pr-4 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-500 cursor-not-allowed" value={myManagerName} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="settings-team" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Team</label>
-                <div className="relative">
-                  <Users className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                  <input id="settings-team" type="text" readOnly aria-label="Team (read only)" className="w-full pl-12 pr-4 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-500 cursor-not-allowed" value={myTeamName} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="settings-shift" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Assigned Shift</label>
-                <div className="relative">
-                  <Clock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                  <input id="settings-shift" type="text" readOnly aria-label="Assigned shift (read only)" className="w-full pl-12 pr-4 py-4 bg-slate-100 border border-slate-200 rounded-2xl font-semibold text-sm text-slate-500 cursor-not-allowed" value={user.shiftName || (myShift ? `${myShift.name} (${myShift.startTime.slice(0, 5)} - ${myShift.endTime.slice(0, 5)})` : 'No Shift Assigned')} />
-                </div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+              {/* Read-only identity values are text, not inputs, so a long
+                  employee ID / manager name wraps instead of being cut off. */}
+              <dl className="space-y-1.5">
+                <dt className="px-1 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Official Employee ID</dt>
+                <dd className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3.5">
+                  <Hash className="mt-0.5 flex-shrink-0 text-slate-300" aria-hidden="true" size={16} />
+                  <span className="min-w-0 break-words text-sm font-semibold text-slate-500">{profile.employeeId || 'Not Assigned'}</span>
+                </dd>
+              </dl>
+              <dl className="space-y-1.5">
+                <dt className="px-1 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Reporting To</dt>
+                <dd className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3.5">
+                  <UserCheck className="mt-0.5 flex-shrink-0 text-slate-300" aria-hidden="true" size={16} />
+                  <span className="min-w-0 break-words text-sm font-semibold text-slate-500">{myManagerName}</span>
+                </dd>
+              </dl>
+              <dl className="space-y-1.5">
+                <dt className="px-1 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Team</dt>
+                <dd className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3.5">
+                  <Users className="mt-0.5 flex-shrink-0 text-slate-300" aria-hidden="true" size={16} />
+                  <span className="min-w-0 break-words text-sm font-semibold text-slate-500">{myTeamName}</span>
+                </dd>
+              </dl>
+              <dl className="space-y-1.5">
+                <dt className="px-1 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Assigned Shift</dt>
+                <dd className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3.5">
+                  <Clock className="mt-0.5 flex-shrink-0 text-slate-300" aria-hidden="true" size={16} />
+                  <span className="min-w-0 break-words text-sm font-semibold text-slate-500">{user.shiftName || (myShift ? `${myShift.name} (${myShift.startTime.slice(0, 5)} - ${myShift.endTime.slice(0, 5)})` : 'No Shift Assigned')}</span>
+                </dd>
+              </dl>
               <div className="space-y-1.5">
                 <label htmlFor="settings-name" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Full Name</label>
                 <div className="relative">
                   <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
                   <input id="settings-name" type="text" aria-label="Full name" className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" value={profile.name || ''} onChange={e => setProfile({...profile, name: e.target.value})} />
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <label htmlFor="settings-email" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Work Email</label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                  <input
-                    id="settings-email"
-                    type="email"
-                    aria-label={isPrivileged ? 'Work email' : 'Work email (read only — contact HR to change)'}
-                    title={isPrivileged ? 'Work email' : 'Contact HR to change your work email'}
-                    readOnly={!isPrivileged}
-                    className={`w-full pl-12 pr-4 py-4 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light ${isPrivileged ? 'bg-slate-50' : 'bg-slate-100 text-slate-500 cursor-not-allowed'}`}
-                    value={profile.email || user.email || ''}
-                    onChange={e => setProfile({...profile, email: e.target.value})}
-                  />
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -318,12 +309,39 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
                     inputMode="tel"
                     placeholder="+91 98765 43210"
                     aria-label="Mobile number"
-                    className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                    className="w-full pl-12 pr-3 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-[13px] sm:text-sm outline-none focus:ring-4 focus:ring-primary-light"
                     value={profile.mobile || ''}
                     onChange={e => setProfile({...profile, mobile: e.target.value})}
                   />
                 </div>
               </div>
+              {/* A work email is long by nature; give it the whole row so it
+                  is never visually cut inside an editable input. */}
+              {isPrivileged ? (
+                <div className="space-y-1.5 md:col-span-2">
+                  <label htmlFor="settings-email" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Work Email</label>
+                  <div className="relative">
+                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
+                    <input
+                      id="settings-email"
+                      type="email"
+                      aria-label="Work email"
+                      title={profile.email || user.email || ''}
+                      className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-[13px] sm:text-sm outline-none focus:ring-4 focus:ring-primary-light"
+                      value={profile.email || user.email || ''}
+                      onChange={e => setProfile({...profile, email: e.target.value})}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <dl className="space-y-1.5 md:col-span-2">
+                  <dt className="px-1 text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Work Email</dt>
+                  <dd className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3.5" title="Contact HR to change your work email">
+                    <Mail className="mt-0.5 flex-shrink-0 text-slate-300" aria-hidden="true" size={16} />
+                    <span className="min-w-0 break-words text-sm font-semibold text-slate-500">{profile.email || user.email || ''}</span>
+                  </dd>
+                </dl>
+              )}
             </div>
 
             {/* Password Section */}
@@ -346,21 +364,21 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
                       />
                     </div>
                </div>
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                   <div className="space-y-1.5">
                     <label htmlFor="settings-new-password" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">New Password</label>
                     <div className="relative">
                       <Key className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                      <input 
+                      <input
                         id="settings-new-password"
                         aria-label="New password"
-                        type={showPassword ? "text" : "password"} 
+                        type={showPassword ? "text" : "password"}
                         placeholder="Leave blank to keep current"
-                        className="w-full pl-12 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" 
+                        className="w-full pl-12 pr-14 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                         value={newPassword}
                         onChange={e => setNewPassword(e.target.value)}
                       />
-                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide passwords' : 'Show passwords'} title={showPassword ? 'Hide passwords' : 'Show passwords'} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 p-1">
+                      <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? 'Hide passwords' : 'Show passwords'} title={showPassword ? 'Hide passwords' : 'Show passwords'} className="absolute right-2 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100">
                         {showPassword ? <EyeOff size={16}/> : <Eye size={16}/>}
                       </button>
                     </div>
@@ -369,12 +387,12 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
                     <label htmlFor="settings-confirm-password" className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Confirm New Password</label>
                     <div className="relative">
                       <Key className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-300" size={16} />
-                      <input 
+                      <input
                         id="settings-confirm-password"
                         aria-label="Confirm new password"
-                        type={showPassword ? "text" : "password"} 
+                        type={showPassword ? "text" : "password"}
                         placeholder="Confirm changes"
-                        className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light" 
+                        className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                         value={confirmPassword}
                         onChange={e => setConfirmPassword(e.target.value)}
                       />
@@ -384,32 +402,34 @@ const Settings: React.FC<SettingsProps> = ({ user, onBack }) => {
             </div>
 
             <div className="flex justify-end pt-4">
-              <button onClick={handleSave} disabled={isSaving} className="px-12 py-5 bg-primary text-white rounded-xl font-semibold uppercase text-xs tracking-widest shadow-xl transition-all flex items-center gap-3 hover:bg-primary-hover">
-                {isSaving ? <RefreshCw className="animate-spin" size={18} /> : <Save size={18} />} 
+              <button onClick={handleSave} disabled={isSaving} className="w-full sm:w-auto justify-center px-8 sm:px-12 py-4 sm:py-5 bg-primary text-white rounded-xl font-semibold uppercase text-xs tracking-widest shadow-xl transition-all flex items-center gap-3 hover:bg-primary-hover">
+                {isSaving ? <RefreshCw className="animate-spin" size={18} /> : <Save size={18} />}
                 Update My Info
               </button>
             </div>
           </div>
+          )}
         </div>
-      )}
 
-      {/* App updates (web + installed Android app) */}
-      <div className="max-w-3xl">
-        <AppUpdatesCard />
+        <div className="space-y-6 xl:col-span-5 2xl:col-span-4">
+          {/* App updates (web + installed Android app) */}
+          <AppUpdatesCard />
+
+          {/* Re-enable Setup Guide (only shown if dismissed) */}
+          <ReEnableSetupGuide userRole={user.role} />
+        </div>
       </div>
 
       {/* Admin Verification Panel */}
       {isAdmin && (
-        <div className="max-w-3xl animate-in slide-in-from-bottom-8">
+        <div className="animate-in slide-in-from-bottom-8">
           <h3 className="text-xl font-bold text-slate-900 tracking-tight mb-6 flex items-center gap-2">
             <UserCheck size={24} className="text-emerald-500" /> Admin Tools
           </h3>
           <AdminVerificationPanel />
         </div>
       )}
-
-      {/* Re-enable Setup Guide (only shown if dismissed) */}
-      <ReEnableSetupGuide userRole={user.role} />    </div>
+    </div>
   );
 };
 

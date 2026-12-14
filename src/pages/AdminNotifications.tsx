@@ -49,10 +49,10 @@ const StatCard: React.FC<{
   icon: React.ReactNode;
   tone?: string;
 }> = ({ label, value, icon, tone = 'bg-primary/10 text-primary' }) => (
-  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex items-center gap-3">
-    <div className={'p-2.5 rounded-xl shrink-0 ' + tone}>{icon}</div>
+  <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+    <div className={'self-start p-2 sm:p-2.5 rounded-xl shrink-0 ' + tone}>{icon}</div>
     <div className="min-w-0">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">{label}</p>
+      <p className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wide sm:tracking-wider text-slate-400">{label}</p>
       <p className="text-xl font-bold text-slate-900 leading-tight">{value}</p>
     </div>
   </div>
@@ -285,12 +285,12 @@ const AdminNotifications: React.FC<Props> = (_props) => {
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="p-3 bg-primary/10 rounded-2xl shrink-0">
+          <div className="p-2.5 sm:p-3 bg-primary/10 rounded-2xl shrink-0">
             <Bell size={24} className="text-primary" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-slate-900 truncate">Manage Notifications</h1>
-            <p className="text-xs text-slate-400 font-medium">
+            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-tight break-words">Manage Notifications</h1>
+            <p className="text-xs text-slate-400 font-medium leading-snug">
               Organisation-wide delivery log, stats and manual sends
             </p>
           </div>
@@ -319,7 +319,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
           <button
             type="button"
             onClick={() => setShowSendModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-primary rounded-xl hover:bg-primary-hover transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-primary rounded-xl hover:bg-primary-hover transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
           >
             <Send size={16} aria-hidden="true" />
             Send notification
@@ -383,7 +383,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
       {/* Filters */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
+          <div className="relative flex-1 min-w-0">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input
               type="search"
@@ -408,7 +408,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
             aria-label="Filter by notification type"
             value={typeFilter}
             onChange={event => setTypeFilter(event.target.value as NotificationType | 'ALL')}
-            className="text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="w-full sm:w-auto text-xs border border-slate-200 rounded-xl px-3 py-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
           >
             <option value="ALL">All types</option>
             {NOTIFICATION_TYPES.map(type => (
@@ -420,7 +420,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
             onClick={() => setUnreadOnly(prev => !prev)}
             aria-pressed={unreadOnly}
             className={
-              'inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
+              'inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary ' +
               (unreadOnly
                 ? 'bg-amber-50 border-amber-200 text-amber-700'
                 : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50')
@@ -445,7 +445,7 @@ const AdminNotifications: React.FC<Props> = (_props) => {
 
       {/* Log */}
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <h2 className="text-sm font-bold text-slate-800">Delivery log</h2>
           <p className="text-[10px] font-medium text-slate-400">recipient · read state · time</p>
         </div>

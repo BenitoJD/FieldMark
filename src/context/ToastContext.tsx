@@ -87,12 +87,12 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
         aria-live="polite"
         aria-atomic="true"
         aria-relevant="additions"
-        className="fixed bottom-20 md:bottom-6 right-4 z-[9999] flex flex-col gap-2 pointer-events-none"
+        className="fixed right-3 sm:right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:left-6 lg:right-auto z-[9999] flex max-w-[calc(100vw-1.5rem)] flex-col items-end gap-2 pointer-events-none"
       >
         {toasts.map(toast => (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-start gap-2 pl-4 pr-2 py-2.5 rounded-xl shadow-lg text-sm font-medium max-w-xs animate-slide-up ${typeStyles[toast.type]}`}
+            className={`pointer-events-auto flex w-full items-start gap-2 pl-4 pr-2 py-2.5 rounded-xl shadow-lg text-sm font-medium max-w-sm animate-slide-up ${typeStyles[toast.type]}`}
           >
             <span className="flex-1 pt-0.5">{toast.message}</span>
             <button
@@ -100,7 +100,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
               onClick={() => dismiss(toast.id)}
               aria-label={'Dismiss notification: ' + toast.message}
               title="Dismiss"
-              className="shrink-0 -mr-0.5 p-1.5 min-w-[26px] min-h-[26px] flex items-center justify-center rounded-lg opacity-80 hover:opacity-100 hover:bg-white/20 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              className="shrink-0 -mr-0.5 p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg opacity-80 hover:opacity-100 hover:bg-white/20 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
             >
               <X size={14} aria-hidden="true" />
             </button>

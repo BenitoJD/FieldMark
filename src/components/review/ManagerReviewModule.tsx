@@ -122,12 +122,12 @@ const ManagerReviewModule: React.FC<Props> = ({ user: _user, directReportReviews
                   selectedReviewId === review.id ? 'border-primary/50 ring-2 ring-primary/10' : 'border-slate-100'
                 }`}
               >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold text-sm text-slate-900">{review.employeeName}</p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-sm text-slate-900 break-words">{review.employeeName}</p>
                     <p className="text-xs text-slate-400">Submitted {review.submittedAt ? new Date(review.submittedAt).toLocaleDateString() : 'recently'}</p>
                   </div>
-                  <ReviewStatusBadge status={review.status} />
+                  <span className="self-start sm:flex-shrink-0"><ReviewStatusBadge status={review.status} /></span>
                 </div>
               </button>
             ))}
@@ -137,10 +137,10 @@ const ManagerReviewModule: React.FC<Props> = ({ user: _user, directReportReviews
 
       {/* Selected Review Detail */}
       {selectedReview && (
-        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-bold text-slate-900">{selectedReview.employeeName}'s Review</h3>
-            <button onClick={() => setSelectedReviewId(null)} className="text-xs text-slate-400 hover:text-slate-600">
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-bold text-slate-900 break-words">{selectedReview.employeeName}'s Review</h3>
+            <button onClick={() => setSelectedReviewId(null)} className="flex-shrink-0 text-xs text-slate-400 hover:text-slate-600">
               Close
             </button>
           </div>
@@ -187,7 +187,7 @@ const ManagerReviewModule: React.FC<Props> = ({ user: _user, directReportReviews
               <button
                 onClick={handleSubmit}
                 disabled={isProcessing || !allRated}
-                className="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50"
+                className="inline-flex w-full sm:w-auto items-center justify-center gap-2 px-6 py-3 sm:py-2.5 bg-primary text-white rounded-xl font-semibold text-sm hover:opacity-90 transition-all disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
                 Submit Manager Review
@@ -207,14 +207,14 @@ const ManagerReviewModule: React.FC<Props> = ({ user: _user, directReportReviews
           <div className="space-y-2">
             {reviewedByMe.map(review => (
               <div key={review.id} className="bg-white border border-slate-100 rounded-xl p-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium text-sm text-slate-900">{review.employeeName}</p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-sm text-slate-900 break-words">{review.employeeName}</p>
                     <p className="text-xs text-slate-400">
                       Reviewed {review.managerReviewedAt ? new Date(review.managerReviewedAt).toLocaleDateString() : ''}
                     </p>
                   </div>
-                  <ReviewStatusBadge status={review.status} />
+                  <span className="self-start sm:flex-shrink-0"><ReviewStatusBadge status={review.status} /></span>
                 </div>
               </div>
             ))}

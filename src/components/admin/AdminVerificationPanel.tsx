@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { verificationService } from '../../services/verification.service';
 import { employeeService } from '../../services/employee.service';
 import { appConfirm } from '../../utils/appConfirm';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 
 interface UnverifiedUser {
   id: string;
@@ -19,6 +20,13 @@ export const AdminVerificationPanel: React.FC = () => {
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [featureAvailable, setFeatureAvailable] = useState(true);
+  // Render exactly one presentation: a phone card list OR the desktop table.
+  // Mounting both duplicated every Verify/Reject button and its aria-label in
+  // the DOM (and fired two sets of handlers for list rows that are unbounded).
+  // The five-column table only gets enough width in the xl layout (the panel
+  // sits beside the profile form at 1280+). Below that, use the card list so
+  // names/dates are not squeezed into six-line columns.
+  const isWideUp = useMediaQuery('(min-width: 1280px)', true);
 
   useEffect(() => {
     loadUnverifiedUsers();
@@ -116,6 +124,39 @@ export const AdminVerificationPanel: React.FC = () => {
     });
   };
 
+  const renderActions = (user: UnverifiedUser) => (
+    <div style={styles.actionRow}>
+      <button
+        onClick={() => handleVerifyUser(user.id, user.email)}
+        disabled={verifyingId === user.id || rejectingId === user.id}
+        aria-label={`Verify account for ${user.email}`}
+        title="Verify account"
+        style={{
+          ...styles.button,
+          ...styles.buttonSmall,
+          ...styles.buttonSuccess,
+          opacity: verifyingId === user.id ? 0.6 : 1
+        }}
+      >
+        {verifyingId === user.id ? '⏳' : '✓'} Verify
+      </button>
+      <button
+        onClick={() => handleRejectUser(user)}
+        disabled={verifyingId === user.id || rejectingId === user.id}
+        aria-label={`Reject and remove unverified account for ${user.email}`}
+        title="Reject & remove account"
+        style={{
+          ...styles.button,
+          ...styles.buttonSmall,
+          ...styles.buttonDanger,
+          opacity: rejectingId === user.id ? 0.6 : 1
+        }}
+      >
+        {rejectingId === user.id ? '⏳' : '✕'} Reject
+      </button>
+    </div>
+  );
+
   // Don't render if feature is not available
   if (!featureAvailable && !loading) {
     return null;
@@ -143,15 +184,11 @@ export const AdminVerificationPanel: React.FC = () => {
         </div>
       )}
 
-      <div style={styles.controls}>
+      <div className="mb-5 flex flex-wrap items-center gap-3">
         <button
           onClick={loadUnverifiedUsers}
           disabled={loading}
-          style={{
-            ...styles.button,
-            ...styles.buttonPrimary,
-            opacity: loading ? 0.6 : 1
-          }}
+          className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-primary-hover disabled:opacity-60"
         >
           🔄 Refresh
         </button>
@@ -167,11 +204,36 @@ export const AdminVerificationPanel: React.FC = () => {
           <p>✅ All users have verified their emails!</p>
         </div>
       ) : (
-        <div className="mb-5 overflow-x-auto">
-          <table className="w-full border-collapse text-sm">
+        <>
+          {/* Phones: one card per pending account — a five-column table
+              cannot show an email, a name and two actions at 320px. */}
+          {!isWideUp && (
+          <ul className="mb-5 space-y-2">
+            {users.map(user => (
+              <li key={user.id} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 break-words">{user.name}</p>
+                <p className="mt-0.5 font-mono text-xs text-slate-600 dark:text-slate-300 break-all">{user.email}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span style={{
+                    ...styles.badge,
+                    backgroundColor: user.role === 'ADMIN' ? '#ffc107' : '#6c757d'
+                  }}>
+                    {user.role}
+                  </span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{formatDate(user.created)}</span>
+                </div>
+                <div className="mt-3">{renderActions(user)}</div>
+              </li>
+            ))}
+          </ul>
+          )}
+
+          {isWideUp && (
+          <div className="mb-5 overflow-x-auto">
+          <table className="w-full min-w-[34rem] border-collapse text-sm">
             <thead>
               <tr className="border-b-2 border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800">
-                <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Email</th>
+                <th className="min-w-[15rem] p-3 text-left font-bold text-slate-700 dark:text-slate-200">Email</th>
                 <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Name</th>
                 <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Role</th>
                 <th className="p-3 text-left font-bold text-slate-700 dark:text-slate-200">Registered</th>
@@ -181,10 +243,10 @@ export const AdminVerificationPanel: React.FC = () => {
             <tbody>
               {users.map(user => (
                 <tr key={user.id} className="border-b border-slate-200 dark:border-slate-700">
-                  <td className="p-3">
-                    <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200">{user.email}</code>
+                  <td className="min-w-[15rem] p-3 align-top">
+                    <code className="break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800 dark:bg-slate-800 dark:text-slate-200">{user.email}</code>
                   </td>
-                  <td className="p-3 text-slate-700 dark:text-slate-200">{user.name}</td>
+                  <td className="p-3 text-slate-700 dark:text-slate-200 break-words">{user.name}</td>
                   <td className="p-3">
                     <span style={{
                       ...styles.badge,
@@ -197,42 +259,15 @@ export const AdminVerificationPanel: React.FC = () => {
                     {formatDate(user.created)}
                   </td>
                   <td className="p-3">
-                    <div style={styles.actionRow}>
-                      <button
-                        onClick={() => handleVerifyUser(user.id, user.email)}
-                        disabled={verifyingId === user.id || rejectingId === user.id}
-                        aria-label={`Verify account for ${user.email}`}
-                        title="Verify account"
-                        style={{
-                          ...styles.button,
-                          ...styles.buttonSmall,
-                          ...styles.buttonSuccess,
-                          opacity: verifyingId === user.id ? 0.6 : 1
-                        }}
-                      >
-                        {verifyingId === user.id ? '⏳' : '✓'} Verify
-                      </button>
-                      <button
-                        onClick={() => handleRejectUser(user)}
-                        disabled={verifyingId === user.id || rejectingId === user.id}
-                        aria-label={`Reject and remove unverified account for ${user.email}`}
-                        title="Reject & remove account"
-                        style={{
-                          ...styles.button,
-                          ...styles.buttonSmall,
-                          ...styles.buttonDanger,
-                          opacity: rejectingId === user.id ? 0.6 : 1
-                        }}
-                      >
-                        {rejectingId === user.id ? '⏳' : '✕'} Reject
-                      </button>
-                    </div>
+                    {renderActions(user)}
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+          )}
+        </>
       )}
 
       <div className="admin-verify-panel-info rounded border border-sky-200 bg-sky-50 p-4 dark:border-sky-500/30 dark:bg-sky-500/10">
@@ -276,6 +311,11 @@ const styles = {
 
   button: {
     padding: '8px 16px',
+    minHeight: '40px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
     border: 'none',
     borderRadius: '4px',
     cursor: 'pointer',

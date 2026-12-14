@@ -46,45 +46,45 @@ export const AnnouncementCard: React.FC<Props> = ({
     <div className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-all ${
       isUrgent ? 'border-l-4 border-l-rose-400 border-rose-100' : 'border-slate-100'
     }`}>
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+          <div className="flex-1 min-w-0 basis-[11rem]">
             <div className="flex items-center gap-2 flex-wrap mb-1">
               {isUrgent && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-rose-50 text-rose-600 text-[10px] font-bold uppercase tracking-wider rounded-full">
+                <span className="inline-flex shrink-0 items-center gap-1 px-2 py-0.5 bg-rose-50 text-rose-600 text-[10px] font-bold uppercase tracking-wider rounded-full">
                   <AlertTriangle size={10} /> Urgent
                 </span>
               )}
-              <h2 className="font-semibold text-slate-900 text-sm leading-tight">{announcement.title}</h2>
+              <h2 className="font-semibold text-slate-900 text-sm leading-snug break-words min-w-0">{announcement.title}</h2>
             </div>
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
-              <span className="font-medium text-slate-500">{announcement.authorName}</span>
-              <span>·</span>
-              <span>{timeAgo(announcement.created)}</span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+              <span className="font-medium text-slate-500 break-words min-w-0">{announcement.authorName}</span>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap">{timeAgo(announcement.created)}</span>
             </div>
           </div>
 
           {canManage && (onEdit || onDelete) && (
-            <div className="flex items-center gap-1 flex-shrink-0">
+            <div className="flex items-center gap-0.5 sm:gap-1 flex-shrink-0 ml-auto -mr-1 -mt-1">
               {onEdit && (
                 <button
                   onClick={() => onEdit(announcement)}
-                  className="p-1.5 text-slate-400 hover:text-primary hover:bg-primary-light rounded-lg transition-colors"
+                  className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-primary hover:bg-primary-light rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   aria-label={`Edit announcement ${announcement.title}`}
                   title="Edit announcement"
                 >
-                  <Pencil size={14} />
+                  <Pencil size={16} />
                 </button>
               )}
               {onDelete && (
                 <button
                   onClick={() => onDelete(announcement.id)}
-                  className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                  className="inline-flex h-10 w-10 items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                   aria-label={`Delete announcement ${announcement.title}`}
                   title="Delete announcement"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={16} />
                 </button>
               )}
             </div>
@@ -99,7 +99,8 @@ export const AnnouncementCard: React.FC<Props> = ({
           {truncate && contentLong && (
             <button
               onClick={() => setExpanded(!expanded)}
-              className="mt-1 text-xs font-medium text-primary hover:text-primary-hover flex items-center gap-0.5"
+              aria-expanded={expanded}
+              className="-mx-1 mt-1 inline-flex min-h-10 items-center gap-1 rounded-lg px-1 text-xs font-medium text-primary transition-colors hover:text-primary-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               {expanded ? <>Show less <ChevronUp size={12} /></> : <>Read more <ChevronDown size={12} /></>}
             </button>
@@ -111,7 +112,7 @@ export const AnnouncementCard: React.FC<Props> = ({
           <div className="mt-3 flex items-center gap-1.5 flex-wrap">
             {announcement.targetRoles.map(role => (
               <span key={role} className="px-2 py-0.5 bg-slate-100 text-slate-500 text-[10px] font-bold uppercase tracking-wider rounded-full">
-                {role.replace('_', ' ')}
+                {role.replace(/_/g, ' ')}
               </span>
             ))}
           </div>

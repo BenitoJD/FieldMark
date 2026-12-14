@@ -102,20 +102,20 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
       {/* Leave List */}
       <div className="space-y-3">
         {filtered.map(req => (
-          <div key={req.id} className="p-5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-white hover:shadow-md transition-all group">
+          <div key={req.id} className="p-4 sm:p-5 rounded-xl bg-slate-50 border border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 hover:bg-white hover:shadow-md transition-all group">
             <div className="flex items-center gap-4 flex-1 min-w-0">
-              <div className={`w-2 h-12 rounded-full flex-shrink-0 ${statusBar(req.status)}`} />
+              <div className={`w-2 h-10 sm:h-12 rounded-full flex-shrink-0 ${statusBar(req.status)}`} />
               <div className="min-w-0">
-                <h4 className="font-semibold text-slate-800 text-sm uppercase leading-tight truncate">{req.employeeName}</h4>
-                <div className="flex flex-wrap items-center gap-2 mt-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{req.type}</span>
-                  <span className="text-[10px] font-bold text-slate-300">|</span>
-                  <span className="text-[10px] font-bold text-slate-400">{req.startDate?.split(' ')[0]} — {req.endDate?.split(' ')[0]}</span>
-                  <span className="text-[10px] font-bold text-slate-300">|</span>
-                  <span className="text-[10px] font-bold text-slate-400">{req.totalDays}d</span>
-                </div>
+                <h4 className="font-semibold text-slate-800 text-sm uppercase leading-tight break-words">{req.employeeName}</h4>
+                <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                  <span className="whitespace-nowrap">{req.type}</span>
+                  <span className="mx-1.5 text-slate-300">·</span>
+                  <span className="whitespace-nowrap">{req.startDate?.split(' ')[0]} — {req.endDate?.split(' ')[0]}</span>
+                  <span className="mx-1.5 text-slate-300">·</span>
+                  <span className="whitespace-nowrap">{req.totalDays}d</span>
+                </p>
                 {req.reason && (
-                  <p className="text-[10px] font-bold text-slate-400 mt-1 truncate max-w-xs" title={req.reason}>"{req.reason}"</p>
+                  <p className="text-[10px] font-bold text-slate-400 mt-1 line-clamp-2 max-w-prose break-words" title={req.reason}>"{req.reason}"</p>
                 )}
                 {leaveDecisionLabel(req) && (
                   <p className="text-[10px] font-bold text-slate-500 mt-1">{leaveDecisionLabel(req)}</p>
@@ -123,7 +123,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
               </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:flex-shrink-0 md:justify-end">
               <span className={`px-3 py-1 rounded-lg text-[9px] font-semibold uppercase whitespace-nowrap ${statusBadge(req.status)}`}>
                 {req.status.replace('_', ' ')}
               </span>
@@ -142,7 +142,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
               {!readOnly && canAct(req) && (
                 <button
                   onClick={() => onEdit(req)}
-                  className="p-2 bg-white border border-slate-200 rounded-xl text-slate-400 hover:text-amber-600 hover:border-amber-200 transition-colors"
+                  className="flex h-10 w-10 items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:text-amber-600 hover:border-amber-200 transition-colors"
                   title="Edit"
                 >
                   <Edit3 size={14} />
@@ -153,7 +153,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
               {!readOnly && canAct(req) && (
                 <button
                   onClick={() => setDeleteTarget(req)}
-                  className="p-2 bg-white border border-slate-200 rounded-xl text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-colors"
+                  className="flex h-10 w-10 items-center justify-center bg-white border border-slate-200 rounded-xl text-slate-400 hover:text-rose-600 hover:border-rose-200 transition-colors"
                   title="Delete"
                 >
                   <Trash2 size={14} />
@@ -172,14 +172,14 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden animate-in zoom-in">
-            <div className="p-8 bg-rose-600 text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><AlertTriangle size={20} /><h2 id={deleteDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Confirm Delete</h2></div>
-              <button onClick={() => setDeleteTarget(null)} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={deleteDialog.ref} {...deleteDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-md shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className="p-5 sm:p-8 bg-rose-600 text-white flex justify-between items-center gap-3">
+              <div className="flex items-center gap-3"><AlertTriangle size={20} /><h2 id={deleteDialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight">Confirm Delete</h2></div>
+              <button onClick={() => setDeleteTarget(null)} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
             </div>
-            <div className="p-8 space-y-6">
-              <div className="p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
+            <div className="p-5 sm:p-8 space-y-6">
+              <div className="p-4 sm:p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-2">
                 <p className="text-sm font-semibold text-slate-800">{deleteTarget.employeeName}</p>
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">{deleteTarget.type} — {deleteTarget.startDate?.split(' ')[0]} to {deleteTarget.endDate?.split(' ')[0]}</p>
                 <p className="text-[10px] font-bold text-slate-400">Status: {deleteTarget.status.replace('_', ' ')}</p>
@@ -198,14 +198,14 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
 
       {/* Approve/Reject Modal */}
       {approveTarget && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={approveDialog.ref} {...approveDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden animate-in zoom-in">
-            <div className="p-8 bg-emerald-600 text-white flex justify-between items-center">
-              <div className="flex items-center gap-3"><CheckCircle size={20} /><h2 id={approveDialog.titleId} className="text-lg font-semibold uppercase tracking-tight">Admin Review</h2></div>
-              <button onClick={() => { setApproveTarget(null); setApproveRemarks(''); }} className="hover:bg-white/10 p-2 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={approveDialog.ref} {...approveDialog.dialogProps} className="bg-white rounded-2xl w-full max-w-lg shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className="p-5 sm:p-8 bg-emerald-600 text-white flex justify-between items-center gap-3">
+              <div className="flex items-center gap-3"><CheckCircle size={20} /><h2 id={approveDialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight">Admin Review</h2></div>
+              <button onClick={() => { setApproveTarget(null); setApproveRemarks(''); }} className="flex h-10 w-10 flex-shrink-0 items-center justify-center hover:bg-white/10 rounded-lg transition-colors"><span className="sr-only">Close</span>✕</button>
             </div>
-            <div className="p-8 space-y-6">
-              <div className="p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
+            <div className="p-5 sm:p-8 space-y-6">
+              <div className="p-4 sm:p-6 bg-slate-50 rounded-xl border border-slate-100 space-y-3">
                 <div>
                   <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Employee</p>
                   <p className="text-sm font-semibold text-slate-800">{approveTarget.employeeName}</p>
@@ -249,7 +249,7 @@ const AdminAllLeaves: React.FC<Props> = ({ requests, canAct, onEdit, onRefresh, 
                 />
               </div>
 
-              <div className="flex gap-4 pt-2">
+              <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 pt-2">
                 <button disabled={isApproving} onClick={() => handleQuickApprove('REJECTED')} className="flex-1 py-4 bg-rose-50 text-rose-600 rounded-xl font-semibold uppercase text-[10px] flex items-center justify-center gap-2 hover:bg-rose-100 transition-colors">
                   <XCircle size={16} /> Reject
                 </button>

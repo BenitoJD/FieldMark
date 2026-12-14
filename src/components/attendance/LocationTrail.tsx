@@ -78,20 +78,20 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
 
   return (
     <div className="rounded-2xl border border-slate-100 bg-slate-50/60 overflow-hidden">
-      <div className="flex items-center justify-between px-5 py-3.5 bg-white border-b border-slate-100">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-100 bg-white px-4 py-3 sm:px-5 sm:py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
           <div className="p-2 bg-primary/10 rounded-xl">
             <Route size={16} className="text-primary" />
           </div>
           <div>
-            <p className="text-xs font-bold text-slate-800 tracking-tight">{title || 'Duty location trail'}</p>
+            <p className="text-xs font-bold leading-snug text-slate-800 tracking-tight">{title || 'Duty location trail'}</p>
             <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
               15-minute GPS pings while on duty
             </p>
           </div>
         </div>
         {pings && (
-          <span className="px-3 py-1.5 rounded-full bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-widest">
+          <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-primary">
             {pings.length} {pings.length === 1 ? 'point' : 'points'}
           </span>
         )}
@@ -99,7 +99,7 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
 
       {!error && pings !== null && pings.length > 0 && <TrailMap pings={pings} />}
 
-      <div className="px-5 py-4 max-h-72 overflow-y-auto">
+      <div className="max-h-72 overflow-y-auto px-4 py-4 sm:px-5">
         {error && (
           <p className="text-xs font-semibold text-rose-500 py-3 text-center">{error}</p>
         )}
@@ -153,7 +153,7 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
                       rel="noreferrer"
                       aria-label="Open ping location in Google Maps"
                       title={`${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-primary hover:bg-primary/5 transition-colors flex-shrink-0"
+                      className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-primary/5 hover:text-primary"
                     >
                       <ExternalLink size={13} />
                     </a>
@@ -178,7 +178,7 @@ export const LocationTrail: React.FC<LocationTrailProps> = ({ employeeId, date: 
       </div>
 
       {attributions.length > 0 && (
-        <p className="px-5 py-2 bg-white border-t border-slate-100 text-[9px] font-medium text-slate-400">
+        <p className="border-t border-slate-100 bg-white px-4 py-2 text-[9px] font-medium leading-relaxed text-slate-400 break-words sm:px-5">
           Place names: {attributions.join(' · ')}
         </p>
       )}

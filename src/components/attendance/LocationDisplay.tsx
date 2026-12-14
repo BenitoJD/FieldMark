@@ -90,9 +90,9 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
   // Successful state — compact pill on the camera overlay
   if (location && !error) {
     return (
-      <div className="mt-3 px-3 py-1.5 bg-black/60 backdrop-blur-md rounded-xl flex items-center gap-1.5 pointer-events-auto cursor-pointer" onClick={onRetry}>
-        <MapPin size={10} className="text-rose-400" />
-        <span className="text-[8px] font-semibold text-white uppercase tracking-wider">
+      <div className="pointer-events-auto mt-2 flex min-h-[36px] min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-xl bg-black/60 px-3 py-1.5 backdrop-blur-md" onClick={onRetry}>
+        <MapPin size={10} className="shrink-0 text-rose-400" />
+        <span className="truncate text-[8px] font-semibold uppercase tracking-wider text-white" title={location.address}>
           {location.address}
         </span>
       </div>
@@ -102,7 +102,7 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
   // Loading state
   if (isLocating) {
     return (
-      <div className="mt-3 px-3 py-1.5 bg-black/60 backdrop-blur-md rounded-xl flex items-center gap-1.5">
+      <div className="mt-2 flex min-h-[36px] items-center gap-1.5 rounded-xl bg-black/60 px-3 py-1.5 backdrop-blur-md">
         <RefreshCw size={10} className="text-blue-400 animate-spin" />
         <span className="text-[8px] font-semibold text-white uppercase tracking-wider">
           Detecting location...
@@ -114,10 +114,10 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
   // Error or waiting state — show actionable error with retry + help
   return (
     <>
-      <div className="mt-3 flex flex-col items-center gap-1.5 pointer-events-auto">
+      <div className="pointer-events-auto mt-2 flex min-w-0 max-w-full flex-col items-center gap-1.5">
         {/* Error message (collapsible) */}
         {error && showError && (
-          <div role="alert" className="px-3 py-2 bg-red-500/95 backdrop-blur-md rounded-xl max-w-[280px]">
+          <div role="alert" className="max-w-[min(280px,100%)] rounded-xl bg-red-500/95 px-3 py-2 backdrop-blur-md">
             <div className="flex items-start gap-1.5">
               <AlertTriangle size={12} className="text-white mt-0.5 shrink-0" />
               <span className="text-[10px] font-medium text-white leading-snug">
@@ -131,7 +131,7 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
         <div className="flex items-center gap-1.5">
           <button
             onClick={onRetry}
-            className="px-3 py-1.5 bg-blue-500/90 backdrop-blur-md rounded-xl flex items-center gap-1.5 active:scale-95 transition-transform"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-blue-500/90 px-3 py-1.5 backdrop-blur-md transition-transform active:scale-95"
           >
             <RefreshCw size={11} className="text-white" />
             <span className="text-[9px] font-semibold text-white uppercase tracking-wider">
@@ -141,7 +141,7 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
 
           <button
             onClick={() => setShowHelp(true)}
-            className="px-3 py-1.5 bg-slate-900/60 backdrop-blur-md rounded-xl flex items-center gap-1 active:scale-95 transition-transform"
+            className="flex min-h-[40px] items-center gap-1 rounded-xl bg-slate-900/60 px-3 py-1.5 backdrop-blur-md transition-transform active:scale-95"
           >
             <span className="text-[9px] font-semibold text-white uppercase tracking-wider">
               Help
@@ -154,7 +154,7 @@ export const LocationDisplay: React.FC<Props> = ({ location, isLocating, error, 
               aria-label={showError ? 'Hide location error details' : 'Show location error details'}
               title="Toggle error details"
               aria-expanded={showError}
-              className="w-6 h-6 bg-slate-900/50 backdrop-blur-md rounded-lg flex items-center justify-center"
+              className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-900/50 backdrop-blur-md"
             >
               {showError ? <ChevronUp size={12} className="text-white/90" /> : <ChevronDown size={12} className="text-white/90" />}
             </button>

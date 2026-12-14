@@ -28,8 +28,7 @@ export const AttendanceActions: React.FC<Props> = ({
     : (dutyType === 'FACTORY' ? `${displayLabel} Name & Details...` : 'Optional remarks...');
 
   return (
-    <div className="px-8 pt-4 pb-12 flex flex-col items-center gap-4">
-      <div className="w-full max-w-[320px]">      </div>
+    <div className="flex shrink-0 flex-col items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 sm:gap-4 sm:px-8 sm:pb-12 sm:pt-4">
       {canSkipLocation && !withoutLocation && (
         <div className="w-full max-w-[320px] p-3 space-y-2 bg-amber-50 border border-amber-300 rounded-2xl">
           <p className="flex items-center gap-2 text-xs font-semibold text-amber-800">
@@ -70,7 +69,7 @@ export const AttendanceActions: React.FC<Props> = ({
           type="text"
           aria-label={`${displayLabel} remarks`}
           placeholder={remarksPlaceholder}
-          className={`w-full px-6 py-3.5 bg-white border rounded-2xl text-slate-700 text-xs font-bold placeholder:text-slate-300 outline-none shadow-sm transition-all ${remarksRequired && !remarks ? 'border-emerald-200 bg-emerald-50/10' : 'border-slate-100'}`}
+          className={`min-h-[48px] w-full rounded-2xl border bg-white px-5 py-3 text-xs font-bold text-slate-700 outline-none shadow-sm transition-all placeholder:text-slate-300 ${remarksRequired && !remarks ? 'border-emerald-200 bg-emerald-50/10' : 'border-slate-100'}`}
           value={remarks}
           onChange={e => setRemarks(e.target.value)}
         />
@@ -80,7 +79,7 @@ export const AttendanceActions: React.FC<Props> = ({
         <button 
           onClick={onSubmit}
           disabled={isDisabled}
-          className={`w-full py-4 rounded-2xl font-semibold uppercase tracking-[0.1em] text-[20px] shadow-xl shadow-primary-light transition-all active:scale-95 flex items-center justify-center gap-3 text-white disabled:opacity-20 bg-primary hover:bg-primary-hover`}
+          className={`flex min-h-[56px] w-full items-center justify-center gap-3 rounded-2xl bg-primary px-4 py-4 text-lg font-semibold uppercase tracking-[0.1em] text-white shadow-xl shadow-primary-light transition-all hover:bg-primary-hover active:scale-95 disabled:opacity-20 sm:text-[20px]`}
         >
           {status === 'loading' ? (
             <RefreshCw className="animate-spin" size={18}/> 

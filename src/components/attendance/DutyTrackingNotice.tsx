@@ -112,7 +112,7 @@ export const DutyTrackingNotice: React.FC<Props> = ({ active }) => {
               <button
                 type="button"
                 onClick={handleWebRetry}
-                className="min-h-[36px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest inline-flex items-center gap-1.5"
+                className="min-h-[40px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest inline-flex items-center gap-1.5"
               >
                 <RefreshCw size={11} /> Log GPS now
               </button>
@@ -219,7 +219,7 @@ export const DutyTrackingNotice: React.FC<Props> = ({ active }) => {
                 type="button"
                 onClick={() => void handleEnable()}
                 disabled={busy}
-                className="min-h-[36px] px-3 rounded-xl bg-amber-700 text-white text-[9px] font-semibold uppercase tracking-widest disabled:opacity-50"
+                className="min-h-[40px] px-3 rounded-xl bg-amber-700 text-white text-[9px] font-semibold uppercase tracking-widest disabled:opacity-50"
               >
                 Allow all the time
               </button>
@@ -229,7 +229,7 @@ export const DutyTrackingNotice: React.FC<Props> = ({ active }) => {
                 type="button"
                 onClick={() => void handleRetry()}
                 disabled={busy}
-                className="min-h-[36px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest disabled:opacity-50"
+                className="min-h-[40px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest disabled:opacity-50"
               >
                 Retry
               </button>
@@ -237,7 +237,7 @@ export const DutyTrackingNotice: React.FC<Props> = ({ active }) => {
             <button
               type="button"
               onClick={() => void openDutyTrackingAppSettings()}
-              className="min-h-[36px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest inline-flex items-center gap-1.5"
+              className="min-h-[40px] px-3 rounded-xl bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold uppercase tracking-widest inline-flex items-center gap-1.5"
             >
               <Settings size={11} /> Open settings
             </button>

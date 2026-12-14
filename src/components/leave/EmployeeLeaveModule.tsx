@@ -390,14 +390,14 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h3 className="text-xl font-semibold text-slate-900">Personal Leave Dashboard</h3>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <h3 className="text-lg sm:text-xl font-semibold text-slate-900">Personal Leave Dashboard</h3>
         <button
           onClick={() => {
             setShowForm(true);
           }}
           disabled={readOnly}
-          className={`flex items-center gap-2 px-6 py-3 rounded-2xl font-semibold uppercase tracking-widest text-[10px] shadow-xl transition-all ${
+          className={`flex w-full sm:w-auto items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-2xl font-semibold uppercase tracking-widest text-[10px] shadow-xl transition-all ${
             readOnly
               ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
               : 'bg-primary text-white hover:bg-primary-hover'
@@ -408,59 +408,59 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
       </div>
 
 
-      <div className={`grid grid-cols-1 gap-6 ${['','md:grid-cols-1','md:grid-cols-2','md:grid-cols-3','md:grid-cols-4'][Math.min(balanceTypes.length, 4)] || 'md:grid-cols-4'}`}>
+      <div className={`grid gap-3 sm:gap-6 ${balanceTypes.length === 3 ? 'grid-cols-3' : balanceTypes.length > 1 ? 'grid-cols-2' : 'grid-cols-1'} ${['','md:grid-cols-1','md:grid-cols-2','md:grid-cols-3','md:grid-cols-4'][Math.min(balanceTypes.length, 4)] || 'md:grid-cols-4'}`}>
         {balanceTypes.map(lt => (
-          <div key={lt.id} className="bg-white p-6 rounded-xl border border-slate-100 shadow-sm flex flex-col items-center justify-center text-center gap-2">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest">{lt.name.replace(' Leave', '')}</p>
-            <p className="text-4xl font-semibold text-primary">{getAvailableBalance(lt.id)}</p>
-            <p className="text-[9px] font-bold text-slate-300 uppercase">Days Remaining</p>
+          <div key={lt.id} className="bg-white p-4 sm:p-6 rounded-xl border border-slate-100 shadow-sm flex flex-col items-center justify-center text-center gap-1 sm:gap-2">
+            <p className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase tracking-widest break-words">{lt.name.replace(' Leave', '')}</p>
+            <p className="text-3xl sm:text-4xl font-semibold text-primary tabular-nums">{getAvailableBalance(lt.id)}</p>
+            <p className="text-[10px] font-bold text-slate-300 uppercase">Days Remaining</p>
           </div>
         ))}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-100 p-8">
+      <div className="bg-white rounded-xl border border-slate-100 p-5 sm:p-8">
         <h4 className="font-semibold text-slate-900 mb-6 uppercase tracking-widest text-xs text-slate-400">My Application History</h4>
         <div className="space-y-3">
           {history.map(req => {
             const st = String(req.status).toUpperCase();
             const canCancel = !readOnly && (st === 'PENDING_MANAGER' || st === 'PENDING_HR');
             return (
-            <div key={req.id} id={`leave-req-${req.id}`} className="p-5 rounded-3xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-white hover:shadow-md transition-all group">
-              <div className="flex items-center gap-4">
-                 <div className={`w-2 h-12 rounded-full flex-shrink-0 ${st === 'APPROVED' ? 'bg-emerald-500' : st === 'REJECTED' ? 'bg-rose-500' : st === 'CANCELLED' ? 'bg-slate-400' : 'bg-amber-500'}`}></div>
-                 <div>
-                    <h4 className="font-semibold text-slate-800 text-sm uppercase leading-tight">{req.type} Leave</h4>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">{req.startDate} — {req.endDate}</p>
-                    {req.decidedByName && leaveDecisionLabel(req) && <p className="text-[10px] font-bold text-slate-500 mt-0.5">{leaveDecisionLabel(req)}</p>}
+            <div key={req.id} id={`leave-req-${req.id}`} className="p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-slate-50 border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-white hover:shadow-md transition-all group">
+              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+                 <div className={`w-2 h-10 sm:h-12 rounded-full flex-shrink-0 ${st === 'APPROVED' ? 'bg-emerald-500' : st === 'REJECTED' ? 'bg-rose-500' : st === 'CANCELLED' ? 'bg-slate-400' : 'bg-amber-500'}`}></div>
+                 <div className="min-w-0">
+                    <h4 className="font-semibold text-slate-800 text-sm uppercase leading-tight break-words">{req.type} Leave</h4>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5 break-words">{req.startDate} — {req.endDate}</p>
+                    {req.decidedByName && leaveDecisionLabel(req) && <p className="text-[10px] font-bold text-slate-500 mt-0.5 break-words">{leaveDecisionLabel(req)}</p>}
                  </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:justify-end sm:gap-3">
+                <div className="order-1 flex flex-col items-start gap-1 sm:order-none sm:items-end">
+                  <span className={`px-2.5 sm:px-3 py-1 rounded-lg text-[10px] font-semibold uppercase whitespace-nowrap ${st === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : st === 'REJECTED' ? 'bg-rose-100 text-rose-700' : st === 'CANCELLED' ? 'bg-slate-200 text-slate-600' : 'bg-amber-100 text-amber-700'}`}>
+                    {st.replace('_', ' ')}
+                  </span>
+                  <p className="text-[10px] font-bold text-slate-400">{req.totalDays} Day{Number(req.totalDays) !== 1 ? 's' : ''}</p>
+                </div>
+                <button
+                  onClick={(e) => { e.stopPropagation(); generateLeavePdf(req); }}
+                  disabled={generatingPdfId === req.id}
+                  className="order-2 flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 hover:text-primary hover:bg-primary/10 transition-all disabled:opacity-50 sm:order-none"
+                  aria-label={`Download leave application PDF for ${req.startDate}`}
+                  title="Download PDF"
+                >
+                  {generatingPdfId === req.id ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
+                </button>
                 {canCancel && (
                   <button
                     onClick={(e) => { e.stopPropagation(); handleCancelRequest(req); }}
                     disabled={cancellingId === req.id}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-[9px] font-semibold uppercase tracking-wider text-rose-600 bg-rose-50 hover:bg-rose-100 transition-all disabled:opacity-50"
+                    className="order-3 flex w-full items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap text-rose-600 bg-rose-50 hover:bg-rose-100 transition-all disabled:opacity-50 sm:order-none sm:w-auto"
                     aria-label={`Cancel leave request for ${req.startDate}`}
                   >
                     {cancellingId === req.id ? <RefreshCw size={12} className="animate-spin" /> : <XCircle size={12} />}
                     Cancel Request
                   </button>
                 )}
-                <div className="flex flex-col items-end gap-1">
-                  <span className={`px-3 py-1 rounded-lg text-[9px] font-semibold uppercase whitespace-nowrap ${st === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : st === 'REJECTED' ? 'bg-rose-100 text-rose-700' : st === 'CANCELLED' ? 'bg-slate-200 text-slate-600' : 'bg-amber-100 text-amber-700'}`}>
-                    {st.replace('_', ' ')}
-                  </span>
-                  <p className="text-[10px] font-bold text-slate-400">{req.totalDays} Day{req.totalDays !== 1 ? 's' : ''}</p>
-                </div>
-                <button
-                  onClick={(e) => { e.stopPropagation(); generateLeavePdf(req); }}
-                  disabled={generatingPdfId === req.id}
-                  className="p-2 rounded-xl text-slate-400 hover:text-primary hover:bg-primary/10 transition-all disabled:opacity-50"
-                  aria-label={`Download leave application PDF for ${req.startDate}`}
-                  title="Download PDF"
-                >
-                  {generatingPdfId === req.id ? <RefreshCw size={14} className="animate-spin" /> : <Download size={14} />}
-                </button>
               </div>
             </div>
             );
@@ -470,13 +470,13 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
       </div>
 
       {showForm && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden animate-in zoom-in">
-            <div className="p-8 bg-primary text-white flex justify-between items-center">
-              <h2 id={dialog.titleId} className="text-lg font-semibold uppercase tracking-tight">New Leave Request</h2>
-              <button onClick={() => setShowForm(false)} aria-label="Close leave request form" title="Close"><X size={24} /></button>
+        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center overflow-y-auto p-4">
+          <div ref={dialog.ref} {...dialog.dialogProps} className="bg-white rounded-2xl w-full max-w-xl shadow-2xl animate-in zoom-in max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className="p-5 sm:p-8 bg-primary text-white flex justify-between items-center gap-3">
+              <h2 id={dialog.titleId} className="text-base sm:text-lg font-semibold uppercase tracking-tight">New Leave Request</h2>
+              <button onClick={() => setShowForm(false)} aria-label="Close leave request form" title="Close" className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg hover:bg-white/10"><X size={22} /></button>
             </div>
-            <form onSubmit={handleSubmit} className="p-8 space-y-6">
+            <form onSubmit={handleSubmit} className="p-5 sm:p-8 space-y-5 sm:space-y-6">
               {error && <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2"><AlertCircle size={16}/>{error}</div>}
               {startInPast && !error && (
                 <div role="alert" className="p-4 bg-rose-50 text-rose-700 text-xs font-bold rounded-2xl flex gap-2">
@@ -509,7 +509,7 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
                     <Info size={18} className={calculatedDays > getAvailableBalance(formData.type) ? 'text-rose-500' : 'text-primary'} />
                     <div>
                        <p className={`font-semibold text-xs ${calculatedDays > getAvailableBalance(formData.type) ? 'text-rose-900' : 'text-primary'}`}>Net Days: {calculatedDays}</p>
-                       <p className="text-[9px] font-bold text-slate-500">{calculationDetails}</p>
+                       <p className="text-[10px] font-bold text-slate-500">{calculationDetails}</p>
                     </div>
                  </div>
               )}
@@ -519,7 +519,7 @@ const EmployeeLeaveModule: React.FC<Props> = ({ user, balance, history, onRefres
                  <textarea required aria-label="Reason for leave" placeholder="Explain reason..." className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm min-h-[100px] outline-none" value={formData.reason} onChange={e => setFormData({...formData, reason: e.target.value})} />
               </div>
 
-              <button type="submit" disabled={isProcessing || calculatedDays > getAvailableBalance(formData.type)} className="w-full py-5 bg-primary text-white rounded-xl font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-primary-hover transition-all">
+              <button type="submit" disabled={isProcessing || calculatedDays > getAvailableBalance(formData.type)} className="w-full py-4 sm:py-5 bg-primary text-white rounded-xl font-semibold uppercase tracking-widest text-[10px] shadow-xl flex items-center justify-center gap-2 disabled:opacity-50 hover:bg-primary-hover transition-all">
                  {isProcessing ? <RefreshCw className="animate-spin" size={16} /> : <Send size={16} />} Submit Application
               </button>
             </form>
