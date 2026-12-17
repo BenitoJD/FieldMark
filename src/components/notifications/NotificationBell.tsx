@@ -155,7 +155,7 @@ const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate }) => {
           tabIndex={-1}
           role="dialog"
           aria-label="Notifications"
-          className="fixed left-3 right-3 top-[5.25rem] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(24rem,calc(100vw-1.5rem))] w-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-[65] overflow-hidden focus:outline-none animate-in fade-in slide-in-from-top-2 duration-200 flex flex-col max-h-[calc(100dvh-11rem)] sm:max-h-[min(34rem,calc(100dvh-7rem))]"
+          className="fixed left-3 right-3 top-[calc(5.25rem+env(safe-area-inset-top))] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(24rem,calc(100vw-1.5rem))] w-auto bg-white rounded-2xl shadow-xl border border-slate-100 z-[65] overflow-hidden focus:outline-none animate-in fade-in slide-in-from-top-2 duration-200 flex flex-col max-h-[calc(100dvh-11rem-env(safe-area-inset-top))] sm:max-h-[min(34rem,calc(100dvh-7rem-env(safe-area-inset-top)))]"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-3 border-b border-slate-100 shrink-0">
             <div className="flex items-center gap-2 min-w-0">

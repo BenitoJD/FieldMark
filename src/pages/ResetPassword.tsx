@@ -14,7 +14,7 @@ interface ResetPasswordProps {
  */
 export const ResetPassword: React.FC<ResetPasswordProps> = ({ onFinished }) => {
   return (
-    <main className="relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#f8fafc] px-4 py-8 sm:px-6 sm:py-10">
+    <main className="relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#f8fafc] px-4 pb-8 pt-[max(2rem,calc(env(safe-area-inset-top)+2rem))] sm:px-6 sm:pb-10 sm:pt-[max(2.5rem,calc(env(safe-area-inset-top)+2.5rem))]">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute -right-[10%] -top-[10%] h-[40%] w-[40%] rounded-full bg-primary-light opacity-70 blur-[100px]"></div>
         <div className="absolute -bottom-[10%] -left-[10%] h-[40%] w-[40%] rounded-full bg-teal-500/5 blur-[100px]"></div>

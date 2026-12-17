@@ -63,7 +63,10 @@ const Sidebar: React.FC<SidebarProps> = ({ currentPath, onNavigate, onLogout, ro
   const filteredItems = menuItems.filter(item => item.roles.includes(role));
 
   return (
-    <aside className="w-full h-full bg-white flex flex-col border-r border-slate-100 shadow-sm relative z-50 overflow-hidden">
+    <aside className="w-full h-full bg-white flex flex-col border-r border-slate-100 shadow-sm relative z-50 overflow-hidden pb-[env(safe-area-inset-bottom)]">
+      {/* The drawer is fixed to the top of the screen; this spacer keeps the
+          close button and profile header clear of the status bar / notch. */}
+      <div aria-hidden="true" className="h-[env(safe-area-inset-top)] w-full shrink-0 bg-white" />
       {/* Profile Header */}
       <div className="relative px-5 pt-6 pb-5 flex flex-col items-center text-center shrink-0">
         <button

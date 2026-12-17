@@ -289,11 +289,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-@media all and (display-mode: standalone) {
-  body {
-    padding-top: env(safe-area-inset-top);
-  }
-}
+/* Top safe-area insets are applied by the sticky header, drawer, top-anchored
+   overlays and auth pages themselves. Padding the body instead only moves the
+   initial content down — a sticky header still pins to the viewport top, under
+   the Android status bar, once the page scrolls. */
 
 /* iOS only: focusing a field under 16px zooms the page in and never zooms back out. */
 @supports (-webkit-touch-callout: none) {

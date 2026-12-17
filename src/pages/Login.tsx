@@ -380,7 +380,7 @@ const Login: React.FC<LoginProps> = ({ onLoginSuccess, initError }) => {
   };
 
   return (
-    <div className="relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#f8fafc]">
+    <div className="relative flex min-h-[100dvh] w-full flex-col overflow-x-clip bg-[#f8fafc] pt-[env(safe-area-inset-top)]">
       {/* Dynamic Background */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <div className="absolute -right-[10%] -top-[10%] h-[40%] w-[40%] rounded-full bg-primary-light opacity-70 blur-[100px]"></div>

@@ -130,7 +130,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
           target.focus({ preventScroll: true });
           target.scrollIntoView({ block: 'start' });
         }}
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-white focus:font-semibold focus:shadow-lg"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-[calc(0.5rem+env(safe-area-inset-top))] focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-primary focus:text-white focus:font-semibold focus:shadow-lg"
       >
         Skip to content
       </a>
@@ -161,8 +161,12 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 lg:ml-72 flex flex-col min-h-[100dvh] max-w-full">
-        {/* Header */}
-        <header className="h-16 lg:h-20 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80 border-b border-slate-100 flex items-center justify-between gap-2 px-3 sm:px-6 lg:px-8 sticky top-0 z-40">
+        {/* Header. It owns the top safe-area inset so the burger and the
+            other header controls stay tappable below the Android status bar
+            (Capacitor edge-to-edge WebView) and the notch (installed PWA),
+            including while the header is stuck to the top of the viewport. */}
+        <header className="sticky top-0 z-40 border-b border-slate-100 bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-white/80">
+          <div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-6 lg:h-20 lg:px-8">
            <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -222,7 +226,8 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children, currentPath, onNaviga
                   height={40}
                 />
               </button>
-           </div>
+          </div>
+          </div>
         </header>
 
         {/* Content */}

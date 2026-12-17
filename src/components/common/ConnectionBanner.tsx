@@ -35,7 +35,7 @@ export const ConnectionBanner: React.FC = () => {
   if (!visible) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-[4.5rem] z-[130] flex justify-center px-4 lg:top-[5.5rem]">
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(4.5rem+env(safe-area-inset-top))] z-[130] flex justify-center px-4 lg:top-[calc(5.5rem+env(safe-area-inset-top))]">
       <div
         role="status"
         className="pointer-events-auto flex w-full max-w-lg items-start gap-3 rounded-xl bg-rose-600 px-4 py-3 text-sm font-medium text-white shadow-lg animate-in slide-in-from-top-2"
