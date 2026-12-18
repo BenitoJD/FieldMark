@@ -2,6 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, MapPin, Route, Ruler, Loader2 } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 
+/** Leaflet tile config. The tile host must be allowed by the CSP img-src in
+ * server/src/csp.ts and deploy/Caddyfile (map tile requests are <img> loads). */
+export const TRAIL_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const TRAIL_TILE_OPTIONS = {
+  maxZoom: 19,
+  // The app-wide Referrer-Policy is no-referrer. OpenStreetMap now rejects tile
+  // requests that omit Referer, so this layer opts back in for its own images —
+  // the browser sends only our origin, never a page path or query string.
+  referrerPolicy: 'strict-origin-when-cross-origin',
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
+} as const;
+
 /** One duty-location ping as returned by GET /api/pings. */
 export interface TrailPing {
   id: string;
@@ -123,11 +136,7 @@ export const TrailMap: React.FC<TrailMapProps> = ({ pings }) => {
         preferCanvas: true,
       });
 
-      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
-      }).addTo(map);
+      const tiles = L.tileLayer(TRAIL_TILE_URL, TRAIL_TILE_OPTIONS).addTo(map);
       tiles.on('tileerror', () => setTilesFailed(true));
 
       const latlngs = ordered.map((p) => [p.latitude, p.longitude] as [number, number]);

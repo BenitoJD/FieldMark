@@ -50,7 +50,8 @@ suspicious activity.
 Strict-Transport-Security: max-age=31536000; includeSubDomains
 Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none';
   frame-ancestors 'none'; form-action 'self'; script-src 'self';
-  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;
+  style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:
+  https://tile.openstreetmap.org https://*.tile.openstreetmap.org;
   font-src 'self'; connect-src 'self'; manifest-src 'self';
   worker-src 'self' blob:; media-src 'self' blob:
 X-Content-Type-Options: nosniff
@@ -62,11 +63,19 @@ Server: (removed)
 
 CSP notes: the production SPA loads only same-origin scripts, styles, fonts and
 images (self-hosted Inter, externalized `/boot.js`, PWA service worker,
-no third-party font/CDN calls). `style-src 'unsafe-inline'` is required for
-React inline styles and the static boot screen; `img-src data: blob:` covers
-client-side selfie previews and PDF export. If you change the frontend (new
-CDN, analytics, fonts), update the CSP in the same PR — do not relax
-`script-src` without a written reason.
+no third-party font/CDN calls) — except the duty-trail map
+(`src/components/attendance/TrailMap.tsx`), which loads tiles from the
+OpenStreetMap standard tile hosts. `img-src` therefore allows only
+`https://tile.openstreetmap.org` plus the legacy `https://*.tile.openstreetmap.org`
+Leaflet subdomains. `style-src 'unsafe-inline'` is required for React inline
+styles and the static boot screen; `img-src data: blob:` covers client-side
+selfie previews and PDF export. The page-level `Referrer-Policy: no-referrer`
+stays strict; the Leaflet tile layer sets
+`referrerPolicy: 'strict-origin-when-cross-origin'` on its own images because
+OSM rejects tile requests that omit the Referer (origin only, no path). The CSP
+lives in `server/src/csp.ts` and in `deploy/Caddyfile` — change both. If you
+change the frontend (new CDN, analytics, fonts), update the CSP in the same PR
+— do not relax `script-src` without a written reason.
 
 The Express API also sends `X-Content-Type-Options`, `X-Frame-Options` and
 `Referrer-Policy` as defense in depth.

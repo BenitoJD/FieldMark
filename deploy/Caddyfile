@@ -48,11 +48,12 @@
 		Referrer-Policy "no-referrer"
 		Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
 		# Strict CSP. The production SPA loads only same-origin scripts/styles/
-		# fonts/images (self-hosted fonts, externalized boot script, no inline
-		# module scripts). 'unsafe-inline' is required for React inline styles
-		# and the static boot-screen <style> in index.html; blob:/data: cover
-		# client-side previews (selfies, jsPDF exports, service worker).
-		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; media-src 'self' blob:"
+		# fonts and self-hosted assets, plus Leaflet's map tiles from the
+		# OpenStreetMap standard tile hosts (see src/components/attendance/TrailMap.tsx).
+		# 'unsafe-inline' is required for React inline styles and the static
+		# boot-screen <style> in index.html; blob:/data: cover client-side previews
+		# (selfies, jsPDF exports, service worker).
+		Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self' blob:; media-src 'self' blob:"
 		# Never advertise the server software / version.
 		-Server
 	}

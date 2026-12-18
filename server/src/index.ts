@@ -7,6 +7,7 @@ import { randomUUID } from 'crypto';
 import type { Server } from 'http';
 import bcrypt from 'bcryptjs';
 import { env } from './env';
+import { CONTENT_SECURITY_POLICY } from './csp';
 import { initSchema, query, checkDbReady, closePool } from './db';
 import { startCron, stopCron } from './cron';
 import authRoutes from './routes/auth.routes';
@@ -212,31 +213,6 @@ async function auditProductionSafety(): Promise<void> {
 }
 
 // ── middleware factories ───────────────────────────────────────────────────
-/** Strict CSP that works for the SPA (external /boot.js + /registerSW.js, no inline JS). */
-function buildContentSecurityPolicy(): string {
-  const directives = [
-    "default-src 'self'",
-    // Strict: no 'unsafe-inline', no 'unsafe-eval'. Inline boot scripts are
-    // external files and every asset is same-origin (fonts self-hosted).
-    "script-src 'self'",
-    // React style attributes and the server-rendered guide pages need inline styles.
-    "style-src 'self' 'unsafe-inline'",
-    // "style-src-attr 'unsafe-inline'", // covered by style-src above
-    "img-src 'self' data: blob:",
-    "media-src 'self' blob:",
-    "font-src 'self'",
-    "connect-src 'self'" + (env.cspConnectSrc.length > 0 ? ' ' + env.cspConnectSrc.join(' ') : ''),
-    "worker-src 'self' blob:",
-    "manifest-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
-  ];
-  return directives.join('; ');
-}
-const CONTENT_SECURITY_POLICY = buildContentSecurityPolicy();
-
 /** Baseline security headers for every response, static files included. */
 function securityHeaders(): express.RequestHandler {
   return (req, res, next) => {
