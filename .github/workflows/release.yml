@@ -2,6 +2,8 @@ name: Release & Deploy
 
 # On every push to main: run tests, build the linux/amd64 image, push it to
 # GitHub Container Registry, then deploy it to the VPS over SSH and verify it.
+# Every new Android version is also published as a GitHub Release with its
+# signed APK attached — that is the public link people share with new users.
 #
 # Required repository secrets (Settings -> Secrets and variables -> Actions):
 #   VPS_HOST     server IP / hostname
@@ -332,12 +334,16 @@ jobs:
   # Runs after the web deploy so /api/app/release exists, then uploads the APK
   # first and android.json last (clients never see a manifest for a missing
   # file). The signature is checked against android/signing-cert.sha256, so a
-  # build signed with the wrong key can never be published.
+  # build signed with the wrong key can never be published. The same signed
+  # APK is then attached to a public GitHub Release (the share link).
   publish-android:
-    name: Publish APK to update server
+    name: Publish APK to update server and GitHub Releases
     needs: [android, deploy]
     if: needs.android.outputs.built == 'true'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read       # actions/download-artifact
+      contents: write     # create the GitHub Release and upload its APK
     env:
       VPS_HOST: ${{ secrets.VPS_HOST }}
       VPS_USER: ${{ secrets.VPS_USER }}
@@ -381,3 +387,31 @@ jobs:
             --host "$VPS_USER@$VPS_HOST" \
             --ssh-key ~/.ssh/deploy_key \
             --notes "Automated release ${GITHUB_SHA:0:7}"
+
+      - if: steps.gate.outputs.ok == 'true'
+        name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "JSON.parse(require('node:fs').readFileSync('version.json', 'utf8')).android.versionName")
+          VERSION_CODE=$(node -p "JSON.parse(require('node:fs').readFileSync('version.json', 'utf8')).android.versionCode")
+          TAG="v${VERSION}"
+          ASSET="gracewood-hr-${VERSION}-${VERSION_CODE}.apk"
+
+          # Idempotent: pushing without a version bump must not re-release.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists — leaving it untouched."
+            exit 0
+          fi
+
+          cp artifacts/app-release.apk "$ASSET"
+          SHA256=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          gh release create "$TAG" "$ASSET" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG — Grace Wood Industry HR" \
+            --generate-notes \
+            --notes "Signed Android APK for version ${VERSION} (versionCode ${VERSION_CODE}) — sha256: \`${SHA256}\`" \
+            --latest
+          echo "Published GitHub Release $TAG: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

@@ -11,6 +11,9 @@ an **Express** API — no third-party backend platform. No email is sent
 anywhere: notifications are in-app, and account activation / password resets
 are handled by administrators directly.
 
+**Latest Android APK:** [download from GitHub Releases](https://github.com/BenitoJD/FieldMark/releases/latest).
+Every version is published there with its signed APK.
+
 ## Quick start (Docker)
 
 ```bash

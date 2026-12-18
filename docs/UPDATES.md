@@ -210,6 +210,37 @@ The APK is uploaded as a normal file; the app container reads
 `/opt/fieldmark/releases` through the read-only bind mount in
 `deploy/docker-compose.prod.yml`.
 
+### GitHub Releases (required for every version)
+
+Every new version must also have a published GitHub Release in
+`BenitoJD/FieldMark`, tagged `v<versionName>`, with the same signed APK
+attached as `gracewood-hr-<versionName>-<versionCode>.apk`. This is the public,
+no-login link to share with new users:
+<https://github.com/BenitoJD/FieldMark/releases/latest>.
+
+The `Publish GitHub Release` step in `.github/workflows/release.yml` creates
+the release automatically after the update-server upload succeeds, with
+generated notes and the APK SHA-256. It is idempotent: if the release for that
+version already exists it skips, so a push without a version bump cannot
+re-release.
+
+For a manual publish, after `publish-release.mjs`:
+
+```bash
+gh release create "v<versionName>" \
+  "releases/publish/gracewood-hr-<versionName>-<versionCode>.apk" \
+  --repo BenitoJD/FieldMark \
+  --target "$(git rev-parse HEAD)" \
+  --generate-notes \
+  --title "v<versionName> — <short description>" \
+  --notes "Signed Android APK ... SHA-256: <sha256>" \
+  --latest
+```
+
+Never share the GitHub Actions `android-apk` artifact instead: artifacts need
+a GitHub login and expire after 30 days. The in-app updater still reads
+`/api/app/release`; the GitHub Release mirrors the identical APK and checksum.
+
 ### CI publishing
 
 The `android` job builds and signs the APK, and `publish-android` uploads it
@@ -233,6 +264,12 @@ available the publish fails instead of silently skipping the certificate pin.
 It also runs with `--skip-if-published`, so a normal code push whose
 `version.json` was not bumped leaves the live APK untouched and the job stays
 green. Bump the version when you actually want to ship a new APK.
+
+After a successful upload, the same `publish-android` job's `Publish GitHub
+Release` step attaches the signed APK to the public GitHub Release (see
+above). It has `contents: write` for that step and skips if that release
+already exists. A release is not finished until this step succeeds and
+`https://github.com/BenitoJD/FieldMark/releases/latest` points at it.
 
 ---
 
