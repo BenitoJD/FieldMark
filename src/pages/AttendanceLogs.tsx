@@ -684,10 +684,16 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
               <button onClick={() => setSelectedLog(null)} aria-label="Close record details" title="Close" className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-all hover:bg-white/10 sm:m-0"><X size={24} /></button>
             </div>
             
-            <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:space-y-8 sm:p-8 md:p-10">
-              <CaptureProofGallery record={selectedLog} />
+            {/* Flex column + order so phones show the employee and the duty-trail
+                map first: the 2-column proof-photo grid is taller than a whole
+                phone screen and used to push the map below the fold. Desktop
+                keeps the original order (proof photos first). */}
+            <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:gap-8 sm:p-8 md:p-10">
+              <div className="order-2 sm:order-1">
+                <CaptureProofGallery record={selectedLog} />
+              </div>
 
-              <div className="flex flex-col gap-6">
+              <div className="order-1 flex flex-col gap-6 sm:order-2">
                 <div className="flex-1 w-full space-y-6">
                   <div className="space-y-1">
                     <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest">Employee Profile</p>
@@ -795,7 +801,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="order-3 grid grid-cols-1 md:grid-cols-2 gap-6">
                  {selectedLog.sessionCount && selectedLog.sessionCount > 1 && (
                    <p className="md:col-span-2 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">
                      This day has {selectedLog.sessionCount} separate sessions (split shift). Times are
@@ -829,7 +835,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                  </div>
               </div>
 
-              <div className="p-5 bg-emerald-50 border border-emerald-100 rounded-2xl space-y-2">
+              <div className="order-4 p-5 bg-emerald-50 border border-emerald-100 rounded-2xl space-y-2">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-[10px] font-semibold text-emerald-700 uppercase tracking-widest">Recorded Overtime</p>
@@ -875,7 +881,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 )}
               </div>
 
-              <div className="space-y-1.5">
+              <div className="order-5 space-y-1.5">
                 <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1 flex items-center gap-2">
                   <MapPin size={12} className="text-rose-500" /> GPS Validation (Initial)
                 </label>
@@ -892,7 +898,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="order-6 space-y-1.5">
                 <label className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest px-1">Workday Activity Audit Trail</label>
                 <textarea 
                   readOnly={!isAdmin}
@@ -904,7 +910,7 @@ const AttendanceLogs: React.FC<AttendanceLogsProps> = ({ user, viewMode = 'MY', 
                 />
               </div>
               
-              <div className="flex flex-col gap-3 border-t border-slate-50 pt-4 sm:flex-row sm:gap-4">
+              <div className="order-7 flex flex-col gap-3 border-t border-slate-50 pt-4 sm:flex-row sm:gap-4">
                 {isAdmin ? (
                   <>
                     <button onClick={() => handleDelete(selectedLog.id)} disabled={isProcessing} className="flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-50 px-4 text-[10px] font-semibold uppercase tracking-widest text-rose-600 transition-all hover:bg-rose-100"><Trash2 size={16} /> Delete Record</button>
