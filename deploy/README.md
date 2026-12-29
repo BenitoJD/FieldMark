@@ -36,14 +36,14 @@ Your Mac holds a dedicated deploy key, `~/.ssh/fieldmark_deploy`; its public hal
 authorized on the server for `root`. Log in with:
 
 ```bash
-ssh -i ~/.ssh/fieldmark_deploy root@45.195.129.157
+ssh -i ~/.ssh/fieldmark_deploy root@103.194.228.240
 ```
 
 Or add this alias to `~/.ssh/config` and then just type `ssh fieldmark`:
 
 ```
 Host fieldmark
-    HostName 45.195.129.157
+    HostName 103.194.228.240
     User root
     IdentityFile ~/.ssh/fieldmark_deploy
     IdentitiesOnly yes
@@ -127,12 +127,12 @@ IP and Let's Encrypt issues a trusted certificate for it.
 
 ```bash
 cd /opt/fieldmark
-echo 'DOMAIN=45.195.129.157.sslip.io' >> .env    # use your server's IP
+echo 'DOMAIN=103.194.228.240.sslip.io' >> .env    # use your server's IP
 docker compose -f docker-compose.prod.yml --profile https up -d
 docker logs -f fieldmark-caddy-1                 # watch certificate issuance
 ```
 
-The app is then live at `https://45.195.129.157.sslip.io`. The app port stays
+The app is then live at `https://103.194.228.240.sslip.io`. The app port stays
 bound to `127.0.0.1:8080`, so plain `http://IP:8080` is unreachable from outside.
 
 ### Option B: your own domain
