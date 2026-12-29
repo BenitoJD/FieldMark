@@ -21,7 +21,7 @@ Legend: **R** = REQUIRED (stack refuses to start without it) ·
 | `SEED_ADMIN_EMAIL` | D | `admin@gracewood.example` | Bootstrap admin created only when the database is empty. |
 | `SEED_ADMIN_PASSWORD` | D (rotate!) | `gracewood123` fallback | Initial password for the bootstrap admin. Set a generated value before first boot and change it after first login. Ignored once any org exists. |
 | `ORG_NAME` | D | `Grace Wood Industry` | Organization name written by the seed. |
-| `CORS_ORIGINS` | O | empty (production: no cross-origin) | Comma-separated allowed browser origins, e.g. `https://hr.example.com`. Empty is correct when the SPA is same-origin (the normal Docker deployment). |
+| `CORS_ORIGINS` | O | empty (production: no cross-origin) | Comma-separated allowed browser origins, e.g. `https://localhost` for the Capacitor Android app (WebView origin). Empty is correct when only the same-origin SPA is used; production deployments that ship the Android app **must** include `https://localhost`. |
 
 ## Database
 

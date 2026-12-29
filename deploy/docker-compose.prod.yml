@@ -82,7 +82,7 @@ services:
       # Postgres TLS: leave false for the private compose network; set true
       # (and use sslmode=require/verify-full in DATABASE_URL) for managed DBs.
       DATABASE_SSL: ${DATABASE_SSL:-false}
-      # Empty = no cross-origin browser calls (same-origin SPA). Comma list.
+      # Same-origin SPA needs none; list https://localhost for the Capacitor Android app.
       CORS_ORIGINS: ${CORS_ORIGINS:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@gracewood.example}
       # Production must never fall back to the public seed password.

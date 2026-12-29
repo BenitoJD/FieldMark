@@ -95,6 +95,9 @@ ORG_NAME=Grace Wood Industry
 APP_BIND=127.0.0.1:8080
 TRUST_PROXY=1
 DATABASE_SSL=false
+# The Capacitor Android app runs from WebView origin https://localhost, so
+# production must allow it to call the API cross-origin.
+CORS_ORIGINS=https://localhost
 
 # ── HTTPS (uncomment once DNS points at this server) ───────────────────────
 # DOMAIN=hr.example.com
