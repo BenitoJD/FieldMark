@@ -239,7 +239,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
     emergencyContact: '',
     salary: 0,
     employmentType: 'PERMANENT' as any,
-    location: 'Dhaka',
+    location: 'Nagercoil',
     workType: 'OFFICE' as any,
     lineManagerId: '',
     teamId: '',
@@ -1111,7 +1111,7 @@ const EmployeeDirectory: React.FC<EmployeeDirectoryProps> = ({ user, selectedEmp
                   <input
                     id="emp-location"
                     type="text"
-                    placeholder="e.g. Dhaka"
+                    placeholder="e.g. Nagercoil"
                     aria-label="Work location"
                     className="w-full px-5 py-4 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-sm outline-none focus:ring-4 focus:ring-primary-light"
                     value={formState.location}
